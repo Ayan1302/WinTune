@@ -5,13 +5,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
-## [Unreleased]
+## [1.6.1] - 2026-12-19
+
+### Fixed
+
+- `collect-boot.ps1` FormatError in `Format-WTBootAudit`: the
+  boot-duration line used `(("..." + "...") -f a, b, c)` inside
+  `$lines.Add(...)`, where the commas split method arguments and
+  `-f` only received the first value. The whole format expression
+  is now parenthesised; every concatenation + `-f` instance in
+  `lib/*.ps1` / `collect-*.ps1` was audited and normalised, with a
+  static guard test so the pattern cannot return.
 
 ### Changed
 
 - Public-launch prep: genericised personal-flavoured defaults and
   demo/test fixtures, README now describes the public repo with CI
-  and licence badges, and `RELEASE_NOTES.md` carries the v1.6.0
+  and licence badges, and `RELEASE_NOTES.md` carries the v1.6.1
   release notes for GitHub.
 
 ## [1.6.0] - 2026-12-19

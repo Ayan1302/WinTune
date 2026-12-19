@@ -1,4 +1,4 @@
-# WinTune v1.6.0 — measure, decide, apply with undo
+# WinTune v1.6.1 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -23,7 +23,7 @@ auto-uninstalled.
 
 ## Quickstart
 
-1. Download `WinTune-v1.6.0.zip` from the release assets and unzip it
+1. Download `WinTune-v1.6.1.zip` from the release assets and unzip it
    (or `git clone https://github.com/Ayan1302/WinTune2.git`).
 2. Open PowerShell in the folder:
 

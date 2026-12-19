@@ -111,6 +111,33 @@ class StaticGuardTests(unittest.TestCase):
         self.assertIn("Diagnostics-Performance", src)
         self.assertIn("HiberbootEnabled", src)
 
+    def test_no_unparenthesised_concat_format_in_powershell(self):
+        # PowerShell gotcha (hit on real hardware in Boot.ps1 and
+        # Duplicates.ps1): in  ("a {0}" + "b {1}") -f x, y  inside a
+        # method call like $lines.Add((...) -f x, y), the commas split
+        # method arguments, so -f only receives x and {1} throws a
+        # FormatError. Concatenation + -f must be wrapped as a whole:
+        # (("a {0}" + "b {1}") -f x, y). Guard every lib/collect file.
+        concat_format = re.compile(
+            r"""(["'])(?:(?!\1).)*?\1\s*\+\s*"""
+            r"""(["'])(?:(?!\2).)*?\2"""
+            r"""(?:\s*\+\s*(["'])(?:(?!\3).)*?\3)*"""
+            r"""\s*\)\s*-f\b""", re.S)
+        files = sorted((ROOT / "lib").glob("*.ps1")) + \
+            sorted(ROOT.glob("collect-*.ps1"))
+        self.assertTrue(files)
+        for path in files:
+            src = path.read_text(encoding="utf-8")
+            for match in concat_format.finditer(src):
+                before = src[:match.start()].rstrip()
+                line = src[:match.start()].count("\n") + 1
+                self.assertTrue(
+                    before.endswith("((")
+                    and not before.endswith(".Add(("),
+                    f"{path.name}:{line}: concatenation + -f must be "
+                    "wrapped as ((...) -f args); inside .Add(...) the "
+                    "commas would split method arguments")
+
     def test_collector_is_read_only_and_warns_privacy(self):
         src = (ROOT / "collect-boot.ps1").read_text(encoding="utf-8")
         self.assertIn("PRIVACY", src)

@@ -663,11 +663,11 @@ function Get-WTProcessReductionPlan {
         if ($entryByGroup.ContainsKey($key)) { $entry = $entryByGroup[$key] }
         $isAutostart = ($null -ne $entry)
         $guidance = Get-WTProcessAppGuidance -Name $name
-        $saving = ("~{0} instance(s), ~{1} MB working set at census " +
+        $saving = (("~{0} instance(s), ~{1} MB working set at census " +
             'time (only saved while the app stays closed; Windows ' +
-            'reclaims RAM on demand anyway)') -f $instances, $ram
-        $evidenceBase = ("{0}: {1} instance(s), {2} MB working set, " +
-            'category {3}') -f $name, $instances, $ram, $category
+            'reclaims RAM on demand anyway)') -f $instances, $ram)
+        $evidenceBase = (("{0}: {1} instance(s), {2} MB working set, " +
+            'category {3}') -f $name, $instances, $ram, $category)
 
         $action = $null; $evidence = $null
         $risk = 'low'; $reversibility = $null

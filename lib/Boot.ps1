@@ -421,10 +421,10 @@ function Format-WTBootAudit {
     if ($history.Count -gt 0) {
         $seconds = @($history | ForEach-Object {
             [double]$_.boot_time_ms / 1000.0 })
-        [void]$lines.Add(("Boot duration: latest {0:N1}s, median " +
+        [void]$lines.Add((("Boot duration: latest {0:N1}s, median " +
             "{1:N1}s over {2} recorded boot(s) " +
             '(Diagnostics-Performance event 100)') -f `
-            $seconds[0], (Get-WTMedian $seconds), $history.Count)
+            $seconds[0], (Get-WTMedian $seconds), $history.Count))
     } elseif ($Audit.event_log_note) {
         [void]$lines.Add("Boot history: $($Audit.event_log_note)")
     }
@@ -436,9 +436,9 @@ function Format-WTBootAudit {
     }
     if ($null -ne $Audit.fast_startup) {
         $state = if ($Audit.fast_startup) { 'on' } else { 'off' }
-        [void]$lines.Add(("Fast Startup: {0} (reported, not " +
+        [void]$lines.Add((("Fast Startup: {0} (reported, not " +
             'flipped -- partial hibernation at shutdown; ' +
-            'dual-boot/update caveats, Restart unaffected)') -f $state)
+            'dual-boot/update caveats, Restart unaffected)') -f $state))
     }
     $entries = @($Audit.startup_entries)
     $enabled = @($entries | Where-Object { $_.enabled })
