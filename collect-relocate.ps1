@@ -5,7 +5,7 @@
 #   Open PowerShell inside the WinTune folder, then:
 #        Set-ExecutionPolicy -Scope Process Bypass
 #        .\collect-relocate.ps1                 # defaults below
-#        .\collect-relocate.ps1 -Source 'D:\Desktop\2025\sdek' `
+#        .\collect-relocate.ps1 -Source 'D:\Desktop\2025\archive' `
 #            -DestinationParent 'D:\Archive\2025'
 #   This ONLY validates and measures. It moves nothing. Review the
 #   output, then run the apply command it prints.
@@ -23,7 +23,7 @@
 #   The output contains your folder paths. Read before sending.
 
 param(
-    [string]$Source = 'D:\Desktop\2025\sdek',
+    [string]$Source = 'D:\Desktop\2025\archive',
     [string]$DestinationParent = 'D:\Archive\2025'
 )
 

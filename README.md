@@ -1,17 +1,20 @@
 # WinTune Next
 
+[![CI](https://github.com/Ayan1302/WinTune2/actions/workflows/ci.yml/badge.svg)](https://github.com/Ayan1302/WinTune2/actions/workflows/ci.yml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
+
 ![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
 
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.5.0** · **MIT licence** · **245 Python tests** · **CI green**
+> **v1.6.0** · **MIT licence** · **258 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
 >
-> The repo (`Ayan1302/WinTune2`) is **private for now** — the download
-> and clone steps below need access to it.
+> The repo (`Ayan1302/WinTune2`) is **public** — download the latest
+> release ZIP or clone it below; no account needed.
 
 ## Who it's for — the 30-second pitch
 
@@ -60,8 +63,7 @@ a plan and ask first, every time.
 
 You need: Windows, Python 3.10+ from
 [python.org](https://www.python.org/downloads/) (tick
-*"Add python.exe to PATH"* during install), and access to this private
-repo. No git required.
+*"Add python.exe to PATH"* during install). No git required.
 
 **Step 1 — get the code.** On GitHub, green **Code** button →
 **Download ZIP**, unzip somewhere simple like `C:\WinTune2`.

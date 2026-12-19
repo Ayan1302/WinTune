@@ -285,7 +285,7 @@ known-good" — the Linux-comparison headline.*
 - Community desired-state examples (gaming laptop, dev workstation,
   family PC) as reviewed bundles, not tweak packs.
 
-### What Ayan should do first
+### What to do first
 1. Phase 1 journal + config gate (smallest diff, protects everything).
 2. Run the network audit/probes on the real laptop at match hours;
    configure Mumbai endpoints; fix whatever the evidence ranks first

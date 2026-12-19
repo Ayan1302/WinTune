@@ -12,7 +12,7 @@ that runs the tests. Here's the friendly long version.
 |---|---|---|
 | **Releases** | Versioned snapshots of the project, with notes and downloadable files | ✅ The place to get a known version (e.g. v1.1.1) as a ZIP, plus extras like the explainer videos |
 | **Packages** | Published software libraries other *developers* install as a dependency (npm, Docker, NuGet, …) | ⬜ Not used — WinTune is a tool you run, not a library other code imports. Empty is normal |
-| **Actions** | Automation that runs on GitHub's machines (CI) | ✅ Runs the 181 Python tests on Linux and the Pester tests on Windows on every push |
+| **Actions** | Automation that runs on GitHub's machines (CI) | ✅ Runs the Python tests on Linux and the Pester tests on Windows on every push |
 
 ## Releases: "give me version X, please"
 
@@ -53,8 +53,8 @@ commit on the branch*, which might be mid-experiment. A release gives
 you a *named, tested version* whose notes tell you exactly what you're
 getting. When in doubt, prefer the release.
 
-> Note: this repo is private for now, so releases are only visible to
-> people with access to `Ayan1302/WinTune2`.
+> Note: this repo is public, so anyone can download its releases
+> from `Ayan1302/WinTune2` — no GitHub account needed.
 
 ## Packages: a shop shelf for developers (empty here — fine!)
 

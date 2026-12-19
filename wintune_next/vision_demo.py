@@ -120,7 +120,7 @@ def run_vision_demo(out_dir: str | Path) -> dict:
               "Discord.Discord", "Spotify.Spotify"],
         settings={"gaming": {"gameMode": True},
                   "network": {"dns": ["1.1.1.1", "9.9.9.9"]}},
-        name="ayan-legion")
+        name="demo-legion")
     bundle_v2 = json.loads(json.dumps(bundle))
     bundle_v2["apps"].append("Microsoft.VisualStudioCode")
     bundle_v2["settings"]["network"]["dns"] = ["9.9.9.9", "1.1.1.1"]

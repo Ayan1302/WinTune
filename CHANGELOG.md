@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [Unreleased]
+
+### Changed
+
+- Public-launch prep: genericised personal-flavoured defaults and
+  demo/test fixtures, README now describes the public repo with CI
+  and licence badges, and `RELEASE_NOTES.md` carries the v1.6.0
+  release notes for GitHub.
+
 ## [1.6.0] - 2026-12-19
 
 ### Added

@@ -154,10 +154,10 @@ class TestConfig(unittest.TestCase):
 class TestRedact(unittest.TestCase):
     def test_paths_and_names(self):
         out = redact_text(
-            r"C:\Users\ayan\AppData\Local\ChatApp\app.exe on AYAN-PC, "
-            r"mail ayan@example.com, \\AYAN-PC\share",
-            usernames=["ayan"], computer_names=["AYAN-PC"])
-        self.assertNotIn("ayan", out.lower().replace("<user>", ""))
+            r"C:\Users\demo\AppData\Local\ChatApp\app.exe on DEMO-PC, "
+            r"mail demo@example.com, \\DEMO-PC\share",
+            usernames=["demo"], computer_names=["DEMO-PC"])
+        self.assertNotIn("demo", out.lower().replace("<user>", ""))
         self.assertIn(r"C:\Users\<user>", out)
         self.assertIn("<email>", out)
 

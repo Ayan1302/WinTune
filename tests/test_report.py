@@ -78,15 +78,15 @@ class TestHealthReport(unittest.TestCase):
         report = build_health_report(
             boots=[{"Time": "2026-12-01T08:00:00", "TotalSec": 55.0,
                     "MainPathSec": 25.0, "PostBootSec": 30.0,
-                    "Culprits": r"C:\Users\ayan\ChatApp.exe +9.0s",
+                    "Culprits": r"C:\Users\demo\ChatApp.exe +9.0s",
                     "Flag": ""}] * 6,
             startup=[{"Name": "ChatApp",
-                      "Command": r"C:\Users\ayan\AppData\ChatApp.exe",
+                      "Command": r"C:\Users\demo\AppData\ChatApp.exe",
                       "Enabled": True, "Source": "HKCU Run"}],
             config={"startup": {"disable": ["*ChatApp*"], "keep": []},
                     "network": {"endpoints":
                                 ["valorant-mumbai=203.0.113.55"]}},
-            audit={"wifi": {"connected": True, "ssid": "AyanHomeWiFi",
+            audit={"wifi": {"connected": True, "ssid": "DemoHomeWiFi",
                             "band": "5 GHz", "signal_dbm": -60},
                    "gateway": "192.168.1.1",
                    "dns": {"servers": ["192.168.1.1"]}},
@@ -94,10 +94,10 @@ class TestHealthReport(unittest.TestCase):
             + probes("valorant-mumbai", [20.0] * 20),
             desired={"network": {"dns": ["1.1.1.1"]}},
             current={"network": {"dns": ["192.168.1.1"]}},
-            usernames=["ayan"], computer_names=["AYAN-PC"])
+            usernames=["demo"], computer_names=["DEMO-PC"])
         blob = json.dumps(report)
         html = render_health_dashboard(report)
-        for secret in ("ayan", "AYAN-PC", "AyanHomeWiFi", "203.0.113.55",
+        for secret in ("demo", "DEMO-PC", "DemoHomeWiFi", "203.0.113.55",
                        "192.168.1.1", r"C:\Users", "AppData"):
             self.assertNotIn(secret, blob)
             self.assertNotIn(secret, html)

@@ -1,7 +1,7 @@
 """Standalone network dashboard HTML (offline, no external assets).
 
 Verdict-first like dashboard v2: the diagnosis and ranked fixes lead,
-charts support them. One self-contained file Ayan can open or share
+charts support them. One self-contained file anyone can open or share
 (after redaction -- SSIDs/IPs are not rendered here by design).
 """
 from __future__ import annotations
