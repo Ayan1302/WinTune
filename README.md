@@ -1,169 +1,332 @@
-# WinTune Next (prototype)
+# WinTune Next
 
-**Vision: declarative, reproducible Windows** -- dotfiles/NixOS thinking
-for Windows. Desired state as code, plan before apply, journal-first
-with verified undo, drift detection, performance budgets, A/B-proven
-changes, fresh-install bootstrap. Not a debloater, not a registry-hack
-pack. Read **VISION.md** first; **NETWORK.md** for gaming network;
-**IDEAS.md** for critique + phased roadmap.
+**Declarative, reproducible Windows — optimised by measurement, not folklore.**
 
-A "next level" prototype for [WinTune](https://github.com/Ayan1302/WinTune),
-built separately so nothing in the real repo changes. Cherry-pick what you
-like; ignore the rest. Everything here is **read-only**: it analyses and
-recommends, it never changes the system. Applying stays WinTune's
-`apply -DryRun` → `apply` → `undo` flow, and the safety rules are unchanged
-(nothing uninstalled, services never disabled, Defender/Update untouched).
+WinTune Next brings dotfiles / NixOS thinking to Windows: your machine's
+desired state written down as code, a plan shown before anything changes,
+every change journalled before it lands and verified after, drift watched
+continuously, and performance held to budgets you can check. The goal is a
+Windows install so clean, transparent and reproducible that people start
+comparing it to Linux — and the comparison survives scrutiny, because every
+claim is a measurement, not a vibe.
 
-See **IDEAS.md** for the full critique of the current code and the
-prioritised roadmap. This README is just: what exists, how to try it, how
-it would integrate.
+> **Version 1.0.0** · MIT licence · Python 3.10+ analytics core (any OS) +
+> PowerShell modules for Windows · No telemetry, no cloud, no account
 
-## What's here
+## What it is / what it isn't
 
-| Piece | What it does |
-|---|---|
-| `wintune_next/stats.py` | Boot analytics: median/MAD robust z-scores per boot, change-point detection ("boots got ~17s slower from 5 Dec"), evidence-ranked culprit scoring |
-| `wintune_next/memory.py` | Per-app memory trend as MB/day (Theil–Sen slope over real time), replacing first-3-vs-last-3 medians |
-| `wintune_next/recommend.py` | Explainable recommendations joining boot culprits × startup entries × memory trends, with keep-list and protected-item filtering |
-| `wintune_next/config.py` | `wintune.json` schema validation (typos become loud errors) + named profiles (`balanced`/`gaming`/`battery`) with diff preview |
-| `wintune_next/redact.py` + report | Structured JSON report export with privacy redaction (usernames, paths, machine names, emails, SIDs) for safe sharing |
-| `wintune_next/dashboard.py` | Dashboard v2: verdict-first, baseline band + regression markers + change-point on the boot chart, memory chart, responsive, light/dark, offline, instant |
-| `lib/Next.ps1` | Drop-in PowerShell: pure-PS robust verdicts + config validation (no Python needed), startup-JSON export, wrapper to the Python core |
-| `wintune_next/network.py` | Gaming network analytics: ping/traceroute parsing, latency/jitter/loss grades, bufferbloat (idle vs loaded), evening degradation, explainable fixes, placebo-myth filter, A/B experiment verdicts |
-| `lib/Network.ps1` | Drop-in PowerShell: read-only network audit (adapter/Wi-Fi/DNS/MTU/profile/NIC/Delivery Optimisation), interleaved probes, bufferbloat test, dry-run suggestions, journal-first apply/undo for 3 safe changes |
-| `NETWORK.md` | Router/SQM guidance, wired-vs-Wi-Fi, CGNAT reality, DNS trade-offs, ISP evidence pack, A/B protocol, myths debunked |
-| `VISION.md` | Manifesto/architecture: principles, budgets, what WinTune is NOT, honest Linux comparison |
-| `wintune_next/declarative.py` + `lib/Declarative.ps1` | Desired-state engine: plan/diff, journal-first apply, crash rollback, verified undo, idempotency, drift severity |
-| `wintune_next/budgets.py` | Performance SLOs (boot/idle/startup/jitter/bufferbloat/DPC): compliance, breaches, culprits |
-| `wintune_next/bundle.py` + `lib/Bootstrap.ps1` | Reproducibility bundle (config+winget apps+settings): validate/diff/import-plan; fresh-install bootstrap, dry-run default |
-| `wintune_next/benchmark.py` | Before/after benchmark verdicts with noise handling (boot/launch/idle/network/frame-time) |
-| `wintune_next/idle.py` | Idle footprint audit: essential/user-chosen/bloat-candidate/unknown, safety-filtered |
-| `tests/` | 57 Python unit tests + Pester suites for the PowerShell ports |
-| `.github/workflows/ci.yml` | CI: Python tests on Linux, PSScriptAnalyzer + Pester on Windows |
-| `sample-data/`, `demo/` | Synthetic data with a planted boot regression + memory leak, and the generated demo report/dashboard |
+**It is:**
 
-**Why Python for the core?** The analytics are statistics over CSV/JSON —
-exactly the code that benefits from fast, cross-platform unit tests, and
-this prototype was built/tested on Linux where PowerShell isn't available.
-The PowerShell module covers the boot-verdict maths natively so WinTune
-keeps working with zero new dependencies; Python is the optional
-"deep analysis" layer. If you'd rather stay pure-PowerShell, `stats.py`
-and `config.py` are the two files worth porting (both are stdlib-only,
-no clever tricks).
+- A **measure → decide → apply with undo → watch drift** loop. No change
+  without a measurement motivating it and a way back from it.
+- **Desired state as code.** `wintune.json`, named profiles and a
+  reproducibility bundle describe how the machine should be. If it isn't
+  in the config, WinTune doesn't do it — and config typos are loud errors,
+  not silently ignored keys.
+- **Plan before apply.** A Terraform-style diff between current and desired
+  state. Re-running apply on a converged machine is a no-op.
+- **Journal-first, verified undo.** The before-state is written to disk
+  *before* the first mutation, updated as changes land, and undo verifies
+  the machine actually matches the journal afterwards. A crash mid-apply
+  is recoverable, not a mystery.
+- **Performance budgets, not promises.** Boot time, idle RAM/CPU, startup
+  count, network jitter/loss and bufferbloat each get an SLO. If WinTune
+  claims a win, a budget moved — with sample counts printed next to it.
 
-## Try it (2 minutes, any OS with Python 3.10+)
+**It isn't:**
+
+- **Not a debloater.** It doesn't mass-uninstall apps or gut components.
+  The idle-footprint audit categorises what runs and why; removal, if ever
+  offered, is per-app, informed and reversible.
+- **Not a registry-hack pack.** Undocumented values with folklore
+  justifications (Nagle, `NetworkThrottlingIndex`, TCP "optimizers") are
+  debunked and hard-filtered out of recommendations, with tests.
+- **Not a "gaming booster".** It won't kill services, disable security or
+  promise FPS. It removes measured interference — background upload
+  saturation, Wi-Fi jitter, memory pressure — and proves it with A/B tests.
+- **Not a Linux clone.** It borrows Linux *values* (transparency,
+  reproducibility, minimalism, control) and implements them the Windows
+  way: PowerShell, winget, documented settings. Where Windows can't match
+  Linux, [VISION.md](VISION.md) says so plainly.
+
+Safety lines are hard filters, not preferences: **nothing uninstalled by
+default, services never disabled, Defender, the firewall and Windows
+Update untouched.** The recommender cannot even *suggest* crossing them —
+that's enforced in code and covered by tests. See
+[docs/safety.md](docs/safety.md).
+
+## Quickstart
+
+### 1. Python analytics demo (any OS, 2 minutes)
+
+No dependencies beyond Python 3.10+ (standard library only):
 
 ```bash
+git clone https://github.com/Ayan1302/WinTune2.git wintune-next
 cd wintune-next
+
 python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 open demo/dashboard.html                   # or just double-click it
 python -m wintune_next network-demo        # synthetic bufferbloat story
 open demo/network/network-dashboard.html
-python -m wintune_next network-myths       # placebos, debunked
-python -m wintune_next vision-demo         # declarative+budgets+bundle+benchmark+idle
+python -m wintune_next network-myths       # placebo latency tweaks, debunked
+python -m wintune_next vision-demo         # declarative + budgets + bundle + benchmark + idle
 cat demo/vision/VISION-DEMO.md
-python -m unittest discover -s tests -v    # 57 tests
+python -m unittest discover -s tests -v    # unit tests
 ```
 
-The network demo plants its own story: daytime idle is fine (~19 ms to a
-Mumbai game proxy), but evenings bring Wi-Fi jitter spikes plus a
-background updater saturating the uplink, so loaded latency balloons
-(bufferbloat grade F). The analytics rank SQM, Ethernet and capping the
-updater top -- and suggest zero registry placebos. See NETWORK.md.
+The demo data has stories planted in it. Boots are ~52 s for a month, then
+a chat app and a music app start auto-launching and boots shift to ~70 s;
+the chat app also leaks ~220 MB/day. Watch the analytics find both. The
+network demo is fine by day (~19 ms to a Mumbai game proxy) but evenings
+bring Wi-Fi jitter plus a background updater saturating the uplink, so
+loaded latency balloons (bufferbloat grade F) — and the ranked fixes are
+SQM, Ethernet and capping the updater, with zero registry placebos.
 
-The boot demo data has a story planted in it: boots are ~52s for a month, then
-a chat app and a music app start auto-launching and boots shift to ~70s;
-the chat app also leaks ~220 MB/day. Watch the analytics find both.
+Pre-generated outputs are committed under [`demo/`](demo/) if you just want
+to look: [dashboard](demo/dashboard.html),
+[network dashboard](demo/network/network-dashboard.html),
+[vision demo](demo/vision/VISION-DEMO.md).
 
-## Try it on your real WinTune data (Windows)
+### 2. PowerShell on Windows (dry-run first, always)
+
+The PowerShell modules in [`lib/`](lib/) are the Windows-side surface.
+Everything that can change the system is **dry-run by default**; mutation
+requires an explicit `-Apply`, writes a journal first, and can be undone
+from that journal.
 
 ```powershell
-# from your WinTune folder, with wintune_next\ copied in (see below)
-python -m wintune_next analyze   --boots data\boots.csv
-python -m wintune_next validate  --config config\wintune.json
-python -m wintune_next profile   --config config\wintune.json --name gaming
-python -m wintune_next recommend --boots data\boots.csv --memory data\memory.csv `
-    --startup data\startup.json --config config\wintune.json
-python -m wintune_next report    --boots data\boots.csv --memory data\memory.csv `
-    --startup data\startup.json --config config\wintune.json `
-    --redact --out report.json
-python -m wintune_next dashboard --boots data\boots.csv --memory data\memory.csv `
-    --startup data\startup.json --config config\wintune.json --out dashboard-v2.html
+# Read-only audit + probes (network / gaming)
+. .\lib\Network.ps1
+Invoke-WTNetwork -BenchmarkDns                 # adapter/Wi-Fi/DNS/MTU/NIC audit
+Invoke-WTNetworkProbe -Count 100 -Load idle    # latency / jitter / loss
+Invoke-WTBufferbloatTest                       # idle vs loaded latency
+
+# One reversible network change — preview first, apply only when sure
+Invoke-WTNetworkApply -Change DnsServers -DnsServers 1.1.1.1,9.9.9.9          # dry-run
+Invoke-WTNetworkApply -Change DnsServers -DnsServers 1.1.1.1,9.9.9.9 -Apply   # journal-first
+Undo-WTNetworkApply                                                          # restore from journal
+
+# Declarative plan + bootstrap, both dry-run by default
+. .\lib\Declarative.ps1
+. .\lib\Bootstrap.ps1
+Invoke-WTBootstrap -BundlePath .\bundle.json   # plan only; add -Apply to execute
 ```
 
-Network on real data (Windows): `Invoke-WTNetwork -BenchmarkDns`,
-`Invoke-WTNetworkProbe -Count 100 -Load idle`, `Invoke-WTBufferbloatTest`,
-`Export-WTNetworkAudit -BenchmarkDns`, then
-`python -m wintune_next network-analyze --probes data\network-probes.csv
---audit data\network-audit.json --html network.html`. Game endpoints go
-in config `network.endpoints` (e.g. `"valorant-mumbai=<address>"` from
-the in-game net graph) -- never hardcoded. A/B any change with
-`network-ab` before believing it helped.
+### 3. On your real data
 
-`data\startup.json` comes from the PowerShell side:
-`Export-WTStartupJson` (in `lib/Next.ps1`), or `Invoke-WTNext recommend`
-does the export + call in one step.
+```bash
+python -m wintune_next analyze   --boots data/boots.csv
+python -m wintune_next validate  --config examples/balanced.json
+python -m wintune_next profile   --config examples/balanced.json --name gaming
+python -m wintune_next recommend --boots data/boots.csv --memory data/memory.csv \
+    --startup data/startup.json --config examples/balanced.json
+python -m wintune_next report    --boots data/boots.csv --memory data/memory.csv \
+    --startup data/startup.json --config examples/balanced.json \
+    --redact --out report.json
+python -m wintune_next dashboard --boots data/boots.csv --memory data/memory.csv \
+    --startup data/startup.json --config examples/balanced.json --out dashboard.html
+python -m wintune_next network-analyze --probes data/network-probes.csv \
+    --audit data/network-audit.json --html network.html
+```
 
-## How it would integrate into WinTune
+Sample configs live in [`examples/`](examples/) (`balanced`, `gaming`,
+`battery`). Game endpoints go in config `network.endpoints` (e.g.
+`"valorant-mumbai=<address>"` from the in-game net graph) — never
+hardcoded. A/B any change with `network-ab` before believing it helped.
 
-1. **Zero-dependency first step:** copy `lib/Next.ps1` → `lib\Next.ps1`,
-   add `'Next'` to the module list in `wintune.ps1`. Then:
-   - call `Test-WTConfig` at the top of `Invoke-WTApply` and refuse to
-     apply an invalid config (printing the problems);
-   - swap the regression rule in `Invoke-WTBootTrack` for
-     `Get-WTBootVerdict` (prior boots from history, label → Flag).
-2. **Optional analytics layer:** copy `wintune_next\` into the repo root.
-   Add commands `analyze`, `recommend`, `report` to the `ValidateSet` in
-   `wintune.ps1`, each delegating to `Invoke-WTNext <action>`.
-3. **Dashboard:** point `dashboard` at `Invoke-WTNext dashboard` when
-   Python is present, falling back to the current `Invoke-WTDashboard`.
-   (Or port `dashboard.py`'s chart to PowerShell — it's string building.)
-4. **Tests/CI:** copy `tests\` and `.github\workflows\ci.yml` as-is.
-5. **Network:** copy `lib/Network.ps1` → `lib\Network.ps1`, add
-   `'Network'` to the module list and a `network` command →
-   `Invoke-WTNetwork`. Add the `network` config section (schema in
-   `config.py`/`Next.ps1`). Probes append to `data\network-probes.csv`;
-   a future evening-probe scheduled task mirrors Boot Tracker.
-6. **Profiles:** add `apply -Profile gaming` that deep-merges the profile
-   over the config in memory, prints `diff_config` output, then runs the
-   existing apply path. No new mutation code needed.
+## Feature tour
 
-## What was deliberately NOT changed
+### Measure
 
-- Nothing in the upstream repo was modified; this folder is standalone.
-- No new system mutations anywhere: no service changes, no Defender or
-  Windows Update changes, no uninstalls, no registry writes. The
-  recommendation engine cannot even *suggest* touching protected items
-  (Defender, Update, services, keep-list) — they're filtered before
-  scoring, and there's a test that fails if that regresses.
-- No telemetry. The dashboard and report are local files; redaction
-  exists so sharing them is safe and manual. Network probes only ping
-  endpoints you configure (plus gateway/anycast baselines) when you
-  explicitly run them; the bufferbloat test asks you to generate load
-  yourself rather than saturating your link unasked.
-- No placebo latency tweaks: Nagle/NetworkThrottlingIndex/TCP-optimizer
-  class changes are debunked in NETWORK.md and hard-filtered out of
-  recommendations, with tests. The only network mutations offered are
-  DNS servers, home profile, and NIC power saving -- dry-run first,
-  journal-before-change, undo from journal.
-- WinTune's data formats are read as-is (`boots.csv`, `memory.csv`,
-  `wintune.json`). One suggested future change (structured culprit JSON)
-  is in IDEAS.md, not imposed here.
+- **Boot analytics** (`wintune_next/stats.py`): median/MAD robust z-scores
+  per boot, change-point detection ("boots got ~17 s slower from 5 Dec"),
+  evidence-ranked culprit scoring. Culprit seconds overlap (parallel work),
+  so scores rank culprits — they are never summed into promised savings.
+- **Memory trends** (`wintune_next/memory.py`): per-app MB/day via Theil–Sen
+  slope over real elapsed time, replacing first-3-vs-last-3 medians.
+- **Idle footprint audit** (`wintune_next/idle.py`): everything running at
+  idle, categorised essential / user-chosen / bloat-candidate / unknown,
+  safety-filtered.
+- **Network probes** (`wintune_next/network.py`, `lib/Network.ps1`):
+  ping/traceroute parsing, latency/jitter/loss grades, bufferbloat
+  (idle vs loaded), evening-degradation detection.
+
+### Decide
+
+- **Explainable recommendations** (`wintune_next/recommend.py`) join boot
+  culprits × startup entries × memory trends, with keep-list and
+  protected-item filtering applied *before* scoring.
+- **Config validation + profiles** (`wintune_next/config.py`): unknown keys
+  are errors; `balanced` / `gaming` / `battery` profiles are small
+  reviewable deltas with a diff preview.
+- **Placebo-myth filter**: Nagle-class tweaks are debunked in
+  [NETWORK.md](NETWORK.md) / [docs/faq.md](docs/faq.md) and cannot be
+  recommended.
+- **A/B experiments**: interleaved blocks, bootstrap median-difference
+  verdicts, sample-size guidance. The verdict function is allowed to say
+  "within noise — revert it".
+
+### Apply + undo, drift
+
+- **Declarative engine** (`wintune_next/declarative.py`,
+  `lib/Declarative.ps1`): plan/diff, journal-first apply, crash rollback,
+  verified undo, idempotency, drift severity ranking.
+- **Only three network mutations exist** (DNS servers, home network
+  profile, NIC power saving) — dry-run first, journal-before-change,
+  undo from journal.
+- **Drift watch**: actual vs desired state, severity-ranked, so Windows
+  Update churn doesn't train you to ignore alerts.
+
+### Budgets
+
+`wintune_next/budgets.py` tracks SLO compliance (boot, idle RAM/CPU,
+startup count, jitter, bufferbloat, DPC where measurable), attributes
+breaches to culprits, and reports trends. Budgets are yours — a gaming
+laptop and a thin-and-light get different numbers. Starting set in
+[VISION.md](VISION.md).
+
+### Network / gaming
+
+Built for CS2/Valorant from Bengaluru, generalised for anyone: jitter and
+loss over headline ping, bufferbloat grading, SQM (CAKE/fq_codel) guidance,
+wired-vs-Wi-Fi, CGNAT reality, DNS trade-offs honestly labelled "menus,
+not match ping", and an ISP evidence pack format. Full guide:
+[NETWORK.md](NETWORK.md), condensed in
+[docs/network-guide.md](docs/network-guide.md).
+
+### Reproducibility
+
+`wintune_next/bundle.py` + `lib/Bootstrap.ps1`: a bundle (config + winget
+apps + settings) that can be validated, diffed and import-planned. Fresh
+Windows install → one bootstrap command (dry-run by default) → known-good
+state. Bundles are shareable because redaction
+(`wintune_next/redact.py`) strips usernames, paths, machine names, emails
+and SIDs, and secrets are rejected by validation.
+
+### Dashboard & reports
+
+Verdict-first, offline HTML dashboard (baseline band, regression markers,
+change-point, memory chart, responsive, light/dark) plus structured JSON
+reports with privacy redaction for safe, manual sharing. No telemetry —
+reports are local files.
+
+## Architecture overview
+
+```
+desired state (code)          measurement (continuous)
+  wintune.json + profiles       boot / memory / network / idle / DPC
+  bundle manifest (apps)              │
+        │                             ▼
+        ▼                      budgets (SLOs) ── breach? ──► culprit
+  plan (diff, dry-run)                │                      attribution
+        │                             ▼
+        ▼                      recommendations (explainable,
+  journal ─► apply ─► verify   safety-filtered, A/B-tested)
+        │                             │
+        └────────► drift watch ◄──────┘
+              (actual vs desired, severity-ranked)
+```
+
+Two layers, deliberately:
+
+- **Python core** (`wintune_next/`, stdlib-only): statistics, planning,
+  budgets, bundle validation, dashboards. Cross-platform and unit-tested
+  — analytics is exactly the code that benefits from fast tests.
+- **PowerShell modules** (`lib/Next.ps1`, `lib/Network.ps1`,
+  `lib/Declarative.ps1`, `lib/Bootstrap.ps1`): the Windows surface.
+  `Next.ps1` ports the boot-verdict maths and config validation natively so
+  WinTune works with zero new dependencies; Python is the optional deep
+  analysis layer. If the two ever disagree, Python wins.
+
+Details: [docs/architecture.md](docs/architecture.md) ·
+[VISION.md](VISION.md) · [IDEAS.md](IDEAS.md) (critique + roadmap).
+
+## Safety principles
+
+1. Measure → decide → apply with undo → watch drift. No exceptions.
+2. Dry-run is the default everywhere; `-Apply` is explicit.
+3. Journal before the first mutation; undo is verified, not assumed.
+4. Defender, firewall and Windows Update are never disabled. Services are
+   never disabled. Nothing is uninstalled by default.
+5. No placebo tweaks without A/B evidence that beats noise.
+6. Config is validated loudly; typos are errors.
+7. No telemetry, no cloud, no account. Sharing is manual and redacted.
+
+Full text: [docs/safety.md](docs/safety.md). These are also hard
+contribution rules — see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Video explainer
+
+A ~105-second explainer (plus a vertical cut) introduces the idea:
+measure first, journal everything, no debloater nonsense. The narration
+scripts and build scripts are in [`video/`](video/)
+([script.md](video/script.md), [script-vertical.md](video/script-vertical.md)).
+
+Rendered video/audio/poster binaries are **kept out of the repo** (see
+`.gitignore`) — they bloat clones and diff badly. Publish them as
+**GitHub release assets** on the v1.0.0 release instead, and link them
+from the release notes. Numbers shown on screen are illustrative demo
+values, not benchmarks.
+
+## Roadmap status
+
+| Phase | Scope | Status in v1.0.0 |
+|---|---|---|
+| 1 — Safety & correctness | Journal-first apply, verified undo, config validation gate, dry-run defaults, tests + CI | ✅ Implemented (CI workflow file needs manual add — see below) |
+| 2 — Measurement & analytics | Boot/memory/network analytics, idle audit, budgets, A/B framework | ✅ Implemented |
+| 3 — Declarative engine | Plan/diff/idempotent apply, profiles, drift severity | ✅ Implemented (Python engine + PowerShell drop-in) |
+| 4 — Reproducibility & bootstrap | Bundle export/import/diff, fresh-install bootstrap (dry-run default) | ✅ Implemented |
+| 5 — Polish & release | Versioning, changelog, docs, examples, contributing rules, licence | ✅ This release |
+
+Still open (see [IDEAS.md](IDEAS.md)): evening network-probe scheduled
+task with grade-drop alerts, router SQM helper, ISP evidence-pack export,
+structured culprit storage, data retention/rollups, machine-profile
+abstraction, and real-hardware validation of the PowerShell modules.
 
 ## Honest limitations
 
-- Built and tested on Linux with synthetic data. The Python core is
-  fully unit-tested; `lib/Next.ps1` and `lib/Network.ps1` are
-  syntax-checked by eye and have Pester suites, but have **not** been
-  executed (no PowerShell on the build VM) — run
-  `Invoke-Pester .\tests\Next.Tests.ps1, .\tests\Network.Tests.ps1`
-  on Windows first, and dry-run `Invoke-WTNetworkApply` before `-Apply`.
+- **PowerShell needs testing on Windows.** The Python core is fully
+  unit-tested (Linux + any OS). `lib/*.ps1` modules have Pester
+  suites (`tests/Next.Tests.ps1`, `tests/Network.Tests.ps1`) but were
+  developed without a Windows host available — run
+  `Invoke-Pester .\tests\Next.Tests.ps1, .\tests\Network.Tests.ps1` on
+  Windows first, and dry-run every apply path before using `-Apply`.
+- **CI workflow must be added manually.** The GitHub App used to push this
+  repo lacks the `workflows` permission, so `.github/workflows/ci.yml`
+  could not be pushed with the rest of the code. To enable CI (Python
+  tests on Linux; PSScriptAnalyzer + Pester on Windows):
+  1. On GitHub, open the repo → **Add file → Create new file**.
+  2. Name it exactly `.github/workflows/ci.yml`.
+  3. Paste the contents of the local `.github/workflows/ci.yml` from this
+     checkout (it is present locally; it just isn't on the remote).
+  4. Commit to `main`. Alternatively, push it from a local clone with your
+     own credentials: `git add .github/workflows/ci.yml && git commit -m "Add CI workflow" && git push`.
 - ICMP probes are a proxy for UDP game traffic; comparisons (idle vs
   loaded, A vs B) are trustworthy, absolute values approximate.
-  Per-process bandwidth needs ETW/Resource Monitor; the audit reports
-  connections + interface state honestly instead of faking rates.
-- Culprit seconds from Windows overlap (parallel work). Scores rank
-  culprits by evidence; they are not promised savings, and the UI says so.
+- Culprit seconds from Windows overlap; scores rank, they don't promise.
 - Change-point detection finds the single biggest regime shift, not
-  gradual drift or multiple shifts. Good enough for "when did it get
-  slow?", not a full time-series model.
+  gradual drift or multiple shifts.
+- Windows has an idle floor (services, Defender, search, shell) that no
+  honest tool repeals. WinTune approaches a clean floor and proves it.
+
+## Contributing
+
+Contributions are welcome within the safety lines — they are hard rules,
+not style preferences. Read [CONTRIBUTING.md](CONTRIBUTING.md) first:
+no Defender/firewall/Update disabling, no placebo tweaks without A/B
+evidence, journal-first + verified undo for any mutation, tests required.
+
+## Licence
+
+MIT — see [LICENSE](LICENSE). Copyright © 2026 Ayan Mishra.
+
+## Docs
+
+- [Getting started](docs/getting-started.md)
+- [Architecture](docs/architecture.md)
+- [Network guide](docs/network-guide.md) (full version: [NETWORK.md](NETWORK.md))
+- [FAQ — myths debunked](docs/faq.md)
+- [Safety](docs/safety.md)
+- [Vision](VISION.md) · [Ideas & critique](IDEAS.md) · [Changelog](CHANGELOG.md)
+- [Examples](examples/README.md)

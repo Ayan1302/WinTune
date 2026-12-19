@@ -1,0 +1,106 @@
+# Changelog
+
+All notable changes to WinTune Next are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the project uses [Semantic Versioning](https://semver.org/).
+The version's single source of truth is `wintune_next/__init__.py`.
+
+## [1.0.0] - 2026-12-19
+
+First full release. Phases 1–5 of the roadmap in [IDEAS.md](IDEAS.md) are
+implemented: safety/correctness, measurement/analytics, declarative engine,
+reproducibility/bootstrap, and release polish. Vision: declarative,
+reproducible Windows — measure first, journal-first apply, verified undo,
+drift watch, performance budgets, no placebo tweaks, Defender/firewall/
+Windows Update never touched.
+
+### Added
+
+- **Measurement & analytics (Python core, stdlib-only)**
+  - Boot analytics: median/MAD robust z-scores, change-point detection,
+    evidence-ranked culprit scoring (`stats.py`).
+  - Per-app memory trends as MB/day (Theil–Sen over real time) (`memory.py`).
+  - Idle footprint audit: essential / user-chosen / bloat-candidate /
+    unknown, safety-filtered (`idle.py`).
+  - Explainable recommendations joining boot culprits × startup entries ×
+    memory trends, with keep-list and protected-item filtering before
+    scoring (`recommend.py`).
+  - Structured JSON report export with privacy redaction — usernames,
+    paths, machine names, emails, SIDs (`redact.py`).
+  - Dashboard v2: verdict-first offline HTML, baseline band, regression
+    markers, change-point, memory chart, responsive, light/dark
+    (`dashboard.py`).
+- **Network / gaming**
+  - Latency/jitter/loss grades, bufferbloat (idle vs loaded), evening
+    degradation detection, explainable fixes, placebo-myth filter, A/B
+    experiment verdicts (`network.py`).
+  - `lib/Network.ps1`: read-only network audit (adapter/Wi-Fi/DNS/MTU/
+    profile/NIC/Delivery Optimisation), interleaved probes, bufferbloat
+    test, dry-run suggestions, journal-first apply/undo for three safe
+    changes (DNS servers, home profile, NIC power saving).
+  - `NETWORK.md`: SQM/CAKE guidance, wired-vs-Wi-Fi, CGNAT reality, DNS
+    trade-offs, ISP evidence pack, A/B protocol, myths debunked.
+- **Declarative engine & budgets**
+  - Desired-state engine: plan/diff, journal-first apply, crash rollback,
+    verified undo, idempotency, drift severity (`declarative.py`,
+    `lib/Declarative.ps1`).
+  - Performance budgets/SLOs — boot, idle, startup, jitter, bufferbloat,
+    DPC — with compliance, breaches and culprit attribution (`budgets.py`).
+  - Before/after benchmark verdicts with noise handling (`benchmark.py`).
+  - Config schema validation (typos are loud errors) + named profiles
+    (`balanced`/`gaming`/`battery`) with diff preview (`config.py`,
+    `lib/Next.ps1`).
+- **Reproducibility**
+  - Bundle export/import: config + winget apps + settings, with
+    validate/diff/import-plan (`bundle.py`); fresh-install bootstrap,
+    dry-run by default (`lib/Bootstrap.ps1`).
+- **PowerShell surface**
+  - `lib/Next.ps1`: pure-PowerShell robust boot verdicts + config
+    validation (no Python needed), startup-JSON export, wrapper to the
+    Python core. Windows PowerShell 5.1 and PowerShell 7 compatible.
+- **Demos & data**
+  - Synthetic sample data with a planted boot regression, memory leak and
+    bufferbloat story; generated demo report/dashboards under `demo/`.
+  - CLI: `demo`, `analyze`, `recommend`, `validate`, `profile`, `report`,
+    `dashboard`, `network-demo`, `network-analyze`, `network-ab`,
+    `network-myths`, `vision-demo`, `plan`, `budgets`, `bundle`,
+    `benchmark`, `idle-audit`.
+- **Release polish (Phase 5)**
+  - Version 1.0.0 as single source of truth in `wintune_next/__init__.py`.
+  - README rewritten as project front page; docs under `docs/`
+    (getting-started, architecture, network-guide, faq, safety).
+  - `examples/` sample configs (`balanced.json`, `gaming.json`,
+    `battery.json`), validated against the config schema.
+  - `CONTRIBUTING.md` with the safety lines as hard contribution rules,
+    MIT `LICENSE`, completed `.gitignore` (video binaries excluded,
+    scripts tracked).
+  - Video explainer scripts/build scripts in `video/`; renders are
+    published as GitHub release assets, not committed.
+- **Tests & CI**
+  - Python unit-test suite; Pester suites for the PowerShell modules.
+  - CI workflow (Python tests on Linux; PSScriptAnalyzer + Pester on
+    Windows) provided at `.github/workflows/ci.yml` — it must be added to
+    GitHub manually because the pushing GitHub App lacks the `workflows`
+    permission (instructions in README, "Honest limitations").
+
+### Known limitations
+
+- PowerShell modules have Pester suites but still need a first full run on
+  real Windows hardware; dry-run every apply path before `-Apply`.
+- ICMP probes proxy UDP game traffic; comparisons are trustworthy,
+  absolute values approximate.
+- Culprit seconds overlap; scores rank culprits, they are not promised
+  savings.
+
+## [0.1.0] - 2026-12-19
+
+Initial prototype, built separately from the original
+[WinTune](https://github.com/Ayan1302/WinTune) repo so nothing there
+changed. Read-only analytics: boot regression statistics, memory trends,
+explainable recommendations, config validation + profiles, redacted
+reports, dashboard v2, network analytics with placebo-myth filter, and
+the vision layer (declarative engine, budgets, bundle, benchmark, idle
+audit) proven on synthetic data. Established the safety lines that still
+govern the project: measure first, journal-first, verified undo, never
+disable Defender/firewall/Windows Update, no placebo tweaks, dry-run
+defaults.

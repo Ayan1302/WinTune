@@ -1,5 +1,27 @@
 # WinTune: critique + prioritised ideas
 
+> **Status (v1.0.0, 2026-12-19):** Phases 1–5 of the roadmap below are
+> implemented in WinTune Next v1.0 — safety/correctness (journal-first
+> apply, verified undo, config validation, dry-run defaults), measurement
+> & analytics (boot/memory/network, idle audit, budgets, A/B framework),
+> the declarative engine (plan/diff/idempotent apply, profiles, drift
+> severity), reproducibility/bootstrap (bundle validate/diff/import-plan,
+> dry-run bootstrap), and release polish (versioning, changelog, docs,
+> examples, contributing rules). See [CHANGELOG.md](CHANGELOG.md) and the
+> README roadmap table.
+>
+> **What remains:** first full PowerShell validation on real Windows
+> hardware (Pester suites exist; dry-run before `-Apply`), adding
+> `.github/workflows/ci.yml` to GitHub manually (the pushing GitHub App
+> lacks the `workflows` permission — instructions in the README), evening
+> network-probe task with grade-drop alerts (#22), router SQM helper
+> (#23), ISP evidence-pack export (#24), structured culprit storage
+> (#10), data retention/rollups (#11), and machine-profile abstraction
+> (#12).
+>
+> The original critique, ideas table and phased roadmap are kept below
+> unchanged as the design record.
+
 Written after reading the whole repo (13 files, ~1,650 lines). First, what's
 already good, because it constrains everything below: the
 measure → decide → apply (with undo) → drift-watch loop is the right shape,

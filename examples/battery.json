@@ -1,0 +1,70 @@
+{
+  "apps": {
+    "install": []
+  },
+  "boot": {
+    "compareWithLast": 10,
+    "regressionMinSec": 20,
+    "regressionPercent": 40,
+    "targetSec": 90,
+    "trackerDelayMinutes": 10
+  },
+  "delayedLaunch": {
+    "apps": [],
+    "delayMinutes": 5,
+    "gapSeconds": 30
+  },
+  "drift": {
+    "checkDelayMinutes": 30
+  },
+  "gameMode": {
+    "closeApps": [],
+    "powerPlan": "",
+    "reopenApps": []
+  },
+  "gaming": {
+    "disableGameBarCapture": true,
+    "gameMode": false
+  },
+  "health": {
+    "biosMaxAgeYears": 2,
+    "driverMaxAgeYears": 2,
+    "maxUptimeDays": 14,
+    "minFreePercent": 15
+  },
+  "maintenance": {
+    "tempOlderThanDays": 14
+  },
+  "memory": {
+    "alertAppMB": 1500,
+    "edgeNoBackground": true,
+    "ensureCompression": true
+  },
+  "network": {
+    "bufferbloatTest": false,
+    "dnsBenchmark": false,
+    "enabled": false,
+    "endpoints": [],
+    "probeCount": 50,
+    "probeIntervalSec": 1.0
+  },
+  "power": {
+    "fastStartup": true,
+    "plan": "power-saver"
+  },
+  "safety": {
+    "createRestorePoint": true
+  },
+  "startup": {
+    "disable": [
+      "*GameLauncher*",
+      "*Updater*",
+      "ChatApp*",
+      "MusicApp*"
+    ],
+    "keep": [
+      "SecurityHealth*",
+      "OneDrive"
+    ]
+  }
+}

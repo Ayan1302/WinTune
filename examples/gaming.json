@@ -1,0 +1,74 @@
+{
+  "apps": {
+    "install": []
+  },
+  "boot": {
+    "compareWithLast": 10,
+    "regressionMinSec": 10,
+    "regressionPercent": 25,
+    "targetSec": 55,
+    "trackerDelayMinutes": 6
+  },
+  "delayedLaunch": {
+    "apps": [],
+    "delayMinutes": 5,
+    "gapSeconds": 30
+  },
+  "drift": {
+    "checkDelayMinutes": 15
+  },
+  "gameMode": {
+    "closeApps": [
+      "ChatApp",
+      "MusicApp"
+    ],
+    "powerPlan": "high-performance",
+    "reopenApps": [
+      "ChatApp"
+    ]
+  },
+  "gaming": {
+    "disableGameBarCapture": true,
+    "gameMode": true
+  },
+  "health": {
+    "biosMaxAgeYears": 2,
+    "driverMaxAgeYears": 1,
+    "maxUptimeDays": 7,
+    "minFreePercent": 20
+  },
+  "maintenance": {
+    "tempOlderThanDays": 7
+  },
+  "memory": {
+    "alertAppMB": 2000,
+    "edgeNoBackground": true,
+    "ensureCompression": true
+  },
+  "network": {
+    "bufferbloatTest": true,
+    "dnsBenchmark": true,
+    "enabled": true,
+    "endpoints": [],
+    "probeCount": 200,
+    "probeIntervalSec": 0.2
+  },
+  "power": {
+    "fastStartup": false,
+    "plan": "high-performance"
+  },
+  "safety": {
+    "createRestorePoint": true
+  },
+  "startup": {
+    "disable": [
+      "*GameLauncher*",
+      "*Updater*",
+      "ChatApp*",
+      "MusicApp*"
+    ],
+    "keep": [
+      "SecurityHealth*"
+    ]
+  }
+}
