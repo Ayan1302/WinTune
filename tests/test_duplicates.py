@@ -242,6 +242,30 @@ class PowerShellStaticTests(unittest.TestCase):
         self.assertIn('(("Scanned {0}', text)
         self.assertNotRegex(text, r"(?<!\()\(\"Scanned \{0\}")
 
+    def test_phantom_group_same_path_twice_dropped(self):
+        # v1.4.2: overlapping roots listed each organised file
+        # twice, forming phantom groups with keep-only plan lines.
+        scan = {"groups": [{"hash": "abc", "size_mb": 10.0,
+                            "size_bytes": 10 * MB,
+                            "files": [
+                                {"path": r"D:\Downloads\Organised\a.zip"},
+                                {"path": r"D:\Downloads\Organised\a.zip"},
+                            ]}]}
+        analysis = analyse_duplicates(scan)
+        self.assertEqual(analysis["group_count"], 0)
+        self.assertEqual(analysis["extra_copies"], 0)
+        self.assertEqual(analysis["reclaimable_mb"], 0)
+
+    def test_scan_dedupes_canonical_paths_across_roots(self):
+        text = (ROOT / "lib/Duplicates.ps1").read_text(
+            encoding="utf-8")
+        self.assertIn("$seenPaths", text)
+        self.assertIn("overlap_files", text)
+        self.assertIn("distinctSeen", text)
+        # Export/plan must never emit a keep-only group.
+        self.assertIn("never export a keep-only group", text)
+        self.assertIn("No quarantine line, no group", text)
+
     def test_storage_allow_organised_switch(self):
         text = (ROOT / "lib/Storage.ps1").read_text(encoding="utf-8")
         self.assertIn("[switch]$AllowOrganisedSources", text)

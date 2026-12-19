@@ -201,3 +201,71 @@ Describe 'v1.4.1 regression: Organised tree actually scanned' {
         $text | Should -Match 'candidate\(s\)'
     }
 }
+
+Describe 'v1.4.2 regression: overlapping roots, no phantom groups' {
+    BeforeAll {
+        $script:Downloads3 = Join-Path $TestDrive 'Downloads3'
+        $script:Organised3 = Join-Path $script:Downloads3 'Organised'
+        New-TestFile (Join-Path $script:Organised3 `
+            'Archives\2024\Photos.zip') (2MB) 65
+        New-TestFile (Join-Path $script:Downloads3 'Photos (1).zip') `
+            (2MB) 65
+        New-TestFile (Join-Path $script:Organised3 `
+            'Archives\2024\unique.zip') (2MB) 66
+        $script:Scan3 = Get-WTDuplicateScan `
+            -Roots @($script:Organised3, $script:Downloads3) -Quiet
+    }
+    It 'one group, one extra, reclaim equals one copy' {
+        @($script:Scan3.groups).Count | Should -Be 1
+        @($script:Scan3.groups[0].files).Count | Should -Be 2
+        $planResult = Get-WTDuplicatePlan -Scan $script:Scan3 `
+            -QuarantineRoot (Join-Path $TestDrive 'quarantine3')
+        @($planResult.groups).Count | Should -Be 1
+        $planResult.count | Should -Be 1
+        $planResult.groups[0].copies | Should -Be 2
+        @($planResult.groups[0].extras).Count | Should -Be 1
+        $planResult.reclaimable_mb |
+            Should -Be $planResult.groups[0].size_mb
+        # Overlap is reported, not double-counted as scanned.
+        $script:Scan3.root_stats[1].overlap_files |
+            Should -BeGreaterThan 0
+        $script:Scan3.scanned_files | Should -Be 3
+    }
+    It 'single file under overlapping roots is not a group' {
+        $root = Join-Path $TestDrive 'Downloads4'
+        $org = Join-Path $root 'Organised'
+        New-TestFile (Join-Path $org 'PDFs\2023\only.pdf') (2MB) 65
+        $scan = Get-WTDuplicateScan -Roots @($org, $root) -Quiet
+        @($scan.groups).Count | Should -Be 0
+        $planResult = Get-WTDuplicatePlan -Scan $scan `
+            -QuarantineRoot (Join-Path $TestDrive 'quarantine4')
+        $planResult.count | Should -Be 0
+        @($planResult.groups).Count | Should -Be 0
+    }
+    It 'plan drops a phantom group listing one path twice' {
+        $phantom = [ordered]@{
+            groups = @([ordered]@{
+                hash = 'abc'; size_mb = 10.0
+                files = @(
+                    [ordered]@{ path = 'D:\Downloads\Organised\a.zip'
+                                age_days = 5 },
+                    [ordered]@{ path = 'D:\Downloads\Organised\a.zip'
+                                age_days = 5 }) }) }
+        $planResult = Get-WTDuplicatePlan -Scan $phantom `
+            -QuarantineRoot (Join-Path $TestDrive 'quarantine5')
+        $planResult.count | Should -Be 0
+        @($planResult.groups).Count | Should -Be 0
+        $planResult.reclaimable_mb | Should -Be 0
+    }
+    It 'export never shows a keep-only group' {
+        $planResult = Get-WTDuplicatePlan -Scan $script:Scan3 `
+            -QuarantineRoot (Join-Path $TestDrive 'quarantine3')
+        $out = Export-WTDuplicatePlan -Scan $script:Scan3 `
+            -PlanResult $planResult `
+            -OutDir (Join-Path $TestDrive 'dup-out3')
+        $text = Get-Content -LiteralPath $out.txt -Raw
+        ([regex]::Matches($text, 'KEEP')).Count |
+            Should -Be ([regex]::Matches($text, 'QUARANTINE')).Count
+        $text | Should -Not -Match 'reclaim 0 MB\)'
+    }
+}

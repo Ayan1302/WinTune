@@ -207,6 +207,13 @@ function Get-WTDuplicateScan {
     $scannedFiles = 0
     $scannedBytes = 0.0
     $rootStats = @()
+    # Canonical-path dedupe ACROSS roots (v1.4.2): the default
+    # roots overlap (Organised inside Downloads), so without this
+    # every organised file is collected twice and forms a phantom
+    # duplicate group with itself -- 74 'groups', 4 real extras,
+    # keep-only plan lines on the v1.4.1 laptop run. A file seen
+    # via an earlier root is counted as overlap, never re-scanned.
+    $seenPaths = @{}
 
     foreach ($root in $Roots) {
         if (-not $root -or -not (Test-Path -LiteralPath $root `
@@ -219,6 +226,7 @@ function Get-WTDuplicateScan {
             Write-Host "Scanning $root (read-only)..."
         }
         $rootScanned = 0; $rootCandidates = 0; $rootSkipped = 0
+        $rootOverlap = 0
         # Iterative walk so managed folders are pruned, not entered.
         $stack = New-Object System.Collections.Stack
         $stack.Push((Get-Item -LiteralPath $root))
@@ -255,6 +263,13 @@ function Get-WTDuplicateScan {
                         $stack.Push($item)
                         continue
                     }
+                    $canonical = (ConvertTo-WTStorageNormalPath `
+                        $item.FullName).ToLowerInvariant()
+                    if ($seenPaths.ContainsKey($canonical)) {
+                        $rootOverlap++
+                        continue
+                    }
+                    $seenPaths[$canonical] = $true
                     $scannedFiles++; $rootScanned++
                     $scannedBytes += $item.Length
                     if ($item.Length -lt $minBytes) { continue }
@@ -291,20 +306,24 @@ function Get-WTDuplicateScan {
             scanned_files = $rootScanned
             candidate_files = $rootCandidates
             skipped_managed = $rootSkipped
+            overlap_files = $rootOverlap
         }
         if (-not $Quiet) {
-            Write-Host (("  {0}: {1} file(s) seen, {2} candidate(s) " +
-                ">= {3} MB, {4} managed skip(s).") -f $root,
-                $rootScanned, $rootCandidates, $MinSizeMB,
-                $rootSkipped)
+            Write-Host (("  {0}: {1} unique file(s) seen, {2} " +
+                "candidate(s) >= {3} MB, {4} managed skip(s), " +
+                "{5} overlap file(s) already seen via an earlier " +
+                "root.") -f $root, $rootScanned, $rootCandidates,
+                $MinSizeMB, $rootSkipped, $rootOverlap)
         }
     }
 
-    # Overlapping roots (Organised inside Downloads) list files
-    # twice; a file is never its own duplicate.
+    # Belt and braces: collection already dedupes by canonical
+    # path across roots; enforce it again here so no caller or
+    # future refactor can reintroduce phantom self-duplicates.
     $seen = @{}; $unique = @()
     foreach ($candidate in $candidates) {
-        $key = $candidate.path.ToLowerInvariant()
+        $key = (ConvertTo-WTStorageNormalPath `
+            ([string]$candidate.path)).ToLowerInvariant()
         if ($seen.ContainsKey($key)) { continue }
         $seen[$key] = $true
         $unique += $candidate
@@ -398,7 +417,16 @@ function Get-WTDuplicateScan {
     }
     $groups = @()
     foreach ($key in $byHash.Keys) {
-        $members = @($byHash[$key])
+        # A group needs >= 2 DISTINCT paths; the same file listed
+        # twice is one file, never a duplicate of itself.
+        $distinctSeen = @{}; $members = @()
+        foreach ($member in @($byHash[$key])) {
+            $memberKey = (ConvertTo-WTStorageNormalPath `
+                ([string]$member.path)).ToLowerInvariant()
+            if ($distinctSeen.ContainsKey($memberKey)) { continue }
+            $distinctSeen[$memberKey] = $true
+            $members += $member
+        }
         if ($members.Count -lt 2) { continue }
         $groups += [ordered]@{
             hash = $members[0].hash
@@ -448,7 +476,19 @@ function Get-WTDuplicatePlan {
     $groupSummaries = @()
     $reclaimableMB = 0.0
     foreach ($group in @(Get-WTOpt $Scan 'groups' @())) {
-        $files = @(Get-WTOpt $group 'files' @())
+        # Distinct paths only (v1.4.2): phantom self-duplicates
+        # from overlapping roots collapse to one file and the
+        # group is dropped, never exported keep-only.
+        $distinctSeen = @{}; $files = @()
+        foreach ($file in @(Get-WTOpt $group 'files' @())) {
+            $fileKey = (ConvertTo-WTStorageNormalPath `
+                ([string](Get-WTOpt $file 'path' ''))).
+                ToLowerInvariant()
+            if (-not $fileKey -or
+                    $distinctSeen.ContainsKey($fileKey)) { continue }
+            $distinctSeen[$fileKey] = $true
+            $files += $file
+        }
         if ($files.Count -lt 2) { continue }
         $choice = Get-WTDuplicateKeepChoice -Files $files
         $keepPath = [string](Get-WTOpt $choice.keep 'path' '')
@@ -457,6 +497,10 @@ function Get-WTDuplicatePlan {
         foreach ($extra in @($choice.extras)) {
             $from = [string](Get-WTOpt $extra 'path' '')
             if (-not $from) { continue }
+            if ((ConvertTo-WTStorageNormalPath $from).
+                    ToLowerInvariant() -eq
+                    (ConvertTo-WTStorageNormalPath $keepPath).
+                    ToLowerInvariant()) { continue }
             if (Test-WTDuplicateManagedPath $from) { continue }
             $extraPaths += $from
             # Default quarantine sits on the SAME drive as the
@@ -499,6 +543,9 @@ function Get-WTDuplicatePlan {
                     'quarantine is a move, restorable via undo'
             }
         }
+        # No quarantine line, no group: a summary with zero
+        # extras (all filtered as managed) is not exported.
+        if ($extraPaths.Count -lt 1) { continue }
         $groupSummaries += [ordered]@{
             hash = [string](Get-WTOpt $group 'hash' '')
             size_mb = $sizeMB
@@ -554,9 +601,12 @@ function Export-WTDuplicatePlan {
         ''
     )
     foreach ($stat in @(Get-WTOpt $Scan 'root_stats' @())) {
-        $lines += (("Root {0}: {1} file(s) seen, {2} candidate(s), " +
-            "{3} managed skip(s)") -f $stat.root, $stat.scanned_files,
-            $stat.candidate_files, $stat.skipped_managed)
+        $lines += (("Root {0}: {1} unique file(s) seen, {2} " +
+            "candidate(s), {3} managed skip(s), {4} overlap " +
+            "file(s) already seen via an earlier root") -f $stat.root,
+            $stat.scanned_files, $stat.candidate_files,
+            $stat.skipped_managed,
+            (Get-WTOpt $stat 'overlap_files' 0))
     }
     $skippedFolders = @(Get-WTOpt $Scan 'skipped' @())
     if ($skippedFolders.Count -gt 0) {
@@ -568,6 +618,8 @@ function Export-WTDuplicatePlan {
     }
     $lines += ''
     foreach ($group in @($PlanResult.groups)) {
+        # Defensive: never export a keep-only group.
+        if (@($group.extras).Count -lt 1) { continue }
         $lines += ("{0} MB x{1} (reclaim {2} MB)" -f $group.size_mb,
             $group.copies, $group.reclaimable_mb)
         $lines += "  KEEP       $($group.keep) [$($group.keep_reason)]"
@@ -596,6 +648,7 @@ function Export-WTDuplicatePlan {
 
     $rows = @()
     foreach ($group in @($PlanResult.groups)) {
+        if (@($group.extras).Count -lt 1) { continue }
         $rows += [pscustomobject][ordered]@{
             decision = 'keep'; path = $group.keep
             size_mb = $group.size_mb; hash = $group.hash

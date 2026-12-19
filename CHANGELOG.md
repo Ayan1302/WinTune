@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.4.2] - 2026-12-19
+
+### Fixed
+
+- **Duplicate phantom groups from overlapping roots**: the default
+  roots (`D:\Downloads\Organised` and `D:\Downloads`) overlap, so
+  organised files could be collected twice and form duplicate
+  groups with themselves -- the v1.4.1 laptop run reported 74
+  groups but only 4 real extra copies, with keep-only plan lines
+  reclaiming 0 MB. The scan now dedupes by canonical path during
+  collection across roots (per-root stats report unique files and
+  overlap counts), groups require at least two distinct paths,
+  reclaim is size x (distinct copies - 1), and plan/export can
+  never emit a keep-only group. Regression tests: overlapping
+  roots with a real pair (1 group, 1 extra), a single file under
+  overlapping roots (0 groups), and a phantom same-path-twice
+  group dropped by the plan.
+
 ## [1.4.1] - 2026-12-19
 
 ### Fixed
