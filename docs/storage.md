@@ -198,6 +198,55 @@ opt in with `Get-WTDrivePlan -Inventory $inventory
 -IncludeSubfolder Photos`; app/game/system folders are refused even
 when named.
 
+## Find duplicates, reclaim space (quarantine, never delete)
+
+After organising, the next honest win is verified duplicates: the
+same file downloaded twice (`Photos.zip`, `Photos (1).zip`,
+`Photos (6).zip`), lecture PDFs saved in duplicate, installers kept
+in triplicate. Name and size are only a hint — WinTune calls a file
+a duplicate only when size **and SHA256** match.
+
+```powershell
+git pull
+Set-ExecutionPolicy -Scope Process Bypass
+.\collect-duplicates.ps1
+.\collect-duplicates.ps1 -Roots 'D:\Downloads','D:\Desktop'
+.\collect-duplicates.ps1 -MinSizeMB 10
+```
+
+Defaults scan `D:\Downloads\Organised` and `D:\Downloads`
+recursively, skipping files under 1 MB and never entering
+app/game/system folders. To stay fast on tens of gigabytes, files
+are grouped by size first and only same-size candidates are hashed;
+large files get a sample hash (head + middle + tail) and a full
+SHA256 only when samples match. A slow HDD with many same-size
+large files can still take a while — progress is printed, and
+locked/unreadable files are reported and skipped, never planned.
+
+It moves nothing. It writes `data\duplicates-plan.txt` (plus
+CSV/JSON) showing, per group, which copy is **kept** and why (no
+`(1)`/`- Copy` suffix first, then shortest path, then oldest), which
+extras would be quarantined, and the total reclaimable gigabytes.
+Read it, send it for review, and only then apply:
+
+```powershell
+. .\lib\Duplicates.ps1
+$scan = Get-WTDuplicateScan
+$planResult = Get-WTDuplicatePlan -Scan $scan
+Invoke-WTStoragePlan -Plan $planResult.plan -AllowedSourceRoots 'D:\Downloads' -AllowedDestinationRoots 'D:\WinTune-Quarantine' -AllowOrganisedSources          # dry-run
+Invoke-WTStoragePlan -Plan $planResult.plan -AllowedSourceRoots 'D:\Downloads' -AllowedDestinationRoots 'D:\WinTune-Quarantine' -AllowOrganisedSources -Apply   # journal + move
+Undo-WTStoragePlan -JournalPath '<path printed by apply>'
+```
+
+Extra copies move to `D:\WinTune-Quarantine\<date>\` on the same
+drive (instant move; `-AllowOrganisedSources` is the explicit opt-in
+that lets the plan move files out of the Organised tree, which the
+drive organiser itself refuses to re-enter). Quarantine is not
+deletion: live without the copies for a few weeks, then delete the
+quarantine folder yourself if nothing missed them. Duplicate-finder
+apps that auto-delete on sight are exactly what this replaces — see
+`python -m wintune_next duplicates-myths`.
+
 ## Troubleshooting: "Access to the path is denied"
 
 If applying a plan fails on the first move with *Access to the path
@@ -252,6 +301,10 @@ restores whatever did land.
   pressure (see [memory.md](memory.md)). Only consider these if the
   scan shows you truly have no other room — and know what you're
   giving up.
+- **"A duplicate finder should auto-delete copies."** Identical
+  hashes can be intentional (backups, project copies, app data).
+  Review keep-one candidates, quarantine extras with a journal, and
+  delete later only when nothing missed them.
 - **"A cleaner found 40 GB of junk."** Always ask *which* 40 GB.
   Thumbnails, caches and logs regrow; downloads and duplicates don't.
   The scan categories above exist so every gigabyte has a name before

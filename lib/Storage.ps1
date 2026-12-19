@@ -749,7 +749,8 @@ function Invoke-WTStoragePlan {
         [string]$QuarantineRoot,
         [string]$TidyRoot,
         [string[]]$AllowedDestinationRoots = @(),
-        [string[]]$AllowedSourceRoots = @()
+        [string[]]$AllowedSourceRoots = @(),
+        [switch]$AllowOrganisedSources
     )
     $repoRoot = Split-Path $PSScriptRoot -Parent
     $destinationRoots = @(
@@ -775,10 +776,13 @@ function Invoke-WTStoragePlan {
         $sourceAllowed = (Test-WTPathAllowedForMove $from `
             -UserProfileRoot $UserProfileRoot `
             -AllowedRoots $AllowedSourceRoots)
-        # Explicit drive roots never override system/game-folder refusal.
+        # Explicit drive roots never override system/game-folder
+        # refusal. -AllowOrganisedSources (duplicate quarantine,
+        # v1.4.0) exempts only the organised tree itself.
         if ($sourceAllowed -and
                 (Test-WTPathInSystemOrAppFolder $from `
-                    -UserProfileRoot $UserProfileRoot)) {
+                    -UserProfileRoot $UserProfileRoot `
+                    -AllowOrganised:$AllowOrganisedSources)) {
             $sourceAllowed = $false
         }
         if (-not $sourceAllowed) {
@@ -1455,10 +1459,16 @@ function Test-WTPathInSystemOrAppFolder {
        system folder for this check: 'users' is in the folder-name
        blocklist for top-level drive folders, but every profile path
        contains it, so the profile prefix is stripped first (v1.3.1
-       CI fix -- without this, every profile source was refused). #>
+       CI fix -- without this, every profile source was refused).
+       -AllowOrganised exempts only the 'organised'/'organized'
+       segment: the drive organiser blocks it so it never
+       re-organises its own output, but the duplicate finder
+       (v1.4.0) legitimately quarantines extra copies OUT of the
+       organised tree. Every other managed name still refuses. #>
     param(
         [string]$Path,
-        [string]$UserProfileRoot = $env:USERPROFILE
+        [string]$UserProfileRoot = $env:USERPROFILE,
+        [switch]$AllowOrganised
     )
     if (-not $Path) { return $true }
     $normal = ConvertTo-WTStorageNormalPath $Path
@@ -1481,6 +1491,9 @@ function Test-WTPathInSystemOrAppFolder {
     # Last segment is the file name; check folder segments only.
     if ($segments.Count -gt 1) {
         foreach ($segment in $segments[0..($segments.Count - 2)]) {
+            if ($AllowOrganised -and
+                    $segment.ToLowerInvariant() -in
+                    @('organised', 'organized')) { continue }
             if (Test-WTSystemOrAppFolderName $segment) { return $true }
         }
     }

@@ -5,6 +5,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.4.0] - 2026-12-19
+
+### Added
+
+- **Duplicate finder + quarantine**: `Get-WTDuplicateScan` /
+  `Get-WTDuplicatePlan` / `Export-WTDuplicatePlan`
+  (`lib/Duplicates.ps1`) find *verified* duplicates (same size +
+  SHA256; same-size candidates only, sample-then-full hashing for
+  large files) across `D:\Downloads\Organised` + `D:\Downloads`
+  by default. Keep-one choice prefers no `(1)`/`- Copy` suffix,
+  then shortest path, then oldest, with reasoning per group.
+  Extra copies are planned into same-drive
+  `D:\WinTune-Quarantine\<date>\` and moved only through the
+  journal-first `Invoke-WTStoragePlan` (verified undo) after plan
+  review -- never deleted. Files under 1 MB (configurable) and
+  app/game/system folders are skipped; locked files are reported.
+  `Invoke-WTStoragePlan` gained explicit `-AllowOrganisedSources`
+  so quarantine can move extras out of the Organised tree while
+  the drive organiser still refuses to re-enter it.
+- `collect-duplicates.ps1` beginner script: read-only scan + plan
+  (`data\duplicates-plan.txt`), privacy warnings, hashing
+  progress, moves nothing.
+- Python mirror `wintune_next/duplicates.py` +
+  `duplicates-analyze` / `duplicates-plan` / `duplicates-myths`
+  CLI (auto-delete duplicate-finder myths debunked). Also wired
+  the previously unreachable `drive-analyze` / `drive-plan` CLI
+  dispatch.
+
 ## [1.3.1] - 2026-12-19
 
 ### Fixed

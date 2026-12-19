@@ -1,0 +1,156 @@
+# Pester 5 tests for lib/Duplicates.ps1 (v1.4.0).
+# Run on Windows:  Invoke-Pester .\tests\Duplicates.Tests.ps1
+# Planted files live in $TestDrive only; nothing real is moved
+# outside it, and the apply/undo test restores everything.
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot '..\lib\Duplicates.ps1')
+
+    function New-TestFile {
+        param([string]$Path, [int]$SizeBytes, [byte]$Fill = 65)
+        $dir = Split-Path $Path -Parent
+        if (-not (Test-Path -LiteralPath $dir)) {
+            New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        }
+        $bytes = New-Object byte[] $SizeBytes
+        for ($i = 0; $i -lt $SizeBytes; $i++) { $bytes[$i] = $Fill }
+        [System.IO.File]::WriteAllBytes($Path, $bytes)
+    }
+}
+
+Describe 'Get-WTDuplicateCopyRank' {
+    It 'flags (1) and - Copy suffixes only' {
+        Get-WTDuplicateCopyRank 'D:\Downloads\Photos.zip' |
+            Should -Be 0
+        Get-WTDuplicateCopyRank 'D:\Downloads\Photos (1).zip' |
+            Should -Be 1
+        Get-WTDuplicateCopyRank 'D:\Downloads\Photos (12).zip' |
+            Should -Be 1
+        Get-WTDuplicateCopyRank 'D:\Downloads\Photos - Copy.zip' |
+            Should -Be 1
+        Get-WTDuplicateCopyRank 'D:\Downloads\Copy of Photos.zip' |
+            Should -Be 0
+    }
+}
+
+Describe 'Test-WTDuplicateManagedPath' {
+    It 'refuses app/game/system folders, allows Organised' {
+        Test-WTDuplicateManagedPath `
+            'D:\SteamLibrary\steamapps\common\game\data.pak' |
+            Should -BeTrue
+        Test-WTDuplicateManagedPath `
+            'D:\Downloads\Organised\Archives\2024\Photos.zip' |
+            Should -BeFalse
+        Test-WTDuplicateManagedPath `
+            'C:\Users\testuser\Downloads\setup.exe' |
+            Should -BeFalse
+    }
+}
+
+Describe 'Get-WTDuplicateKeepChoice' {
+    It 'keeps the copy without a (1) suffix' {
+        $choice = Get-WTDuplicateKeepChoice -Files @(
+            [ordered]@{ path = 'D:\Downloads\Photos (1).zip'
+                        age_days = 500 },
+            [ordered]@{ path = 'D:\Downloads\Organised\Archives\2024\Photos.zip'
+                        age_days = 10 })
+        $choice.keep.path | Should -Match 'Photos\.zip$'
+        $choice.keep.path | Should -Not -Match '\(1\)'
+        $choice.reason | Should -Match '\(1\)'
+        @($choice.extras).Count | Should -Be 1
+    }
+    It 'then prefers shortest path, then oldest' {
+        $choice = Get-WTDuplicateKeepChoice -Files @(
+            [ordered]@{ path = 'D:\Downloads\Organised\Archives\2024\Photos.zip'
+                        age_days = 900 },
+            [ordered]@{ path = 'D:\Downloads\Photos.zip'
+                        age_days = 10 })
+        $choice.keep.path | Should -Be 'D:\Downloads\Photos.zip'
+        $choice = Get-WTDuplicateKeepChoice -Files @(
+            [ordered]@{ path = 'D:\Downloads\a\Photos.zip'
+                        age_days = 10 },
+            [ordered]@{ path = 'D:\Downloads\b\Photos.zip'
+                        age_days = 900 })
+        $choice.keep.path | Should -Match '\\b\\Photos\.zip$'
+        $choice.reason | Should -Match 'oldest'
+    }
+}
+
+Describe 'Get-WTSampleHash' {
+    It 'matches for identical large files, differs otherwise' {
+        $a = Join-Path $TestDrive 'big-a.bin'
+        $b = Join-Path $TestDrive 'big-b.bin'
+        $c = Join-Path $TestDrive 'big-c.bin'
+        New-TestFile $a (9MB) 65
+        New-TestFile $b (9MB) 65
+        New-TestFile $c (9MB) 66
+        Get-WTSampleHash $a (9MB) | Should -Be (Get-WTSampleHash $b (9MB))
+        Get-WTSampleHash $a (9MB) |
+            Should -Not -Be (Get-WTSampleHash $c (9MB))
+    }
+}
+
+Describe 'Get-WTDuplicateScan + plan on planted files' {
+    BeforeAll {
+        $script:ScanRoot = Join-Path $TestDrive 'Downloads'
+        New-TestFile (Join-Path $script:ScanRoot `
+            'Organised\Archives\2024\Photos.zip') (2MB) 65
+        New-TestFile (Join-Path $script:ScanRoot `
+            'Organised\Archives\2024\Photos (1).zip') (2MB) 65
+        New-TestFile (Join-Path $script:ScanRoot 'Photos (6).zip') `
+            (2MB) 65
+        New-TestFile (Join-Path $script:ScanRoot 'unique.zip') `
+            (2MB) 66
+        New-TestFile (Join-Path $script:ScanRoot 'tiny.txt') 100 65
+        New-TestFile (Join-Path $script:ScanRoot 'tiny (1).txt') 100 65
+        New-TestFile (Join-Path $script:ScanRoot `
+            'SteamLibrary\steamapps\common\game\data.pak') (2MB) 65
+        $script:Scan = Get-WTDuplicateScan `
+            -Roots @($script:ScanRoot) -Quiet
+    }
+    It 'finds one verified group of three, skips small + managed' {
+        @($script:Scan.groups).Count | Should -Be 1
+        @($script:Scan.groups[0].files).Count | Should -Be 3
+        $script:Scan.groups[0].hash | Should -Not -BeNullOrEmpty
+    }
+    It 'plans quarantine for extras, keep has no (1) suffix' {
+        $planResult = Get-WTDuplicatePlan -Scan $script:Scan `
+            -QuarantineRoot (Join-Path $TestDrive 'quarantine')
+        $planResult.count | Should -Be 2
+        $planResult.groups[0].keep | Should -Match 'Photos\.zip$'
+        $planResult.groups[0].keep | Should -Not -Match '\(\d+\)'
+        foreach ($move in @($planResult.plan)) {
+            $move.action | Should -Be 'quarantine'
+            $move.reason | Should -Match 'SHA256'
+        }
+    }
+    It 'apply + undo round-trips through the journal machinery' {
+        $quarantine = Join-Path $TestDrive 'quarantine'
+        $planResult = Get-WTDuplicatePlan -Scan $script:Scan `
+            -QuarantineRoot $quarantine
+        $result = Invoke-WTStoragePlan -Plan $planResult.plan `
+            -AllowedSourceRoots @($script:ScanRoot) `
+            -AllowedDestinationRoots @($quarantine) `
+            -AllowOrganisedSources `
+            -JournalDir (Join-Path $TestDrive 'journals') -Apply
+        $result.count | Should -Be 2
+        foreach ($move in @($planResult.plan)) {
+            Test-Path -LiteralPath $move.from | Should -BeFalse
+        }
+        Test-Path -LiteralPath $planResult.groups[0].keep |
+            Should -BeTrue
+        Undo-WTStoragePlan -JournalPath $result.journal_path
+        foreach ($move in @($planResult.plan)) {
+            Test-Path -LiteralPath $move.from | Should -BeTrue
+        }
+    }
+    It 'refuses organised sources without the explicit switch' {
+        $planResult = Get-WTDuplicatePlan -Scan $script:Scan `
+            -QuarantineRoot (Join-Path $TestDrive 'quarantine')
+        { Invoke-WTStoragePlan -Plan $planResult.plan `
+            -AllowedSourceRoots @($script:ScanRoot) `
+            -AllowedDestinationRoots `
+                @((Join-Path $TestDrive 'quarantine')) } |
+            Should -Throw '*Refusing to move*'
+    }
+}

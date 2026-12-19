@@ -36,6 +36,9 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
     python -m wintune_next storage-myths
     python -m wintune_next process-audit --census process-census.json
     python -m wintune_next process-myths
+    python -m wintune_next duplicates-analyze --scan duplicates-scan.json
+    python -m wintune_next duplicates-plan --scan duplicates-scan.json
+    python -m wintune_next duplicates-myths
 """
 from __future__ import annotations
 
@@ -67,6 +70,8 @@ from .memory_audit import (MEMORY_MYTHS,
                            format_memory_report)
 from .processes import (PROCESS_MYTHS, analyse_processes,
                         format_process_report)
+from .duplicates import (DUPLICATE_MYTHS, analyse_duplicates,
+                         duplicates_plan, format_duplicates_report)
 from .storage import (STORAGE_MYTHS, analyse_documents,
                       analyse_drive, drive_plan, format_drive_report,
                       analyse_storage, documents_plan,
@@ -328,6 +333,24 @@ def _cmd_memory_storage(args) -> int:
         for m in STORAGE_MYTHS:
             print(f"- Myth: {m['myth']}\n  Truth: {m['truth']}\n")
         return 0
+    if args.cmd == "duplicates-myths":
+        for m in DUPLICATE_MYTHS:
+            print(f"- Myth: {m['myth']}\n  Truth: {m['truth']}\n")
+        return 0
+    if args.cmd in ("duplicates-analyze", "duplicates-plan"):
+        scan = _read_json_dict(args.scan)
+        if scan is None:
+            return 2
+        analysis = analyse_duplicates(scan)
+        plan = duplicates_plan(
+            scan, quarantine_root=args.quarantine_root)
+        print(format_duplicates_report(
+            analysis, plan if args.cmd == "duplicates-plan" else None))
+        if args.json_out:
+            _write_json(args.json_out,
+                        {"analysis": analysis, "plan": plan})
+            print(f"\nJSON written to {args.json_out}")
+        return 0
     if args.cmd == "process-myths":
         for m in PROCESS_MYTHS:
             print(f"- Myth: {m['myth']}\n  Truth: {m['truth']}\n")
@@ -554,6 +577,21 @@ def main(argv: list[str] | None = None) -> int:
                         help="process census audit from census JSON")
     sp.add_argument("--census", required=True)
     sp.add_argument("--json-out")
+    sp = sub.add_parser("duplicates-analyze",
+                        help="duplicate groups + reclaimable space "
+                             "from scan JSON")
+    sp.add_argument("--scan", required=True)
+    sp.add_argument("--quarantine-root")
+    sp.add_argument("--json-out")
+    sp = sub.add_parser("duplicates-plan",
+                        help="keep-one quarantine plan from scan "
+                             "JSON (plan only, moves nothing)")
+    sp.add_argument("--scan", required=True)
+    sp.add_argument("--quarantine-root")
+    sp.add_argument("--json-out")
+    sp = sub.add_parser("duplicates-myths",
+                        help="auto-delete duplicate-finder myths, "
+                             "debunked")
     sp = sub.add_parser("process-myths",
                         help="process-count/service-disabling myths, "
                              "debunked")
@@ -570,6 +608,9 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_evidence(args)
     if args.cmd in ("memory-audit", "storage-analyze", "storage-plan",
                     "documents-analyze", "documents-plan",
+                    "drive-analyze", "drive-plan",
+                    "duplicates-analyze", "duplicates-plan",
+                    "duplicates-myths",
                     "memory-myths", "storage-myths",
                     "process-audit", "process-myths"):
         return _cmd_memory_storage(args)
