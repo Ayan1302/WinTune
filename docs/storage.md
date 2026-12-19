@@ -1,0 +1,161 @@
+# Storage guide
+
+How to get disk space back and keep folders organised — without the
+"PC cleaner" theatre. Same rules as everywhere in WinTune: **scan
+first → plan → dry-run → apply with a journal → undo if needed.**
+Nothing is deleted automatically, ever. Permanent deletion is a
+separate, manual step you take yourself, described at the end.
+
+**Privacy first:** a storage scan necessarily lists file names and
+folder paths. The results stay on your machine; read
+`memory-storage-results.txt` (and `data\storage-scan.json`) before
+sharing them with anyone.
+
+## Scan first
+
+Update, then run the one-script check (read-only — it applies, moves
+and deletes nothing; the scan can take a few minutes on a full drive):
+
+```powershell
+git pull
+Set-ExecutionPolicy -Scope Process Bypass
+.\collect-memory-storage.ps1
+```
+
+(No git? Download the ZIP from GitHub — green **Code** button →
+**Download ZIP** — unzip, and run the same two commands inside.)
+
+It writes `memory-storage-results.txt`, `data\memory-audit.json` and
+`data\storage-scan.json`. Review the results file, then send it back
+for assessment.
+
+Or run the pieces by hand:
+
+```powershell
+. .\lib\Storage.ps1
+Invoke-WTStorage       # read-only scan: where the space actually is
+```
+
+```powershell
+python -m wintune_next storage-analyze --scan data\storage-scan.json
+python -m wintune_next storage-plan    --scan data\storage-scan.json
+```
+
+`storage-analyze` summarises the scan; `storage-plan` turns it into a
+proposed organisation/cleanup plan you can read before anything moves.
+
+## What the scan looks for
+
+- **Old installers** — setup `.exe`/`.msi` files in Downloads that have
+  long since done their job. Usually the easiest gigabytes on the disk.
+- **Duplicates** — the same file saved two or three times (Downloads,
+  Desktop, a "copy" folder). The plan keeps one and quarantines the
+  rest; it never guesses which copy you love.
+- **Caches** — browser/app/game caches that regrow on their own. Safe
+  to clear, but expect them back; treat this as breathing room, not a
+  permanent fix.
+- **Recycle Bin** — often quietly holding gigabytes. Emptying it is
+  permanent, so it's listed for you to do by hand (see below), never
+  automated.
+- **Large files** — old videos, disk images, game captures, forgotten
+  archives. The scan ranks them so *you* decide what still matters.
+- **Apps** — installed programs by size, including ones you haven't
+  opened in a year. Uninstalling is your call, with commands provided
+  for review (below).
+
+## Organisation plan + quarantine flow
+
+The plan proposes a tidy structure (installers together, archives
+together, duplicates set aside) and — crucially — **quarantine, not
+deletion**: files are *moved* to a quarantine folder with a journal
+recording exactly where each one came from. Live with the result for a
+week or two. Anything you miss comes back with one undo command;
+anything you never miss is safe to delete yourself.
+
+```powershell
+. .\lib\Storage.ps1
+
+Get-WTStoragePlan          # read the proposed plan first -- changes nothing
+Invoke-WTStoragePlan       # dry-run: shows exactly what would move, moves nothing
+Invoke-WTStoragePlan -Apply   # quarantine moves, journal written before the first move
+```
+
+The apply step prints the journal path — keep it. To put everything
+back exactly where it was:
+
+```powershell
+Undo-WTStoragePlan -JournalPath <journal path printed by the apply step>
+```
+
+Rules that never bend:
+
+- Dry-run is the default. `-Apply` is always an explicit choice.
+- The journal is written *before* the first file moves, so even a
+  crash mid-apply is undoable.
+- Quarantine is a move, not a delete. WinTune never permanently
+  deletes your files.
+
+### Permanent deletion: manual, on purpose
+
+Once quarantine has sat untouched long enough that you're confident,
+deleting it is a deliberate human step — documented here, not
+automated anywhere:
+
+1. Open the quarantine folder and skim it one last time.
+2. Delete the folder yourself (or send it to the Recycle Bin first if
+   you want one more safety net).
+3. Empty the Recycle Bin yourself when you're ready — right-click →
+   **Empty Recycle Bin**. That space only comes back at this step.
+
+If you have to think about whether to delete something, don't yet.
+Disk space is cheap; the one file you needed is not.
+
+## Uninstalling apps (your call, commands provided)
+
+For apps the scan flags as large and unused, WinTune generates the
+uninstall commands but does not run them:
+
+```powershell
+Get-WTUninstallCommands    # prints commands for human review -- runs nothing
+```
+
+Read each command, check it's really the app you mean, and run the
+ones you agree with yourself. (Settings → Apps → Installed apps does
+the same job with buttons, if you prefer.) Nothing here is automated,
+because uninstalling the wrong thing is the one storage mistake that's
+genuinely annoying to reverse.
+
+## Myths, debunked
+
+- **"Registry cleaners / PC cleaner suites."** The registry is not why
+  your disk is full, and "10,000 errors found!" is marketing, not
+  measurement. These tools range from useless to actively harmful
+  (broken uninstallers, deleted shared files, upsell scareware).
+  Windows' own Storage settings (Settings → System → Storage) plus
+  this scan cover the honest ground.
+- **"Delete WinSxS to reclaim gigabytes."** `C:\Windows\WinSxS` is the
+  component store Windows Update and repair depend on; much of its
+  apparent size is hard links counted multiple times. Deleting from it
+  by hand breaks updates and servicing. The supported route is
+  **Settings → System → Storage → Temporary files → Windows Update
+  Cleanup**, or `DISM /Online /Cleanup-Image /StartComponentCleanup`
+  in an admin terminal — and even then, expect modest, honest numbers.
+- **"Defragment your SSD."** SSDs have no seek time to optimise;
+  defragmenting one just burns write cycles. Windows already runs the
+  correct maintenance (TRIM) on a schedule. Leave it alone.
+- **"Disable hibernation / shrink the pagefile for space."** Real
+  gigabytes, real trade-offs: no hibernation means no Fast Startup and
+  no hibernate; a crippled pagefile means crashes under memory
+  pressure (see [memory.md](memory.md)). Only consider these if the
+  scan shows you truly have no other room — and know what you're
+  giving up.
+- **"A cleaner found 40 GB of junk."** Always ask *which* 40 GB.
+  Thumbnails, caches and logs regrow; downloads and duplicates don't.
+  The scan categories above exist so every gigabyte has a name before
+  anything moves.
+
+## Prove it
+
+Re-run the scan after quarantining/deleting and compare free space and
+the category totals. If a category refills within weeks (caches,
+Downloads), that's a habit to change, not a bigger cleaner to install.

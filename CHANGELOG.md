@@ -5,6 +5,45 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.1.0] - 2026-12-19
+
+Memory optimisation and storage organisation, built the WinTune way:
+measure first, dry-run by default, journal-first, verified undo.
+Nothing is ever auto-deleted; cleanup is quarantine with a journal,
+and permanent deletion stays a separate manual step.
+
+### Added
+
+- **Memory audit** (`lib/Memory.ps1`, `memory-audit` CLI): total /
+  available / commit charge, pagefile and memory-compression status,
+  top processes grouped with essential / user-chosen /
+  bloat-candidate / unknown categorisation, startup memory cost,
+  optional per-process growth sampling. Ranked, safety-filtered
+  recommendations with evidence; myths debunked in code and docs
+  (RAM cleaners, standby-list purging, disabling the pagefile,
+  registry "memory tweaks", killing services). Honest 16 GB -> 32 GB
+  guidance only when measured pressure says so.
+- **Storage scan** (`lib/Storage.ps1`, `storage-analyze` CLI): drive
+  free space, profile folder sizes, old installers, duplicate files
+  (size + SHA-256, report only), temp/browser cache sizes (reported,
+  never touched), Recycle Bin, large files, installed-apps inventory
+  flagged for human decision (huge / old / duplicate versions;
+  last-used honestly unknown). Reclaimable GB per category.
+- **Organisation + quarantine planner** (`Get-WTStoragePlan`,
+  `Invoke-WTStoragePlan`, `Undo-WTStoragePlan`, `storage-plan` CLI):
+  tidy-by-category/year moves and installer quarantine as a dry-run
+  plan; `-Apply` journals first, moves (never deletes), verifies each
+  file, and undo restores every move. System paths are refused.
+  `Get-WTUninstallCommands` generates winget commands for human
+  review; nothing auto-uninstalls.
+- **`collect-memory-storage.ps1`**: one read-only beginner script
+  (memory audit + storage scan + Python analysis ->
+  `memory-storage-results.txt`), with a prominent privacy note:
+  results contain file names/paths, review before sharing.
+- Docs: `docs/memory.md`, `docs/storage.md`. Tests: 30 new Python
+  tests (165 total) plus Pester pure-function suites and static
+  guards (no `Remove-Item` in the new modules, no forbidden tweaks).
+
 ## [1.0.6] - 2026-12-19
 
 CI is live. First run: Python job green; PowerShell job passed

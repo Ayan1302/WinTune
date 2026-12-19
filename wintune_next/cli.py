@@ -28,6 +28,12 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
     python -m wintune_next profile list
     python -m wintune_next profile show gaming
     python -m wintune_next profile diff gaming --config config/wintune.json
+    python -m wintune_next memory-audit --audit memory-audit.json
+    python -m wintune_next storage-analyze --scan storage-scan.json
+    python -m wintune_next storage-plan --scan storage-scan.json \
+        --out plan.json
+    python -m wintune_next memory-myths
+    python -m wintune_next storage-myths
 """
 from __future__ import annotations
 
@@ -54,6 +60,12 @@ from .bundle import (BundleError, diff_bundles, export_bundle,
                      round_trip_validate, validate_bundle)
 from .declarative import drift as drift_report, plan as declarative_plan
 from .idle import audit_idle
+from .memory_audit import (MEMORY_MYTHS,
+                           analyse_memory as analyse_memory_audit,
+                           format_memory_report)
+from .storage import (STORAGE_MYTHS, analyse_storage,
+                      format_storage_report, organisation_plan,
+                      quarantine_plan)
 from .network_dashboard import render_network_dashboard
 from .vision_demo import run_vision_demo
 from .recommend import recommend
@@ -282,6 +294,74 @@ def _cmd_evidence(args) -> int:
     return 0
 
 
+def _read_json_dict(path: str) -> dict | None:
+    """Read a JSON object robustly (BOM-tolerant); None on error."""
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError) as exc:
+        print(f"Cannot read {path}: {exc}", file=sys.stderr)
+        return None
+    if not isinstance(data, dict):
+        print(f"{path} must contain a JSON object", file=sys.stderr)
+        return None
+    return data
+
+
+def _write_json(path: str, data) -> None:
+    out = Path(path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, indent=2), encoding="utf-8")
+
+
+def _cmd_memory_storage(args) -> int:
+    if args.cmd == "memory-myths":
+        for m in MEMORY_MYTHS:
+            print(f"- Myth: {m['myth']}\n  Truth: {m['truth']}\n")
+        return 0
+    if args.cmd == "storage-myths":
+        for m in STORAGE_MYTHS:
+            print(f"- Myth: {m['myth']}\n  Truth: {m['truth']}\n")
+        return 0
+    if args.cmd == "memory-audit":
+        audit = _read_json_dict(args.audit)
+        if audit is None:
+            return 2
+        result = analyse_memory_audit(audit)
+        print(format_memory_report(result))
+        if args.json_out:
+            _write_json(args.json_out, result)
+            print(f"\nJSON written to {args.json_out}")
+        return 0
+    # storage-analyze / storage-plan share the scan input.
+    scan = _read_json_dict(args.scan)
+    if scan is None:
+        return 2
+    if args.cmd == "storage-analyze":
+        result = analyse_storage(scan)
+        print(format_storage_report(result))
+        if args.json_out:
+            _write_json(args.json_out, result)
+            print(f"\nJSON written to {args.json_out}")
+        return 0
+    plan = {
+        "organisation_plan": organisation_plan(scan, root=args.root),
+        "quarantine_plan": quarantine_plan(scan),
+        "safety": "Plan only: nothing is moved or deleted by "
+                  "WinTune. Every move is journalled and reversible; "
+                  "quarantine first, delete later only after human "
+                  "review. System paths are never planned.",
+    }
+    if args.out:
+        _write_json(args.out, plan)
+        print(f"Storage plan written to {args.out}: "
+              f"{len(plan['organisation_plan'])} organisation moves, "
+              f"{len(plan['quarantine_plan'])} quarantine moves. "
+              "Nothing has been moved or deleted.")
+    else:
+        print(json.dumps(plan, indent=2))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="wintune-next",
                                 description="WinTune analytics prototype (read-only)")
@@ -379,6 +459,26 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--before", required=True); sp.add_argument("--after", required=True)
     sp = sub.add_parser("idle-audit", help="idle footprint audit from process JSON")
     sp.add_argument("--processes", required=True)
+    sp = sub.add_parser("memory-audit",
+                        help="memory pressure audit from audit JSON")
+    sp.add_argument("--audit", required=True)
+    sp.add_argument("--json-out")
+    sp = sub.add_parser("storage-analyze",
+                        help="storage reclaim analysis from scan JSON")
+    sp.add_argument("--scan", required=True)
+    sp.add_argument("--json-out")
+    sp = sub.add_parser("storage-plan",
+                        help="reversible organisation/quarantine plan "
+                             "from scan JSON (plan only, moves nothing)")
+    sp.add_argument("--scan", required=True)
+    sp.add_argument("--out", help="write plan JSON here "
+                                  "(default: print to stdout)")
+    sp.add_argument("--root", default="Organised",
+                    help="destination root for organised files")
+    sp = sub.add_parser("memory-myths",
+                        help="RAM cleaner/pagefile myths, debunked")
+    sp = sub.add_parser("storage-myths",
+                        help="registry/PC-cleaner myths, debunked")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
@@ -390,6 +490,9 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_report(args)
     if args.cmd == "evidence":
         return _cmd_evidence(args)
+    if args.cmd in ("memory-audit", "storage-analyze", "storage-plan",
+                    "memory-myths", "storage-myths"):
+        return _cmd_memory_storage(args)
 
     if args.cmd == "network-myths":
         for m in MYTHS:

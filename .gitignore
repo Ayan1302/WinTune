@@ -23,6 +23,7 @@ TestResults.xml
 # gitignored so `git pull` updates never conflict with them.
 wintune.json
 results.txt
+memory-storage-results.txt
 data/
 backups/
 journals/

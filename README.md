@@ -10,7 +10,7 @@ Windows install so clean, transparent and reproducible that people start
 comparing it to Linux — and the comparison survives scrutiny, because every
 claim is a measurement, not a vibe.
 
-> **Version 1.0.6** · MIT licence · Python 3.10+ analytics core (any OS) +
+> **Version 1.1.0** · MIT licence · Python 3.10+ analytics core (any OS) +
 > PowerShell modules for Windows · No telemetry, no cloud, no account
 
 ## What it is / what it isn't
@@ -344,6 +344,8 @@ MIT — see [LICENSE](LICENSE). Copyright © 2026 Ayan Mishra.
 - [Getting started](docs/getting-started.md)
 - [Architecture](docs/architecture.md)
 - [Network guide](docs/network-guide.md) (full version: [NETWORK.md](NETWORK.md))
+- [Memory guide](docs/memory.md) — pressure, not "free RAM"; no cleaners
+- [Storage guide](docs/storage.md) — scan, organise, quarantine with undo
 - [FAQ — myths debunked](docs/faq.md)
 - [Safety](docs/safety.md)
 - [Vision](VISION.md) · [Ideas & critique](IDEAS.md) · [Changelog](CHANGELOG.md)

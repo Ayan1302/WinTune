@@ -1,0 +1,598 @@
+"""Storage analysis: what can honestly be reclaimed, and a reversible
+organisation plan for the rest.
+
+Input is the PowerShell-side scan dict::
+
+    {drives: [{name, free_gb, total_gb}],
+     folders: [{path, size_gb, files}],
+     old_installers: [{path, size_mb, age_days}],
+     duplicates: [{hash, size_mb, paths}],
+     caches: [{name, path, size_mb}],
+     recycle_bin_mb,
+     large_files: [{path, size_mb, age_days}],
+     apps: [{name, publisher, size_mb, install_date}]}
+
+Safety rules: nothing is ever auto-deleted. Cleanup means quarantine
+(move aside with a journal so it can be moved back), caches are
+regenerable, the recycle bin is emptied only after human review, and
+uninstalls are presented as commands/decisions for a human -- never
+run. System paths (Windows, WinSxS, System32, Program Files, ...) are
+never planned, moved or suggested for deletion.
+"""
+from __future__ import annotations
+
+import re
+from datetime import date, timedelta
+from pathlib import PureWindowsPath
+
+STORAGE_MYTHS = [
+    {"myth": "A registry cleaner speeds up Windows and frees space.",
+     "truth": "The registry is a database; a few thousand stale keys "
+              "cost kilobytes and no measurable time. Cleaners mostly "
+              "manufacture scary counts, and a bad 'fix' can break "
+              "apps. Windows maintains the registry itself."},
+    {"myth": "PC-cleaner / 'optimizer' apps find gigabytes Windows "
+             "hides from you.",
+     "truth": "They repackage what Storage Sense and Disk Cleanup "
+              "already do, then add scareware upsells, background "
+              "services and sometimes genuinely harmful 'cleaning'. "
+              "Use the built-in tools; they know what is safe."},
+    {"myth": "Deleting WinSxS / System32 leftovers reclaims the "
+             "space Windows wastes.",
+     "truth": "WinSxS is the component store: much of it is hard "
+              "links to files elsewhere, so its apparent size lies, "
+              "and deleting from it breaks updates and repair. "
+              "Use DISM component cleanup / Storage Sense, which "
+              "know what is actually superseded."},
+    {"myth": "Defragmenting an SSD makes it faster, like it did for "
+             "hard drives.",
+     "truth": "SSDs have no seek time to save; defrag just burns "
+              "write cycles. Windows already runs TRIM/optimise on "
+              "the right schedule for SSDs. Leave it alone."},
+    {"myth": "A duplicate finder should just auto-delete the copies "
+             "it finds.",
+     "truth": "Identical hashes can still be intentional (backups, "
+              "project copies, app data). Auto-delete turns a tidy "
+              "disk into missing files. Review keep-one candidates, "
+              "quarantine extras with a journal, delete later only "
+              "when nothing missed them."},
+]
+
+_FORBIDDEN_PATTERNS = [
+    r"\bregistry cleaner\b",
+    r"\bpc[- ]?cleaner\b",
+    r"\b(install|use|run) a? ?(cleaner|optimizer|optimiser) app\b",
+    r"\b(delete|remove|empty|clean out|take ownership of)\b[^.;]*"
+    r"\b(winsxs|system32|syswow64|windows folder|program files)\b",
+    r"\bdefrag(ment)? (the |your )?ssd\b",
+    r"\bauto[- ]?delete\b",
+    r"\b(disable|disabling|turn off|switch off|stop|kill)\b[^.;]*"
+    r"\b(defender|firewall|windows update|services?)\b",
+    r"\bdelete (the )?(pagefile|hiberfil|swapfile)\b",
+]
+_NEGATIONS = ("do not", "don't", "never", "avoid", "should not",
+              "shouldn't", "not recommended", "not safe", "no need to",
+              "refrain from")
+
+_SYSTEM_MARKERS = (
+    "\\windows\\", "\\windows", "\\winsxs\\", "\\system32\\",
+    "\\syswow64\\", "\\program files\\", "\\program files (x86)\\",
+    "\\programdata\\", "\\$recycle.bin\\",
+    "\\system volume information\\", "\\recovery\\",
+)
+_SYSTEM_FILES = {"pagefile.sys", "hiberfil.sys", "swapfile.sys",
+                 "ntldr", "bootmgr"}
+
+
+def is_forbidden_recommendation(text: str) -> bool:
+    """True if a candidate suggests a myth/destructive cleanup.
+
+    Negated warnings ("never auto-delete duplicates") are allowed;
+    negation is judged per clause so it cannot launder a suggestion.
+    """
+    for clause in re.split(r"[.;,\n]", (text or "").lower()):
+        for pattern in _FORBIDDEN_PATTERNS:
+            match = re.search(pattern, clause)
+            if not match:
+                continue
+            # A negation only excuses the clause if it comes before
+            # the forbidden suggestion ("do not disable Defender"),
+            # not after it ("disable services you don't need"), and
+            # "do not hesitate to ..." is an instruction, not a warning.
+            negated = any(0 <= clause.find(neg) < match.start()
+                          for neg in _NEGATIONS) \
+                and "hesitate" not in clause \
+                and "never mind" not in clause
+            if not negated:
+                return True
+    return False
+
+
+def filter_recommendations(recs: list[dict]) -> list[dict]:
+    out = []
+    for rec in recs:
+        text = ". ".join(str(rec.get(k, "")) for k in
+                         ("title", "action", "evidence", "impact",
+                          "risk", "reversibility"))
+        if not is_forbidden_recommendation(text):
+            out.append(rec)
+    return out
+
+
+def is_system_path(path: str) -> bool:
+    """True for paths a plan must never touch."""
+    p = str(path or "").replace("/", "\\").lower()
+    if PureWindowsPath(str(path or "")).name.lower() in _SYSTEM_FILES:
+        return True
+    padded = p if p.startswith("\\") else "\\" + p.split(":", 1)[-1]
+    return any(marker in padded + "\\" for marker in _SYSTEM_MARKERS)
+
+
+def _num(value, default=0.0) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _gb(mb: float) -> float:
+    return round(mb / 1024, 2)
+
+
+# "Large old" for reclaim purposes: untouched for ~6 months.
+OLD_FILE_DAYS = 180
+HUGE_APP_MB = 2048
+OLD_APP_DAYS = 730
+
+
+def _parse_date(value) -> date | None:
+    if not value:
+        return None
+    text = str(value).strip()
+    for fmt_len in (10,):
+        try:
+            return date.fromisoformat(text[:fmt_len])
+        except ValueError:
+            pass
+    for sep in ("/", "."):
+        parts = text.split(sep)
+        if len(parts) == 3:
+            try:
+                d, m, y = (int(p) for p in parts)
+                return date(y, m, d)
+            except ValueError:
+                return None
+    return None
+
+
+def _normalise_app_name(name: str) -> str:
+    n = name.lower()
+    n = re.sub(r"\b(x64|x86|64-bit|32-bit|arm64)\b", " ", n)
+    n = re.sub(r"\bv?\d+(\.\d+)+\b", " ", n)      # version numbers
+    n = re.sub(r"\b20\d\d\b", " ", n)            # year editions
+    n = re.sub(r"[^a-z0-9]+", " ", n)
+    return " ".join(n.split())
+
+
+def _flag_apps(apps: list[dict], today: date) -> list[dict]:
+    groups: dict[str, list[dict]] = {}
+    for app in apps:
+        groups.setdefault(_normalise_app_name(str(app.get("name", ""))),
+                          []).append(app)
+    flagged = []
+    for app in apps:
+        name = str(app.get("name", "unknown"))
+        size = _num(app.get("size_mb"))
+        installed = _parse_date(app.get("install_date"))
+        reasons = []
+        if size > HUGE_APP_MB:
+            reasons.append(f"huge ({_gb(size)} GB)")
+        if installed and (today - installed).days > OLD_APP_DAYS:
+            reasons.append(f"installed {installed.isoformat()} "
+                           f"(>{OLD_APP_DAYS // 365} years ago)")
+        siblings = groups.get(_normalise_app_name(name), [])
+        if len(siblings) > 1:
+            reasons.append(f"{len(siblings)} entries look like "
+                           "versions of the same app")
+        if reasons:
+            safe_name = name.replace('"', "'")
+            flagged.append({
+                "name": name,
+                "publisher": str(app.get("publisher", "")),
+                "size_mb": round(size),
+                "install_date": app.get("install_date"),
+                "reasons": reasons,
+                "note": "Human decision only: last-used date is "
+                        "unknown from this scan, so size/age alone "
+                        "does not mean unused.",
+                "review_command": f'winget list --name "{safe_name}"',
+                "uninstall_command_for_review":
+                    f'winget uninstall --name "{safe_name}"',
+            })
+    flagged.sort(key=lambda a: -a["size_mb"])
+    return flagged
+
+
+def analyse_storage(scan: dict, today: date | None = None) -> dict:
+    """Analyse a storage scan dict (schema in module docstring)."""
+    scan = scan or {}
+    today = today or date.today()
+
+    installers = scan.get("old_installers") or []
+    duplicates = scan.get("duplicates") or []
+    caches = scan.get("caches") or []
+    large = scan.get("large_files") or []
+    large_old = [f for f in large
+                 if f.get("age_days") is not None
+                 and _num(f.get("age_days")) >= OLD_FILE_DAYS]
+
+    reclaim_mb = {
+        "old_installers": sum(_num(i.get("size_mb")) for i in installers),
+        # Keep one copy: reclaim is size * (n - 1), never n * size.
+        "duplicates_keep_one": sum(
+            _num(d.get("size_mb")) * max(len(d.get("paths") or []) - 1, 0)
+            for d in duplicates),
+        "caches": sum(_num(c.get("size_mb")) for c in caches),
+        "recycle_bin": _num(scan.get("recycle_bin_mb")),
+        "large_old_files": sum(_num(f.get("size_mb")) for f in large_old),
+    }
+    total_reclaim_mb = sum(reclaim_mb.values())
+
+    drives = []
+    for drive in scan.get("drives") or []:
+        free, total = _num(drive.get("free_gb")), _num(drive.get("total_gb"))
+        free_pct = round(free / total * 100, 1) if total else None
+        if free_pct is None:
+            level = "unknown"
+        elif free_pct < 5 or free < 10:
+            level = "critical"
+        elif free_pct < 10 or free < 20:
+            level = "tight"
+        elif free_pct < 20:
+            level = "moderate"
+        else:
+            level = "comfortable"
+        drives.append({"name": str(drive.get("name", "?")),
+                       "free_gb": round(free, 1),
+                       "total_gb": round(total, 1),
+                       "free_pct": free_pct, "pressure": level})
+    order = {"critical": 0, "tight": 1, "moderate": 2,
+             "comfortable": 3, "unknown": 4}
+    worst = min(drives, key=lambda d: order[d["pressure"]]) \
+        if drives else None
+    drive_level = worst["pressure"] if worst else "unknown"
+
+    folders = sorted(
+        ({"path": str(f.get("path", "")),
+          "size_gb": round(_num(f.get("size_gb")), 2),
+          "files": int(_num(f.get("files")))}
+         for f in scan.get("folders") or []),
+        key=lambda f: -f["size_gb"])
+
+    app_candidates = _flag_apps(scan.get("apps") or [], today)
+
+    recs: list[dict] = []
+
+    def rec(score, title, action, evidence, impact, risk,
+            reversibility, confidence):
+        recs.append({"title": title, "action": action,
+                     "evidence": evidence, "impact": impact,
+                     "risk": risk, "reversibility": reversibility,
+                     "confidence": confidence, "score": score})
+
+    def by_size(mb):
+        return 50 + min(mb / 1024 * 5, 40)  # bigger reclaim, higher rank
+
+    if reclaim_mb["old_installers"] > 0:
+        rec(by_size(reclaim_mb["old_installers"]),
+            "Quarantine old installers",
+            "Move them to a quarantine folder with a journal "
+            "(see storage-plan), keep them a few weeks, then "
+            "delete only what nothing missed. Never auto-delete.",
+            f"{len(installers)} old installers totalling "
+            f"{_gb(reclaim_mb['old_installers'])} GB.",
+            f"Up to {_gb(reclaim_mb['old_installers'])} GB back "
+            "once quarantine expires.",
+            "Low: installers can be re-downloaded; quarantine "
+            "covers the 'wait, I needed that' case.",
+            "Fully reversible from the quarantine journal.",
+            "high")
+    if reclaim_mb["duplicates_keep_one"] > 0:
+        rec(by_size(reclaim_mb["duplicates_keep_one"]),
+            "Review duplicates, keep one copy",
+            "For each hash group, keep the copy in the most "
+            "sensible location and quarantine the extras with a "
+            "journal. Do not auto-delete duplicates.",
+            f"{len(duplicates)} duplicate groups; keeping one copy "
+            f"of each reclaims "
+            f"{_gb(reclaim_mb['duplicates_keep_one'])} GB.",
+            f"Up to {_gb(reclaim_mb['duplicates_keep_one'])} GB back.",
+            "Medium if rushed: identical files can be intentional "
+            "backups, hence quarantine, not deletion.",
+            "Fully reversible from the quarantine journal.",
+            "medium")
+    if reclaim_mb["caches"] > 0:
+        names = ", ".join(str(c.get("name", "?")) for c in caches[:4])
+        rec(by_size(reclaim_mb["caches"]) - 5,
+            "Clear regenerable caches",
+            "Clear them through each app's own settings or "
+            "Windows Storage settings, not a cleaner app.",
+            f"Caches ({names}) total "
+            f"{_gb(reclaim_mb['caches'])} GB.",
+            f"Up to {_gb(reclaim_mb['caches'])} GB back; caches "
+            "rebuild as needed.",
+            "Low: first runs afterwards may be slower while "
+            "caches rebuild.",
+            "Self-reversing: apps regenerate their caches.",
+            "high")
+    if reclaim_mb["recycle_bin"] > 0:
+        rec(by_size(reclaim_mb["recycle_bin"]) - 10,
+            "Review, then empty the recycle bin",
+            "Open the recycle bin, eyeball the contents, and "
+            "empty it yourself only if nothing there is wanted. "
+            "This is a human decision, not an automated step.",
+            f"Recycle bin holds {_gb(reclaim_mb['recycle_bin'])} GB.",
+            f"{_gb(reclaim_mb['recycle_bin'])} GB back immediately.",
+            "Medium: emptying is permanent, hence the review.",
+            "Not reversible once emptied -- that is the point of "
+            "reviewing first.",
+            "high")
+    if reclaim_mb["large_old_files"] > 0:
+        rec(by_size(reclaim_mb["large_old_files"]) - 5,
+            "Archive large old files",
+            "Move them per the organisation plan (by category "
+            "and year) to another drive or archive, with a "
+            "journal. Do not delete on age alone.",
+            f"{len(large_old)} files over {OLD_FILE_DAYS} days old "
+            f"totalling {_gb(reclaim_mb['large_old_files'])} GB.",
+            f"Up to {_gb(reclaim_mb['large_old_files'])} GB off "
+            "this drive.",
+            "Low with a journal; check nothing references the "
+            "old paths.",
+            "Fully reversible from the journal.",
+            "medium")
+    if app_candidates:
+        biggest = app_candidates[0]
+        rec(45,
+            "Review flagged apps (human decision)",
+            "Check the flagged apps in Settings > Apps. "
+            "Last-used is unknown from this scan, so decide "
+            "yourself; uninstall commands are provided for "
+            "review only and are never run for you.",
+            f"{len(app_candidates)} candidates, largest "
+            f"{biggest['name']} at {_gb(biggest['size_mb'])} GB "
+            f"({'; '.join(biggest['reasons'])}).",
+            "Potentially gigabytes per app you genuinely no "
+            "longer use.",
+            "Medium: uninstalling the wrong thing costs a "
+            "reinstall and possibly settings.",
+            "Reinstallable in most cases; settings may not return.",
+            "medium")
+    if drive_level in ("critical", "tight"):
+        rec(85,
+            "Drive space pressure needs real headroom",
+            "Work the reclaim list above, move user libraries "
+            "(videos, downloads, game installs) to another drive, "
+            "and enable Windows Storage Sense. Do not delete "
+            "WinSxS or System32 contents chasing space.",
+            f"Drive {worst['name']}: {worst['free_gb']} GB free "
+            f"of {worst['total_gb']} GB ({worst['free_pct']}%).",
+            "Restores update headroom and stops Windows "
+            "thrashing a nearly-full disk.",
+            "Low for moves with a journal; high for manual "
+            "system-folder surgery, which is why it is excluded.",
+            "Moves are reversible; Storage Sense can be turned off.",
+            "high")
+    if not recs:
+        rec(5,
+            "No storage action needed",
+            "Leave it alone. Do not install a registry cleaner; "
+            "there is nothing here for one to fix.",
+            f"Drive pressure is {drive_level} and reclaimable "
+            f"space is only {_gb(total_reclaim_mb)} GB.",
+            "Avoids placebo cleaning and its risks.",
+            "None.",
+            "Nothing to reverse.",
+            "high")
+
+    recs = filter_recommendations(recs)
+    recs.sort(key=lambda r: -r["score"])
+
+    verdict = (
+        f"[{drive_level}] "
+        + (f"tightest drive {worst['name']} has {worst['free_gb']} GB "
+           f"free of {worst['total_gb']} GB ({worst['free_pct']}%). "
+           if worst else "No drive data. ")
+        + f"Reclaimable (upper bound, categories may overlap): "
+          f"{_gb(total_reclaim_mb)} GB.")
+
+    return {
+        "drives": drives,
+        "drive_pressure": drive_level,
+        "verdict": verdict,
+        "folders": folders,
+        "reclaimable_mb": {k: round(v) for k, v in reclaim_mb.items()},
+        "reclaimable_gb": {k: _gb(v) for k, v in reclaim_mb.items()},
+        "total_reclaimable_mb": round(total_reclaim_mb),
+        "total_reclaimable_gb": _gb(total_reclaim_mb),
+        "reclaimable_note": "Upper bound: categories can overlap "
+                            "(an old installer may also be a large "
+                            "old file), and quarantine comes before "
+                            "any deletion.",
+        "app_candidates": app_candidates,
+        "recommendations": recs,
+        "myths": STORAGE_MYTHS,
+    }
+
+
+_CATEGORIES = {
+    "Videos": {".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv"},
+    "Images": {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp",
+               ".tiff", ".heic"},
+    "Audio": {".mp3", ".flac", ".wav", ".m4a", ".ogg", ".aac"},
+    "Archives": {".zip", ".7z", ".rar", ".tar", ".gz", ".iso"},
+    "Documents": {".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md",
+                  ".csv"},
+    "Installers": {".exe", ".msi", ".msix", ".appx"},
+}
+
+
+def _category(path: str) -> str:
+    ext = PureWindowsPath(path).suffix.lower()
+    for name, exts in _CATEGORIES.items():
+        if ext in exts:
+            return name
+    return "Other"
+
+
+def _join(root: str, *parts: str) -> str:
+    base = str(root).rstrip("\\/")
+    return "\\".join([base, *parts]) if base else "\\".join(parts)
+
+
+def _unique_destination(dest: str, used: set[str]) -> str:
+    """Suffix ' (2)', ' (3)', ... on collision; never overwrite."""
+    if dest.lower() not in used:
+        used.add(dest.lower())
+        return dest
+    path = PureWindowsPath(dest)
+    stem, suffix = path.stem, path.suffix
+    parent = str(path.parent)
+    n = 2
+    while True:
+        candidate = f"{parent}\\{stem} ({n}){suffix}" \
+            if parent not in ("", ".") else f"{stem} ({n}){suffix}"
+        if candidate.lower() not in used:
+            used.add(candidate.lower())
+            return candidate
+        n += 1
+
+
+def _plan_moves(items, make_dest) -> list[dict]:
+    moves, used, seen_sources = [], set(), set()
+    for item in items:
+        source = str(item.get("path", ""))
+        if not source or source.lower() in seen_sources:
+            continue
+        if is_system_path(source):
+            continue  # never plan system paths, full stop
+        seen_sources.add(source.lower())
+        dest, action, reason = make_dest(item, source)
+        if dest.lower() == source.lower():
+            continue
+        moves.append({
+            "action": action,
+            "from": source,
+            "to": _unique_destination(dest, used),
+            "reason": reason,
+            "size_mb": round(_num(item.get("size_mb"))),
+            "reversible": True,
+            "journal": "Record from/to before moving; undo is "
+                       "moving 'to' back to 'from'. Nothing is "
+                       "deleted by this plan.",
+        })
+    return moves
+
+
+def quarantine_plan(scan: dict) -> list[dict]:
+    """Moves for old installers only: quarantine, journal, review."""
+    scan = scan or {}
+    return _plan_moves(
+        scan.get("old_installers") or [],
+        lambda item, source: (
+            _join("Quarantine", "Installers",
+                  PureWindowsPath(source).name),
+            "quarantine",
+            f"Old installer ({round(_num(item.get('age_days')))} "
+            "days); quarantine first, delete later only after "
+            "review."))
+
+
+def organisation_plan(scan: dict, root: str = "Organised",
+                      today: date | None = None) -> list[dict]:
+    """Reversible move plan: installers to quarantine, large files
+    by category (and year when age is known). Unique destinations,
+    no overwrites, never system paths, nothing deleted."""
+    scan = scan or {}
+    today = today or date.today()
+    moves = _plan_moves(
+        scan.get("old_installers") or [],
+        lambda item, source: (
+            _join(root, "Quarantine", "Installers",
+                  PureWindowsPath(source).name),
+            "quarantine",
+            f"Old installer ({round(_num(item.get('age_days')))} "
+            "days); quarantine first, delete later only after "
+            "review."))
+    used = {m["to"].lower() for m in moves}
+    seen = {m["from"].lower() for m in moves}
+
+    def large_dest(item, source):
+        category = _category(source)
+        if item.get("age_days") is not None:
+            year = (today - timedelta(
+                days=int(_num(item.get("age_days"))))).year
+            folder = _join(root, category, str(year))
+            reason = (f"Large {category.lower()} file, "
+                      f"{round(_num(item.get('age_days')))} days "
+                      f"old; filed under {category}/{year}.")
+        else:
+            folder = _join(root, category)
+            reason = (f"Large {category.lower()} file, age "
+                      f"unknown; filed under {category}.")
+        return (_join(folder, PureWindowsPath(source).name),
+                "move", reason)
+
+    for move in _plan_moves(scan.get("large_files") or [], large_dest):
+        if move["from"].lower() in seen:
+            continue
+        # Re-unique against installer destinations too.
+        move["to"] = _unique_destination(move["to"], used)
+        seen.add(move["from"].lower())
+        moves.append(move)
+    return moves
+
+
+def format_storage_report(result: dict) -> str:
+    lines = ["Storage analysis", "================"]
+    lines.append(result.get("verdict", ""))
+    if result.get("drives"):
+        lines.append("\nDrives:")
+        for d in result["drives"]:
+            lines.append(f"  {d['name']}: {d['free_gb']} GB free of "
+                         f"{d['total_gb']} GB ({d['free_pct']}%) "
+                         f"[{d['pressure']}]")
+    if result.get("folders"):
+        lines.append("\nLargest folders:")
+        for f in result["folders"][:8]:
+            lines.append(f"  {f['path']}: {f['size_gb']} GB "
+                         f"({f['files']} files)")
+    lines.append("\nReclaimable by category:")
+    for name, gb in (result.get("reclaimable_gb") or {}).items():
+        lines.append(f"  {name}: {gb} GB")
+    lines.append(f"  total (upper bound): "
+                 f"{result.get('total_reclaimable_gb', 0)} GB")
+    lines.append(f"  {result.get('reclaimable_note', '')}")
+    if result.get("app_candidates"):
+        lines.append("\nApp candidates (human decision; last-used "
+                     "unknown):")
+        for app in result["app_candidates"]:
+            lines.append(f"  {app['name']}: "
+                         f"{round(app['size_mb'] / 1024, 2)} GB -- "
+                         f"{'; '.join(app['reasons'])}")
+            lines.append(f"    review: {app['review_command']}")
+    lines.append("\nRecommendations:")
+    if not result.get("recommendations"):
+        lines.append("  (none -- measured state looks healthy)")
+    for i, r in enumerate(result.get("recommendations") or [], 1):
+        lines.append(f"{i}. {r['title']}  [{r['confidence']} confidence]")
+        lines.append(f"   Do:       {r.get('action', '')}")
+        lines.append(f"   Evidence: {r['evidence']}")
+        lines.append(f"   Impact:   {r['impact']}")
+        lines.append(f"   Risk:     {r['risk']}")
+        lines.append(f"   Undo:     {r['reversibility']}")
+    lines.append("\nSafety: nothing is auto-deleted. Cleanup is "
+                 "quarantine with a journal; uninstalls are "
+                 "commands for human review. See `storage-myths` "
+                 "for why.")
+    return "\n".join(lines)
