@@ -349,5 +349,28 @@ class TestNicAdapterResetAndAuditMessaging(unittest.TestCase):
         self.assertIn("benchmark_note", self.network)
 
 
+class PingParserMatchesClobberTests(unittest.TestCase):
+    """v1.0.6: first CI run, Pester 63/64. ConvertFrom-WTPingText
+    chained two -match operators with -and; the second overwrote
+    $Matches and every reply parsed as 0 ms."""
+
+    def test_no_chained_match_operators_in_lib(self):
+        import re
+        for ps1 in sorted(LIB.glob("*.ps1")):
+            text = ps1.read_text(encoding="utf-8", errors="replace")
+            # Strip comments so explanatory notes don't false-positive.
+            code = "\n".join(
+                line for line in text.splitlines()
+                if not line.lstrip().startswith("#"))
+            self.assertIsNone(
+                re.search(r"-match\b[^)\n]*-and\b[^\n]*-match\b", code),
+                f"{ps1.name}: chained -match clobbers $Matches")
+
+    def test_ping_parser_captures_via_regex_match(self):
+        network = (LIB / "Network.ps1").read_text(
+            encoding="utf-8", errors="replace")
+        self.assertIn("[regex]::Match($line, 'time([=<])", network)
+
+
 if __name__ == "__main__":
     unittest.main()

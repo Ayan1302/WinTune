@@ -64,6 +64,16 @@ Ping statistics for 1.1.1.1:
         $got[1].RttMs | Should -Be 0.5
         $got[2].RttMs | Should -BeNullOrEmpty
     }
+    It 'parses Linux replies and unreachable as loss' {
+        $text = @"
+64 bytes from 1.1.1.1: icmp_seq=1 ttl=55 time=0.045 ms
+Reply from 192.168.1.1: Destination host unreachable.
+"@
+        $got = @(ConvertFrom-WTPingText $text 'cloudflare-dns')
+        $got.Count | Should -Be 2
+        $got[0].RttMs | Should -Be 0.045
+        $got[1].RttMs | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'ConvertFrom-WTTracertText' {

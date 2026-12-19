@@ -122,10 +122,16 @@ function ConvertFrom-WTPingText {
     foreach ($line in ($Text -split "`r?`n")) {
         $low = $line.ToLowerInvariant()
         if ($low -match 'statistics|packets:|round trip') { continue }
-        if ($line -match 'time[=<]\s*([\d.]+)\s*ms' -and
+        # NOTE: do not chain two -match operators with -and here: the
+        # second -match overwrites $Matches, losing the captured RTT
+        # (first CI run caught exactly that: every reply parsed as 0).
+        # Capture with [regex]::Match so the groups survive.
+        $m = [regex]::Match($line, 'time([=<])\s*([\d.]+)\s*ms',
+                            'IgnoreCase')
+        if ($m.Success -and
             $low -match 'reply from|bytes from|icmp_seq') {
-            $v = [double]$Matches[1]
-            if (($low -replace ' ', '') -match 'time<') { $v = [math]::Min($v, 0.5) }
+            $v = [double]$m.Groups[2].Value
+            if ($m.Groups[1].Value -eq '<') { $v = [math]::Min($v, 0.5) }
             $out += [pscustomobject]@{ Endpoint = $Endpoint; RttMs = $v }
         } elseif ($low -match 'request timed out|destination .*unreachable|general failure') {
             $out += [pscustomobject]@{ Endpoint = $Endpoint; RttMs = $null }

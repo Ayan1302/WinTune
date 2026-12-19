@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.0.6] - 2026-12-19
+
+CI is live. First run: Python job green; PowerShell job passed
+PSScriptAnalyzer and 63 of 64 Pester tests. The one failure was a
+real parser bug, found the first time the PowerShell test suite
+executed anywhere except the author's laptop.
+
+### Fixed
+
+- **Ping parser returned 0 ms for every reply.**
+  `ConvertFrom-WTPingText` chained two `-match` operators with
+  `-and`; the second `-match` overwrites `$Matches`, so the RTT
+  captured by the first was lost before it was read. The parser
+  now captures with `[regex]::Match` (operator and value as
+  separate groups), so `time=14ms` parses as 14 and `time<1ms`
+  as 0.5, as the test always expected -- the test was right,
+  the parser was wrong. Added Pester coverage for Linux
+  `bytes from ... time=0.045 ms` replies and
+  `Destination host unreachable` as loss. The Python mirror
+  (`parse_ping_text`) was already correct and covered.
+
 ## [1.0.5] - 2026-12-19
 
 NIC power-saving fix verified on real hardware: applied, re-read and
