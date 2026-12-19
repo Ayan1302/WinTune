@@ -1,0 +1,47 @@
+{
+  "adapters": [
+    {
+      "name": "Wi-Fi",
+      "media_type": "802.11ax",
+      "status": "Up",
+      "link_speed_mbps": 433,
+      "duplex": "Full"
+    }
+  ],
+  "wifi": {
+    "connected": true,
+    "band": "5 GHz",
+    "channel": 36,
+    "signal_pct": 62,
+    "signal_dbm": -68,
+    "radio": "802.11ax",
+    "ssid": "<redacted-demo>"
+  },
+  "dns": {
+    "servers": [
+      "192.168.1.1"
+    ],
+    "median_resolution_ms": 85
+  },
+  "mtu": 1500,
+  "ipv6": {
+    "enabled": true,
+    "has_global_address": true
+  },
+  "network_profile": "Private",
+  "nic": {
+    "allow_turn_off": true
+  },
+  "advanced": {
+    "interrupt_moderation": "Enabled",
+    "energy_efficient_ethernet": "n/a (Wi-Fi)",
+    "flow_control": "Rx & Tx Enabled"
+  },
+  "delivery_optimisation": {
+    "peer_sharing": true,
+    "upload_limit_mbps": null
+  },
+  "game_mode": true,
+  "hags": true,
+  "gateway": "192.168.1.1"
+}

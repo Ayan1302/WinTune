@@ -1,0 +1,20 @@
+[
+  {
+    "process": "GameUpdater",
+    "upload_mbps": 17.5,
+    "download_mbps": 2.0,
+    "when": "evenings 19:00-23:00"
+  },
+  {
+    "process": "CloudBackup",
+    "upload_mbps": 3.0,
+    "download_mbps": 0.2,
+    "when": "evenings"
+  },
+  {
+    "process": "Browser",
+    "upload_mbps": 0.4,
+    "download_mbps": 6.0,
+    "when": "evenings"
+  }
+]

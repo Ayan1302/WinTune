@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WinTune Next - network diagnosis</title>
+<style>
+ body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:920px;
+   padding:0 1rem;line-height:1.5;color:#1a1a1a;background:#fff}
+ @media (prefers-color-scheme:dark){body{color:#eee;background:#141414}}
+ table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #8884;
+   padding:.35rem .5rem;text-align:left}
+ .verdict{font-size:1.25rem;font-weight:650}
+ .ev{opacity:.85;font-size:.92em} .conf{opacity:.7}
+ li{margin-bottom:1rem} svg{width:100%;height:auto}
+</style></head><body>
+<h1>Network diagnosis</h1>
+<p class="verdict">Bufferbloat is the story: +188.3 ms p95 under load (grade F). Idle ping is not your problem; queueing is.</p>
+<p>8400 probe samples. Grades weight jitter
+and loss over headline ping, because that is what CS2/Valorant feel.
+Generated 2026-12-19T04:23:36.</p>
+<h2>Endpoints</h2>
+<table><tr><th>Endpoint</th><th>n</th><th>Median ms</th><th>p95 ms</th>
+<th>Jitter ms</th><th>Loss</th><th>Grade</th></tr><tr><td>cloudflare-dns</td><td>1680</td><td>15.1</td><td>139.9</td><td>17.9</td><td>0.48%</td><td><strong>F</strong></td></tr><tr><td>cs2-mumbai</td><td>1680</td><td>22.4</td><td>147.1</td><td>18.0</td><td>0.89%</td><td><strong>F</strong></td></tr><tr><td>gateway</td><td>1680</td><td>4.1</td><td>41.5</td><td>7.2</td><td>0.24%</td><td><strong>E</strong></td></tr><tr><td>valorant-mumbai</td><td>1680</td><td>20.5</td><td>147.1</td><td>18.3</td><td>0.71%</td><td><strong>F</strong></td></tr><tr><td>valorant-singapore</td><td>1680</td><td>55.1</td><td>174.9</td><td>19.5</td><td>0.65%</td><td><strong>F</strong></td></tr></table>
+<h2>Bufferbloat</h2>
+<p>Worst: cloudflare-dns grade <strong>F</strong>, +188.3 ms p95 under load.</p>
+<svg viewBox="0 0 860 240" role="img"
+      aria-label="Session latency for cs2-mumbai">
+      <polygon points="36,188 55,188 74,85 94,188 113,188 132,101 151,188 171,187 190,71 209,188 228,188 247,70 267,189 286,187 305,70 324,188 344,189 363,82 382,188 401,188 420,58 440,188 459,188 478,91 497,188 516,188 536,62 555,188 574,188 593,91 613,188 632,188 651,106 670,188 689,188 709,73 728,188 747,188 766,99 786,188 805,189 824,66 824,140 805,190 786,190 766,132 747,190 728,190 709,139 689,190 670,190 651,131 632,189 613,190 593,139 574,189 555,190 536,135 516,190 497,190 478,138 459,191 440,190 420,140 401,190 382,190 363,136 344,190 324,190 305,135 286,190 267,191 247,135 228,190 209,190 190,134 171,190 151,190 132,138 113,191 94,190 74,135 55,190 36,190" fill="rgba(230,126,34,.25)"/>
+      <polyline points="36,190 55,190 74,135 94,190 113,191 132,138 151,190 171,190 190,134 209,190 228,190 247,135 267,191 286,190 305,135 324,190 344,190 363,136 382,190 401,190 420,140 440,190 459,191 478,138 497,190 516,190 536,135 555,190 574,189 593,139 613,190 632,189 651,131 670,190 689,190 709,139 728,190 747,190 766,132 786,190 805,190 824,140" fill="none" stroke="#e67e22" stroke-width="2"/>
+      <text x="36" y="18" fill="currentColor" font-size="13">
+        cs2-mumbai session median (line) to p95 (band), ms</text>
+      <text x="36" y="232" fill="currentColor" font-size="11">
+        2026-12-05 day idle .. 2026-12-18 eve up (day/evening, idle/loaded)</text>
+    </svg>
+<h2>Ranked fixes</h2>
+<ol><li><strong>1. Fix bufferbloat with SQM (CAKE/fq_codel) on the router</strong>
+          <span class="conf">[high confidence]</span>
+          <div>Enable SQM/QoS on the router (CAKE if available, else fq_codel), set shaping to ~90% of measured down/up throughput, then re-run the loaded probe and A/B the verdict. If the ISP router has no SQM, put your own router behind it (bridge/DMZ) or use per-device upload limits as a stopgap.</div>
+          <div class="ev">Evidence: Loaded p95 is 205.2 ms vs 16.9 ms idle on cloudflare-dns (+188.3 ms, grade F). Game packets are queueing behind bulk traffic.</div>
+          <div class="ev">CS2/Valorant impact: Largest single win available: removes load-induced spikes in CS2/Valorant even while others stream/upload. Median ping barely moves; p95/jitter collapse.</div>
+          <div class="ev">Risk: low - router setting, remove shaping to revert; costs ~10% peak throughput by design; fully reversible</div></li><li><strong>2. Get off Wi-Fi for ranked (Ethernet), or fix Wi-Fi band/placement</strong>
+          <span class="conf">[high confidence]</span>
+          <div>First choice: Ethernet cable to the router (Cat5e+; a flat cable under a door is fine). If impossible: 5 GHz (or 6 GHz if router+adapter support it), AP in line-of-sight, pick the least-congested channel from a scan, and A/B evening probes before/after.</div>
+          <div class="ev">Evidence: Gateway probe over Wi-Fi: median 4.1 ms, p95 41.5 ms, jitter 7.2 ms, loss 0.24%. Delay appears before traffic even leaves the house, so the ISP and game server are not the (only) problem.</div>
+          <div class="ev">CS2/Valorant impact: Removes retransmission jitter spikes -- the &#x27;teleporting peek&#x27; feeling -- in both games. Median may drop only a few ms; consistency is the win.</div>
+          <div class="ev">Risk: low - reversible, nothing weakened; fully reversible</div></li><li><strong>3. Cap or schedule GameUpdater during matches</strong>
+          <span class="conf">[high confidence]</span>
+          <div>Pause it before ranked, cap its upload in its own settings, or schedule it outside match hours. Do not disable Windows Update/Defender for this -- use their bandwidth/schedule settings if the hog is Delivery Optimisation.</div>
+          <div class="ev">Evidence: GameUpdater was uploading ~17.5 Mbps (evenings 19:00-23:00), which on a typical Indian home uplink is enough to fill the queue and spike game ping.</div>
+          <div class="ev">CS2/Valorant impact: Directly removes self-inflicted jitter/loss spikes mid-match; often the whole &#x27;random lag at 9pm&#x27; story.</div>
+          <div class="ev">Risk: low - reversible, nothing weakened; fully reversible</div></li><li><strong>4. Evening congestion pattern: SQM + evidence, not plan upgrade first</strong>
+          <span class="conf">[medium confidence]</span>
+          <div>Compare loaded vs idle evening probes to split household load (SQM fixes it) from ISP congestion (evidence pack + escalation). Test one late-night session: if 1am is clean and 9pm is not, it&#x27;s congestion somewhere -- find which side of the gateway via gateway probes.</div>
+          <div class="ev">Evidence: Evening p95 is +113.5 ms vs rest of day (median +24.4 ms).</div>
+          <div class="ev">CS2/Valorant impact: Targets the exact hours you play; prevents paying for bandwidth that doesn&#x27;t fix queueing/congestion.</div>
+          <div class="ev">Risk: low - reversible, nothing weakened; fully reversible</div></li><li><strong>5. Limit Delivery Optimisation bandwidth (don&#x27;t disable updates)</strong>
+          <span class="conf">[medium confidence]</span>
+          <div>Settings &gt; Windows Update &gt; Advanced &gt; Delivery Optimisation: set download/upload bandwidth limits, or turn off peer sharing if you don&#x27;t want your uplink serving updates. Updates still arrive; they just stop eating match evenings.</div>
+          <div class="ev">Evidence: Delivery Optimisation peer sharing is on while bufferbloat grade is F.</div>
+          <div class="ev">CS2/Valorant impact: Removes a background upload source that spikes Valorant/CS2 ping.</div>
+          <div class="ev">Risk: low - reversible, nothing weakened; fully reversible</div></li><li><strong>6. A/B test NIC power saving (&#x27;allow computer to turn off this device&#x27;)</strong>
+          <span class="conf">[low confidence]</span>
+          <div>Note the current setting (journal it), untick it in Device Manager, probe two evenings, run the A/B verdict, keep only if it beats noise. Undo is re-ticking the box.</div>
+          <div class="ev">Evidence: NIC power saving is on and gateway jitter/loss is non-trivial; wake-up delays are a plausible (not proven) contributor.</div>
+          <div class="ev">CS2/Valorant impact: Possibly removes occasional spike/dropout in matches; honestly uncertain until A/B&#x27;d.</div>
+          <div class="ev">Risk: low - reversible, nothing weakened; fully reversible</div></li><li><strong>7. Slow DNS resolution: benchmark and switch resolver (menus, not match ping)</strong>
+          <span class="conf">[medium confidence]</span>
+          <div>A/B your ISP resolver against Cloudflare 1.1.1.1 and Quad9 9.9.9.9 with Network.ps1&#x27;s benchmark; pick on resolution time + filtering/privacy. Expect faster logins/menus/browsing and exactly zero change to in-game ping -- anyone promising otherwise is selling something.</div>
+          <div class="ev">Evidence: Median DNS resolution 85 ms via [&#x27;192.168.1.1&#x27;].</div>
+          <div class="ev">CS2/Valorant impact: No CS2/Valorant match impact; snappier everything around the match.</div>
+          <div class="ev">Risk: low - reversible, nothing weakened; fully reversible</div></li></ol>
+<h2>Placebos we will not sell you</h2>
+<ul><li><strong>Disable Nagle&#x27;s algorithm (TcpAckFrequency / TCPNoDelay registry edits) to cut game ping</strong> -- placebo for CS2/Valorant. Nagle coalesces small TCP segments. CS2 and Valorant game traffic is UDP, which Nagle never touches. The registry values also only affect specific TCP connections, and modern Windows/games already set TCP_NODELAY where it matters. Any &#x27;improvement&#x27; people report is noise or a reboot clearing something else. <em>Instead:</em> Measure jitter/loss to the game endpoint; fix the local link and bufferbloat, which are real.</li><li><strong>NetworkThrottlingIndex / SystemResponsiveness registry tweaks unlock hidden bandwidth</strong> -- placebo, and can hurt. NetworkThrottlingIndex throttles non-media *background* traffic under specific multimedia conditions; it does not cap your game&#x27;s UDP flow, and setting it to 0xffffffff removes a protection that keeps background transfers from starving foreground work. SystemResponsiveness similarly governs CPU reservation for background tasks, not ping. <em>Instead:</em> If background traffic hurts matches, limit/pause that traffic or use SQM on the router -- measured, targeted.</li><li><strong>Switching DNS (e.g. to 1.1.1.1) lowers in-game ping</strong> -- false for gameplay; DNS speed is real but separate. DNS resolves names to addresses before you connect. Once in a match, packets go to an IP; no DNS lookup is in the loop. A faster resolver makes logins, menus, server browsers and web pages feel snappier, and a bad ISP resolver can cause timeouts -- worth fixing for that, honestly labelled. <em>Instead:</em> Benchmark resolvers (Network.ps1 does), pick on resolution latency + filtering/privacy, A/B it, and expect zero change to match ping.</li><li><strong>&#x27;TCP optimizer&#x27; / latency-fix tools and driver updaters</strong> -- snake oil; some are malware-adjacent. They bundle the registry placebos above, disable services WinTune deliberately leaves alone, and report success with a single before/after ping -- a measurement designed to flatter. Nothing they do survives an A/B test with enough samples (see the experiment framework). <em>Instead:</em> Use the A/B verdict function here; demand a median shift outside the noise band before believing anyone.</li><li><strong>Tweaking MTU (1492/1472/...) reduces ping</strong> -- placebo unless you have actual fragmentation/blackhole. Game packets are small; MTU only matters if packets fragment or PMTUD blackholes stall connections (a real but rare PPPoE/VPN failure). Random MTU values do not make small UDP packets arrive sooner. <em>Instead:</em> Leave MTU on auto/1500 (or your PPPoE value). Only investigate if large transfers stall while small ones work -- then measure, don&#x27;t guess.</li><li><strong>Port forwarding / open NAT lowers ping; CGNAT ruins gaming</strong> -- mostly irrelevant for CS2/Valorant. Both games use outbound client-server UDP (CS2 via Steam Datagram Relay); you don&#x27;t host, so inbound port forwarding changes nothing about latency. CGNAT can affect peer-to-peer voice/lobbies in some other games and hosting, but not your ping to Mumbai. <em>Instead:</em> Check you can connect and voice works; spend effort on jitter/bufferbloat. Ask ISP for public IP only if a specific P2P feature is broken.</li></ul>
+<p>Full list and reasoning: NETWORK.md. Everything here is read-only
+advice; changes go through dry-run, journal, apply, undo.</p>
+</body></html>

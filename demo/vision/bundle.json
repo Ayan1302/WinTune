@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "name": "ayan-legion",
+  "created": "2026-12-19T04:23:36",
+  "config": {
+    "startup": {
+      "disable": [
+        "*ChatApp*"
+      ],
+      "keep": [
+        "OneDrive"
+      ]
+    },
+    "power": {
+      "plan": "balanced",
+      "fastStartup": false
+    },
+    "network": {
+      "enabled": true,
+      "probeCount": 100,
+      "endpoints": [
+        "valorant-mumbai=<from net graph>"
+      ]
+    },
+    "apps": {
+      "install": [
+        "Microsoft.PowerToys",
+        "Git.Git",
+        "Valve.Steam",
+        "Discord.Discord"
+      ]
+    }
+  },
+  "apps": [
+    "Discord.Discord",
+    "Git.Git",
+    "Microsoft.PowerToys",
+    "Spotify.Spotify",
+    "Valve.Steam"
+  ],
+  "settings": {
+    "gaming": {
+      "gameMode": true
+    },
+    "network": {
+      "dns": [
+        "1.1.1.1",
+        "9.9.9.9"
+      ]
+    }
+  },
+  "notes": "Desired state only. No secrets, no personal files. Apply via bootstrap dry-run -> journal -> apply -> verify."
+}

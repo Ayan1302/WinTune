@@ -1,0 +1,38 @@
+[
+  {
+    "Name": "ChatApp",
+    "Command": "C:\\Users\\demo\\AppData\\Local\\ChatApp\\ChatApp.exe",
+    "Enabled": true,
+    "Source": "HKCU Run"
+  },
+  {
+    "Name": "MusicStreamer",
+    "Command": "C:\\Users\\demo\\AppData\\Roaming\\MusicStreamer\\MusicStreamer.exe --minimized",
+    "Enabled": true,
+    "Source": "HKCU Run"
+  },
+  {
+    "Name": "GameLauncher",
+    "Command": "D:\\Games\\GameLauncher\\launcher.exe -silent",
+    "Enabled": true,
+    "Source": "HKLM Run"
+  },
+  {
+    "Name": "OneDrive",
+    "Command": "C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe /background",
+    "Enabled": true,
+    "Source": "HKCU Run"
+  },
+  {
+    "Name": "SecurityHealth",
+    "Command": "C:\\Windows\\System32\\SecurityHealthSystray.exe",
+    "Enabled": true,
+    "Source": "HKLM Run"
+  },
+  {
+    "Name": "OldUpdater",
+    "Command": "C:\\Users\\demo\\AppData\\Local\\OldUpdater\\updater.exe",
+    "Enabled": false,
+    "Source": "HKCU Run"
+  }
+]

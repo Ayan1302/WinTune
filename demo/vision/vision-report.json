@@ -1,0 +1,502 @@
+{
+  "declarative": {
+    "plan": "Plan: 6 change(s), 1 refused (protected), 3 already correct.\n  \u2717 defender.disable: False -> True  (protected by WinTune safety rules; not expressible)\n  ~ gaming.disableGameBarCapture: False -> True\n  ~ network.dns: ['192.168.1.1'] -> ['1.1.1.1', '9.9.9.9']\n  ~ network.profile: 'Public' -> 'Private'\n  ~ power.fastStartup: True -> False\n  ~ power.plan: 'high-performance' -> 'balanced'\n  ~ startup.disable: ['*ChatApp*'] -> ['*ChatApp*', '*MusicStreamer*']",
+    "changes": 6,
+    "refused_protected": [
+      "defender.disable"
+    ],
+    "verify_after_apply": [],
+    "idempotent_replan_changes": 0,
+    "undo_problems": [],
+    "undo_restores_original": true,
+    "crash_rollback_restores_original": true,
+    "crash_journal_status": "rolled-back",
+    "drift_before_apply": {
+      "converged": false,
+      "drift_count": 6,
+      "high": 5,
+      "items": [
+        {
+          "path": "gaming.disableGameBarCapture",
+          "kind": "update",
+          "desired": true,
+          "actual": false,
+          "severity": "medium"
+        },
+        {
+          "path": "network.dns",
+          "kind": "update",
+          "desired": [
+            "1.1.1.1",
+            "9.9.9.9"
+          ],
+          "actual": [
+            "192.168.1.1"
+          ],
+          "severity": "high"
+        },
+        {
+          "path": "network.profile",
+          "kind": "update",
+          "desired": "Private",
+          "actual": "Public",
+          "severity": "high"
+        },
+        {
+          "path": "power.fastStartup",
+          "kind": "update",
+          "desired": false,
+          "actual": true,
+          "severity": "high"
+        },
+        {
+          "path": "power.plan",
+          "kind": "update",
+          "desired": "balanced",
+          "actual": "high-performance",
+          "severity": "high"
+        },
+        {
+          "path": "startup.disable",
+          "kind": "update",
+          "desired": [
+            "*ChatApp*",
+            "*MusicStreamer*"
+          ],
+          "actual": [
+            "*ChatApp*"
+          ],
+          "severity": "high"
+        }
+      ],
+      "refused_protected": [
+        "defender.disable"
+      ]
+    }
+  },
+  "budgets": {
+    "budgets": [
+      {
+        "metric": "boot_sec",
+        "label": "Boot time p95",
+        "rule": "p95<=",
+        "threshold": 70,
+        "unit": "s",
+        "observed": 74.8,
+        "samples": 30,
+        "compliance_pct": 70.0,
+        "status": "breach",
+        "culprits": [
+          "ChatApp"
+        ],
+        "verdict": "Boot time p95: p95 74.8s vs budget 70s -- BREACH (70.0% of 30 samples inside; top culprits: ChatApp)."
+      },
+      {
+        "metric": "boot_median_sec",
+        "label": "Boot time median",
+        "rule": "median<=",
+        "threshold": 55,
+        "unit": "s",
+        "observed": null,
+        "samples": 0,
+        "compliance_pct": null,
+        "status": "no-data",
+        "culprits": [],
+        "verdict": "Boot time median: no data yet -- measure before judging."
+      },
+      {
+        "metric": "idle_ram_mb",
+        "label": "Idle RAM (10 min after boot)",
+        "rule": "median<=",
+        "threshold": 7168,
+        "unit": "MB",
+        "observed": 7882.3,
+        "samples": 14,
+        "compliance_pct": 0.0,
+        "status": "breach",
+        "culprits": [
+          "Browser"
+        ],
+        "verdict": "Idle RAM (10 min after boot): median 7882.3MB vs budget 7168MB -- BREACH (0.0% of 14 samples inside; top culprits: Browser)."
+      },
+      {
+        "metric": "idle_cpu_pct",
+        "label": "Idle CPU sustained",
+        "rule": "p95<=",
+        "threshold": 3,
+        "unit": "%",
+        "observed": 2.6,
+        "samples": 14,
+        "compliance_pct": 100.0,
+        "status": "ok",
+        "culprits": [],
+        "verdict": "Idle CPU sustained: p95 2.6% vs budget 3% -- within budget (100.0% of 14 samples inside)."
+      },
+      {
+        "metric": "startup_enabled",
+        "label": "Enabled startup entries",
+        "rule": "max<=",
+        "threshold": 8,
+        "unit": "entries",
+        "observed": 11.0,
+        "samples": 14,
+        "compliance_pct": 0.0,
+        "status": "breach",
+        "culprits": [],
+        "verdict": "Enabled startup entries: max 11.0entries vs budget 8entries -- BREACH (0.0% of 14 samples inside)."
+      },
+      {
+        "metric": "game_median_ms",
+        "label": "Game endpoint median latency",
+        "rule": "median<=",
+        "threshold": 35,
+        "unit": "ms",
+        "observed": 21.4,
+        "samples": 14,
+        "compliance_pct": 100.0,
+        "status": "ok",
+        "culprits": [],
+        "verdict": "Game endpoint median latency: median 21.4ms vs budget 35ms -- within budget (100.0% of 14 samples inside)."
+      },
+      {
+        "metric": "game_jitter_ms",
+        "label": "Game endpoint jitter",
+        "rule": "p95<=",
+        "threshold": 5,
+        "unit": "ms",
+        "observed": 14.5,
+        "samples": 14,
+        "compliance_pct": 0.0,
+        "status": "breach",
+        "culprits": [
+          "Wi-Fi retransmissions"
+        ],
+        "verdict": "Game endpoint jitter: p95 14.5ms vs budget 5ms -- BREACH (0.0% of 14 samples inside; top culprits: Wi-Fi retransmissions)."
+      },
+      {
+        "metric": "game_loss_pct",
+        "label": "Game endpoint packet loss",
+        "rule": "max<=",
+        "threshold": 0.1,
+        "unit": "%",
+        "observed": 0.2,
+        "samples": 14,
+        "compliance_pct": 71.4,
+        "status": "breach",
+        "culprits": [],
+        "verdict": "Game endpoint packet loss: max 0.2% vs budget 0.1% -- BREACH (71.4% of 14 samples inside)."
+      },
+      {
+        "metric": "bufferbloat_delta_p95_ms",
+        "label": "Bufferbloat (+p95 under load)",
+        "rule": "max<=",
+        "threshold": 15,
+        "unit": "ms",
+        "observed": 153.4,
+        "samples": 7,
+        "compliance_pct": 0.0,
+        "status": "breach",
+        "culprits": [
+          "GameUpdater upload"
+        ],
+        "verdict": "Bufferbloat (+p95 under load): max 153.4ms vs budget 15ms (grade F) -- BREACH (0.0% of 7 samples inside; top culprits: GameUpdater upload)."
+      },
+      {
+        "metric": "dpc_p99_us",
+        "label": "DPC latency p99 (where measurable)",
+        "rule": "p95<=",
+        "threshold": 500,
+        "unit": "\u00b5s",
+        "observed": 535.1,
+        "samples": 7,
+        "compliance_pct": 85.7,
+        "status": "breach",
+        "culprits": [],
+        "verdict": "DPC latency p99 (where measurable): p95 535.1\u00b5s vs budget 500\u00b5s -- BREACH (85.7% of 7 samples inside)."
+      }
+    ],
+    "measured": 9,
+    "breaches": [
+      "boot_sec",
+      "idle_ram_mb",
+      "startup_enabled",
+      "game_jitter_ms",
+      "game_loss_pct",
+      "bufferbloat_delta_p95_ms",
+      "dpc_p99_us"
+    ],
+    "score": "2/9 budgets within SLO"
+  },
+  "idle": {
+    "process_count": 13,
+    "total_idle_ram_mb": 4935,
+    "by_category": {
+      "essential": {
+        "count": 4,
+        "ram_mb": 2260,
+        "cpu_pct": 1.7
+      },
+      "user-chosen": {
+        "count": 5,
+        "ram_mb": 2000,
+        "cpu_pct": 2.2
+      },
+      "bloat-candidate": {
+        "count": 3,
+        "ram_mb": 415,
+        "cpu_pct": 1.7
+      },
+      "unknown": {
+        "count": 1,
+        "ram_mb": 260,
+        "cpu_pct": 1.4
+      }
+    },
+    "essential_floor_mb": 2260,
+    "actionable_bloat_mb": 415,
+    "findings": [
+      {
+        "name": "svchost (services)",
+        "category": "essential",
+        "ram_mb": 1450.0,
+        "cpu_pct": 0.8,
+        "suggestion": "Essential OS/security. Sized for honesty; never touched."
+      },
+      {
+        "name": "Discord",
+        "category": "user-chosen",
+        "ram_mb": 620.0,
+        "cpu_pct": 0.5,
+        "suggestion": "Your choice, but heavy at idle: consider delayed launch or Game Mode close-list."
+      },
+      {
+        "name": "Spotify",
+        "category": "user-chosen",
+        "ram_mb": 480.0,
+        "cpu_pct": 0.3,
+        "suggestion": "No action; footprint is proportionate."
+      },
+      {
+        "name": "Steam",
+        "category": "user-chosen",
+        "ram_mb": 390.0,
+        "cpu_pct": 0.2,
+        "suggestion": "No action; footprint is proportionate."
+      },
+      {
+        "name": "MsMpEng (Defender)",
+        "category": "essential",
+        "ram_mb": 340.0,
+        "cpu_pct": 0.4,
+        "suggestion": "Essential OS/security. Sized for honesty; never touched."
+      },
+      {
+        "name": "WallpaperEngine",
+        "category": "user-chosen",
+        "ram_mb": 300.0,
+        "cpu_pct": 1.1,
+        "suggestion": "No action; footprint is proportionate."
+      },
+      {
+        "name": "explorer",
+        "category": "essential",
+        "ram_mb": 280.0,
+        "cpu_pct": 0.2,
+        "suggestion": "Essential OS/security. Sized for honesty; never touched."
+      },
+      {
+        "name": "MysteryProcess",
+        "category": "unknown",
+        "ram_mb": 260.0,
+        "cpu_pct": 1.4,
+        "suggestion": "Unknown and non-trivial: identify publisher/path before deciding. Unknown != bloat."
+      },
+      {
+        "name": "OneDrive",
+        "category": "user-chosen",
+        "ram_mb": 210.0,
+        "cpu_pct": 0.1,
+        "suggestion": "No action; footprint is proportionate."
+      },
+      {
+        "name": "SearchIndexer",
+        "category": "essential",
+        "ram_mb": 190.0,
+        "cpu_pct": 0.3,
+        "suggestion": "Essential OS/security. Sized for honesty; never touched."
+      },
+      {
+        "name": "ChatAppUpdater",
+        "category": "bloat-candidate",
+        "ram_mb": 180.0,
+        "cpu_pct": 0.9,
+        "suggestion": "Candidate to delay/disable its startup entry via config (reversible, dry-run first). Do not uninstall or disable services for this."
+      },
+      {
+        "name": "MusicStreamerHelper",
+        "category": "bloat-candidate",
+        "ram_mb": 140.0,
+        "cpu_pct": 0.6,
+        "suggestion": "Candidate to delay/disable its startup entry via config (reversible, dry-run first). Do not uninstall or disable services for this."
+      },
+      {
+        "name": "Adobe Genuine Software Integrity",
+        "category": "bloat-candidate",
+        "ram_mb": 95.0,
+        "cpu_pct": 0.2,
+        "suggestion": "Candidate to delay/disable its startup entry via config (reversible, dry-run first). Do not uninstall or disable services for this."
+      }
+    ],
+    "verdict": "Idle footprint 4935 MB across 13 processes; essential Windows floor 2260 MB; 415 MB is bloat-candidate and reversible via startup config."
+  },
+  "bundle": {
+    "valid": true,
+    "problems": [],
+    "diff_to_v2": {
+      "config_changes": [],
+      "settings_changes": [
+        "network.dns: ['1.1.1.1', '9.9.9.9'] -> ['9.9.9.9', '1.1.1.1']"
+      ],
+      "apps_added": [
+        "Microsoft.VisualStudioCode"
+      ],
+      "apps_removed": [],
+      "refused_protected": []
+    },
+    "import_plan_fresh_machine": {
+      "valid": true,
+      "problems": [],
+      "plan": "Plan: 10 change(s), 0 refused (protected), 0 already correct.\n  + config.apps.install: None -> ['Microsoft.PowerToys', 'Git.Git', 'Valve.Steam', 'Discord.Discord']\n  + config.network.enabled: None -> True\n  + config.network.endpoints: None -> ['valorant-mumbai=<from net graph>']\n  + config.network.probeCount: None -> 100\n  + config.power.fastStartup: None -> False\n  + config.power.plan: None -> 'balanced'\n  + config.startup.disable: None -> ['*ChatApp*']\n  + config.startup.keep: None -> ['OneDrive']\n  + settings.gaming.gameMode: None -> True\n  + settings.network.dns: None -> ['1.1.1.1', '9.9.9.9']",
+      "changes": 10,
+      "refused_protected": [],
+      "apps_to_install": [
+        "Discord.Discord",
+        "Microsoft.PowerToys",
+        "Spotify.Spotify",
+        "Valve.Steam"
+      ],
+      "apps_already_present": [
+        "Git.Git"
+      ],
+      "converged": false
+    }
+  },
+  "benchmark": {
+    "metrics": {
+      "boot_sec": {
+        "unit": "s",
+        "before": {
+          "n": 10,
+          "median": 72.5,
+          "p95": 78.43,
+          "min": 68.27,
+          "max": 79.6,
+          "sd": 3.2,
+          "cv_pct": 4.4,
+          "repeatable": true
+        },
+        "after": {
+          "n": 10,
+          "median": 54.75,
+          "p95": 56.83,
+          "min": 51.13,
+          "max": 56.92,
+          "sd": 2.27,
+          "cv_pct": 4.1,
+          "repeatable": true
+        },
+        "verdict": "helped",
+        "median_diff": -17.8,
+        "reason": "Median improved beyond both the noise band and the practical threshold. Keep the change."
+      },
+      "game_jitter_ms": {
+        "unit": "ms",
+        "before": {
+          "n": 120,
+          "median": 10.3,
+          "p95": 15.94,
+          "min": 0.18,
+          "max": 17.97,
+          "sd": 3.2,
+          "cv_pct": 31.1,
+          "repeatable": false
+        },
+        "after": {
+          "n": 120,
+          "median": 2.54,
+          "p95": 3.9,
+          "min": 0.16,
+          "max": 4.92,
+          "sd": 0.99,
+          "cv_pct": 39.2,
+          "repeatable": false
+        },
+        "verdict": "helped",
+        "median_diff": -7.8,
+        "reason": "Median improved beyond both the noise band and the practical threshold. Keep the change."
+      },
+      "game_median_ms": {
+        "unit": "ms",
+        "before": {
+          "n": 120,
+          "median": 24.06,
+          "p95": 28.8,
+          "min": 17.27,
+          "max": 31.18,
+          "sd": 2.8,
+          "cv_pct": 11.6,
+          "repeatable": false
+        },
+        "after": {
+          "n": 120,
+          "median": 20.79,
+          "p95": 24.1,
+          "min": 15.95,
+          "max": 25.0,
+          "sd": 1.89,
+          "cv_pct": 9.1,
+          "repeatable": true
+        },
+        "verdict": "helped",
+        "median_diff": -3.3,
+        "reason": "Median improved beyond both the noise band and the practical threshold. Keep the change."
+      },
+      "idle_ram_mb": {
+        "unit": "MB",
+        "before": {
+          "n": 10,
+          "median": 7993.14,
+          "p95": 8118.75,
+          "min": 7728.49,
+          "max": 8132.09,
+          "sd": 147.37,
+          "cv_pct": 1.8,
+          "repeatable": true
+        },
+        "after": {
+          "n": 10,
+          "median": 7034.27,
+          "p95": 7201.12,
+          "min": 6691.82,
+          "max": 7218.04,
+          "sd": 156.08,
+          "cv_pct": 2.2,
+          "repeatable": true
+        },
+        "verdict": "helped",
+        "median_diff": -958.9,
+        "reason": "Median improved beyond both the noise band and the practical threshold. Keep the change."
+      }
+    },
+    "helped": [
+      "boot_sec",
+      "game_jitter_ms",
+      "game_median_ms",
+      "idle_ram_mb"
+    ],
+    "hurt": [],
+    "within_noise": [],
+    "overall": "Improvement proven on: boot_sec, game_jitter_ms, game_median_ms, idle_ram_mb."
+  },
+  "benchmark_protocol": "Benchmark protocol:\n1. Baseline first, over days not minutes, at the hours you care about.\n2. One change. Journal it. Interleave ABAB if toggleable.\n3. Boots/launches >=7 runs/side; network >=100 probes/side;\n   frame-time captures >=3 matches/side, same map/mode/settings.\n4. Report median + p95 + n next to every claim. Best-run screenshots\n   are marketing, not measurement.\n5. Keep only 'helped' verdicts. Revert 'hurt'. 'Within noise' = revert\n   too, unless the change has non-performance value you can name.\n"
+}

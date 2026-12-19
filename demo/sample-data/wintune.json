@@ -1,0 +1,73 @@
+{
+  "startup": {
+    "disable": [
+      "*GameLauncher*"
+    ],
+    "keep": [
+      "SecurityHealth*",
+      "OneDrive"
+    ]
+  },
+  "power": {
+    "plan": "balanced",
+    "fastStartup": false
+  },
+  "memory": {
+    "ensureCompression": true,
+    "edgeNoBackground": true,
+    "alertAppMB": 2500
+  },
+  "gaming": {
+    "disableGameBarCapture": true,
+    "gameMode": true
+  },
+  "gameMode": {
+    "closeApps": [
+      "ChatApp"
+    ],
+    "reopenApps": [
+      "ChatApp"
+    ],
+    "powerPlan": ""
+  },
+  "boot": {
+    "targetSec": 60,
+    "compareWithLast": 10,
+    "regressionPercent": 30,
+    "regressionMinSec": 15,
+    "trackerDelayMinutes": 6
+  },
+  "drift": {
+    "checkDelayMinutes": 15
+  },
+  "delayedLaunch": {
+    "delayMinutes": 3,
+    "gapSeconds": 20,
+    "apps": []
+  },
+  "maintenance": {
+    "tempOlderThanDays": 7
+  },
+  "health": {
+    "driverMaxAgeYears": 2,
+    "biosMaxAgeYears": 2,
+    "minFreePercent": 15,
+    "maxUptimeDays": 7
+  },
+  "apps": {
+    "install": []
+  },
+  "safety": {
+    "createRestorePoint": true
+  },
+  "network": {
+    "enabled": true,
+    "probeCount": 100,
+    "probeIntervalSec": 0.2,
+    "bufferbloatTest": true,
+    "dnsBenchmark": true,
+    "endpoints": [
+      "valorant-mumbai=<from net graph>"
+    ]
+  }
+}
