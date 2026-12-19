@@ -39,6 +39,7 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
     python -m wintune_next duplicates-analyze --scan duplicates-scan.json
     python -m wintune_next duplicates-plan --scan duplicates-scan.json
     python -m wintune_next duplicates-myths
+    python -m wintune_next relocate-plan --input relocate.json
 """
 from __future__ import annotations
 
@@ -72,6 +73,7 @@ from .processes import (PROCESS_MYTHS, analyse_processes,
                         format_process_report)
 from .duplicates import (DUPLICATE_MYTHS, analyse_duplicates,
                          duplicates_plan, format_duplicates_report)
+from .relocate import format_relocate_report, validate_relocation
 from .storage import (STORAGE_MYTHS, analyse_documents,
                       analyse_drive, drive_plan, format_drive_report,
                       analyse_storage, documents_plan,
@@ -337,6 +339,23 @@ def _cmd_memory_storage(args) -> int:
         for m in DUPLICATE_MYTHS:
             print(f"- Myth: {m['myth']}\n  Truth: {m['truth']}\n")
         return 0
+    if args.cmd == "relocate-plan":
+        request = _read_json_dict(args.input)
+        if request is None:
+            return 2
+        plan = validate_relocation(
+            request.get("source", ""),
+            request.get("destination_parent", ""),
+            source_exists=request.get("source_exists", True),
+            destination_exists=request.get("destination_exists", False),
+            allow_cross_drive=request.get("allow_cross_drive", False),
+            leave_shortcut=request.get("leave_shortcut", False),
+            shortcut_exists=request.get("shortcut_exists", False))
+        print(format_relocate_report(plan))
+        if args.json_out:
+            _write_json(args.json_out, plan)
+            print(f"\nJSON written to {args.json_out}")
+        return 0 if plan["ok"] else 1
     if args.cmd in ("duplicates-analyze", "duplicates-plan"):
         scan = _read_json_dict(args.scan)
         if scan is None:
@@ -589,6 +608,13 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--scan", required=True)
     sp.add_argument("--quarantine-root")
     sp.add_argument("--json-out")
+    sp = sub.add_parser("relocate-plan",
+                        help="validate a whole-folder relocation "
+                             "from JSON (plan only, moves nothing)")
+    sp.add_argument("--input", required=True,
+                    help="JSON: source, destination_parent, "
+                         "optional existence/option flags")
+    sp.add_argument("--json-out")
     sp = sub.add_parser("duplicates-myths",
                         help="auto-delete duplicate-finder myths, "
                              "debunked")
@@ -610,7 +636,7 @@ def main(argv: list[str] | None = None) -> int:
                     "documents-analyze", "documents-plan",
                     "drive-analyze", "drive-plan",
                     "duplicates-analyze", "duplicates-plan",
-                    "duplicates-myths",
+                    "duplicates-myths", "relocate-plan",
                     "memory-myths", "storage-myths",
                     "process-audit", "process-myths"):
         return _cmd_memory_storage(args)

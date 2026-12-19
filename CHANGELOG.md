@@ -5,6 +5,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.5.0] - 2026-12-19
+
+### Added
+
+- **Safe whole-folder relocation** (`lib/Relocate.ps1`): move a
+  heavy archive folder off the Desktop (or any synced/backed-up
+  location) with the usual WinTune guarantees instead of a raw
+  `Move-Item`. `Move-WTFolder -Source ... -DestinationParent ...`
+  is dry-run by default (validates, measures file count/size with
+  an honest counting cap, moves nothing); `-Apply` journals first
+  under `backups\relocate\`, moves the folder whole, and verifies
+  destination count/size against the pre-move measurement.
+  Same-drive moves are instant metadata changes; **cross-drive
+  moves are refused unless `-AllowCrossDrive` is explicit** (they
+  copy every byte). Existing destinations, nested/self moves,
+  drive roots and system/app/game folders on either side are
+  refused. `-LeaveShortcut` leaves a `.lnk` at the original
+  location; `Undo-WTFolderMove` removes that shortcut (the single
+  guarded deletion in the module, exact journalled `.lnk` path
+  only) and moves the folder back, verified. Failures journal the
+  state with recovery guidance; partial copies are never
+  auto-deleted. Docs note the After Effects absolute-path relink
+  caveat. Beginner collector `collect-relocate.ps1` (dry-run,
+  prints apply/undo commands), Python mirror
+  `wintune_next/relocate.py` + `relocate-plan` CLI, Pester
+  dry-run/apply/undo round-trip tests.
+
 ## [1.4.3] - 2026-12-19
 
 ### Fixed

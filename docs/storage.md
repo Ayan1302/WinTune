@@ -253,6 +253,42 @@ quarantine folder yourself if nothing missed them. Duplicate-finder
 apps that auto-delete on sight are exactly what this replaces — see
 `python -m wintune_next duplicates-myths`.
 
+## Relocate a heavy folder (e.g. off the Desktop)
+
+A 100+ GB archive folder sitting on the Desktop slows desktop
+loading and bloats every backup/sync of that folder. Moving it to
+an archive location on the **same drive** is an instant metadata
+change — seconds, no bytes copied — but it should still be
+journalled and verified, not a raw drag-and-drop:
+
+```powershell
+.\collect-relocate.ps1            # dry-run plan, moves nothing
+. .\lib\Relocate.ps1
+Move-WTFolder -Source 'D:\Desktop\2025\archive' `
+    -DestinationParent 'D:\Archive\2025' -LeaveShortcut -Apply
+# Undo afterwards with the journal path it prints:
+Undo-WTFolderMove -JournalPath '<printed path>'
+```
+
+Safety rules: dry-run by default; journal written before anything
+moves; destination verified (file count/size) after; existing
+destinations, nested moves, drive roots and system/app/game
+folders refused; **cross-drive moves refused unless you explicitly
+add `-AllowCrossDrive`** (they copy every byte and need free space
+on the destination). `-LeaveShortcut` drops a `.lnk` at the
+original location pointing at the new home; undo removes it and
+moves the folder back. Nothing is auto-deleted on failure — the
+journal records the state and the error guidance says what to
+check (usually: a file inside is open in another app; close it and
+re-run).
+
+One honest caveat: project files that reference media by absolute
+path (After Effects footage links are the classic case) will point
+at the old location after the move and may need relinking in the
+app. The shortcut helps humans, not project files. Plan validation
+is mirrored in Python: `python -m wintune_next relocate-plan
+--input relocate.json`.
+
 ## Troubleshooting: "Access to the path is denied"
 
 If applying a plan fails on the first move with *Access to the path
