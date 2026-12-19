@@ -258,5 +258,55 @@ class TestCleanRealHardwareOutput(unittest.TestCase):
         self.assertIn("\nresults.txt\n", gitignore)
 
 
+class TestNicEnumAndUndoValidation(unittest.TestCase):
+    """v1.0.4 guards: AllowComputerToTurnOffDevice is an
+    Enabled/Disabled enum on PS 5.1, not a Boolean -- assigning $false
+    threw a cast error on real hardware. Undo also printed "Restored"
+    for a nonexistent journal path."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.network = (LIB / "Network.ps1").read_text(
+            encoding="utf-8", errors="replace")
+
+    def test_no_bare_boolean_assignment_to_nic_property(self):
+        self.assertNotRegex(
+            self.network,
+            r"AllowComputerToTurnOffDevice\s*=\s*\$(true|false)\b")
+        self.assertNotRegex(
+            self.network,
+            r"AllowComputerToTurnOffDevice\s*=\s*`?\s*\[bool\]")
+
+    def test_enum_handling_present(self):
+        self.assertIn("function ConvertTo-WTNicAllowTurnOff", self.network)
+        self.assertIn("function Set-WTNicAllowTurnOff", self.network)
+        self.assertIn("NetAdapterPowerManagement.Setting", self.network)
+        self.assertIn("[Enum]::Parse($enumType, $wanted)", self.network)
+        # Apply + undo both go through the verified helper.
+        self.assertIn("Set-WTNicAllowTurnOff -Name $active.Name -Allow $false",
+                      self.network)
+        self.assertIn("Set-WTNicAllowTurnOff -Name $iface -Allow $allow",
+                      self.network)
+        # Audit read normalises instead of casting the enum to bool.
+        self.assertIn(
+            "ConvertTo-WTNicAllowTurnOff $pm.AllowComputerToTurnOffDevice",
+            self.network)
+        self.assertNotIn("[bool]$pm.AllowComputerToTurnOffDevice",
+                         self.network)
+
+    def test_undo_validates_journal_before_restoring(self):
+        undo = self.network[self.network.index(
+            "function Undo-WTNetworkApply"):]
+        self.assertIn("Test-Path -LiteralPath $JournalPath", undo)
+        self.assertIn("Journal not found", undo)
+        self.assertIn("unknown change", undo)
+        self.assertIn("applied -eq $false", undo)
+        self.assertIn("nothing to undo", undo)
+        # "Restored" is printed only after the restore switch, i.e.
+        # after validation -- never on the error paths above it.
+        self.assertLess(undo.index("Journal not found"),
+                        undo.index('Write-Host "Restored'))
+
+
 if __name__ == "__main__":
     unittest.main()

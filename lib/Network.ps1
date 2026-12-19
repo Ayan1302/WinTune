@@ -26,6 +26,50 @@ if (-not (Get-Command Get-WTMedian -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Common.ps1')
 }
 
+function ConvertTo-WTNicAllowTurnOff {
+    <# .SYNOPSIS Normalise AllowComputerToTurnOffDevice to $true/$false/$null.
+       On PS 5.1 the property is a NetAdapterPowerManagement.Setting enum
+       (Enabled/Disabled/Unsupported), NOT a Boolean -- assigning $false
+       throws a cast error (found on real hardware, v1.0.3). Accept enum,
+       string, bool, or numeric forms from any host/version. #>
+    param($Value)
+    if ($null -eq $Value) { return $null }
+    if ($Value -is [bool]) { return $Value }
+    switch ("$Value".Trim().ToLowerInvariant()) {
+        'enabled'     { return $true }
+        'true'        { return $true }
+        '1'           { return $true }
+        'disabled'    { return $false }
+        'false'       { return $false }
+        '0'           { return $false }
+        default       { return $null }  # Unsupported / unknown: report, don't guess
+    }
+}
+
+function Set-WTNicAllowTurnOff {
+    <# .SYNOPSIS Set NIC 'allow computer to turn off this device' via the
+       Setting enum, then re-read and verify the state actually changed. #>
+    param([Parameter(Mandatory)][string]$Name,
+          [Parameter(Mandatory)][bool]$Allow)
+    $pm = Get-NetAdapterPowerManagement -Name $Name -ErrorAction Stop
+    $wanted = if ($Allow) { 'Enabled' } else { 'Disabled' }
+    $enumType = 'Microsoft.PowerShell.Cmdletization.GeneratedTypes.NetAdapterPowerManagement.Setting' -as [type]
+    if ($enumType) {
+        $pm.AllowComputerToTurnOffDevice = [Enum]::Parse($enumType, $wanted)
+    } else {
+        # Host without the generated enum type: string assignment lets
+        # PowerShell coerce; never assign a bare Boolean (cast error).
+        $pm.AllowComputerToTurnOffDevice = $wanted
+    }
+    $pm | Set-NetAdapterPowerManagement -ErrorAction Stop
+    $check = Get-NetAdapterPowerManagement -Name $Name -ErrorAction Stop
+    $now = ConvertTo-WTNicAllowTurnOff $check.AllowComputerToTurnOffDevice
+    if ($now -ne $Allow) {
+        throw "NIC power saving on $Name did not verify: wanted allow_turn_off=$Allow, re-read $($check.AllowComputerToTurnOffDevice)."
+    }
+    Write-Host "Verified: NIC power saving (allow turn off) on $Name is now $now."
+}
+
 function Get-WTPercentile {
     param([double[]]$Values, [double]$Percentile = 95)
     if (-not $Values -or $Values.Count -eq 0) { return $null }
@@ -280,7 +324,7 @@ function Get-WTNetworkAudit {
         if ($active) {
             $pm = Get-NetAdapterPowerManagement -Name $active.Name `
                       -ErrorAction SilentlyContinue
-            if ($pm) { $allowTurnOff = [bool]$pm.AllowComputerToTurnOffDevice }
+            if ($pm) { $allowTurnOff = ConvertTo-WTNicAllowTurnOff $pm.AllowComputerToTurnOffDevice }
             foreach ($prop in Get-NetAdapterAdvancedProperty -Name $active.Name `
                                   -ErrorAction SilentlyContinue) {
                 $key = switch -Regex ($prop.DisplayName) {
@@ -575,10 +619,9 @@ function Invoke-WTNetworkApply {
                     -NetworkCategory Private -ErrorAction Stop
             }
             'NicPowerSavingOff' {
-                $pm = Get-NetAdapterPowerManagement -Name $active.Name `
-                          -ErrorAction Stop
-                $pm.AllowComputerToTurnOffDevice = $false
-                $pm | Set-NetAdapterPowerManagement -ErrorAction Stop
+                # Enum Enabled/Disabled, not Boolean (v1.0.3 cast error);
+                # helper sets via the enum and re-reads to verify.
+                Set-WTNicAllowTurnOff -Name $active.Name -Allow $false
             }
         }
         $journal.applied = $true
@@ -595,9 +638,32 @@ function Invoke-WTNetworkApply {
 }
 
 function Undo-WTNetworkApply {
-    <# .SYNOPSIS Restore the before-state recorded in a network journal. #>
+    <# .SYNOPSIS Restore the before-state recorded in a network journal.
+       Validates the journal first: a missing/unparseable journal or an
+       unknown change is a clear error, never a fake "Restored" message.
+       A journal with applied=false (apply failed mid-way, before-state
+       journalled but change never landed) is a safe no-op: nothing was
+       changed, so there is nothing to restore. #>
     param([Parameter(Mandatory)][string]$JournalPath)
-    $journal = Get-Content $JournalPath -Raw | ConvertFrom-Json
+    if (-not (Test-Path -LiteralPath $JournalPath -PathType Leaf)) {
+        throw "Journal not found: $JournalPath -- nothing restored. Pass the exact path printed by Invoke-WTNetworkApply -Apply (in backups\network\)."
+    }
+    try {
+        $journal = Get-Content -LiteralPath $JournalPath -Raw -ErrorAction Stop |
+            ConvertFrom-Json -ErrorAction Stop
+    } catch {
+        throw "Journal at $JournalPath could not be read/parsed ($($_.Exception.Message)) -- nothing restored."
+    }
+    if ($journal.change -notin @('DnsServers', 'NetworkProfilePrivate', 'NicPowerSavingOff')) {
+        throw "Journal at $JournalPath has unknown change '$($journal.change)' -- nothing restored."
+    }
+    if (-not $journal.before -or -not $journal.before.interface) {
+        throw "Journal at $JournalPath is missing before.interface -- nothing restored."
+    }
+    if ($journal.applied -eq $false) {
+        Write-Host "Journal $($journal.change) on $($journal.before.interface) was never applied (apply failed before landing); nothing to undo."
+        return
+    }
     $iface = $journal.before.interface
     switch ($journal.change) {
         'DnsServers' {
@@ -617,10 +683,17 @@ function Undo-WTNetworkApply {
                 -NetworkCategory $journal.before.profile -ErrorAction Stop
         }
         'NicPowerSavingOff' {
-            $pm = Get-NetAdapterPowerManagement -Name $iface -ErrorAction Stop
-            $pm.AllowComputerToTurnOffDevice =
-                [bool]$journal.before.allow_turn_off
-            $pm | Set-NetAdapterPowerManagement -ErrorAction Stop
+            # Journal stores a bool; the property is an Enabled/Disabled
+            # enum. Map true->Enabled, false->Disabled via the helper,
+            # which also re-reads and verifies.
+            $allow = ConvertTo-WTNicAllowTurnOff $journal.before.allow_turn_off
+            if ($null -eq $allow) {
+                throw "Journal before.allow_turn_off '$($journal.before.allow_turn_off)' is not a recognised state -- nothing restored."
+            }
+            Set-WTNicAllowTurnOff -Name $iface -Allow $allow
+        }
+        default {
+            throw "Unknown change '$($journal.change)' -- nothing restored."
         }
     }
     Write-Host "Restored $($journal.change) on $iface from $JournalPath"

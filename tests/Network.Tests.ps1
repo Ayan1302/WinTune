@@ -112,3 +112,38 @@ Describe 'Get-WTNetworkEndpoints' {
         @($eps | Where-Object Kind -eq 'game').Count | Should -Be 0
     }
 }
+
+Describe 'ConvertTo-WTNicAllowTurnOff (enum, not Boolean)' {
+    It 'maps enum/string/bool forms' {
+        ConvertTo-WTNicAllowTurnOff 'Enabled'  | Should -BeTrue
+        ConvertTo-WTNicAllowTurnOff 'Disabled' | Should -BeFalse
+        ConvertTo-WTNicAllowTurnOff $true      | Should -BeTrue
+        ConvertTo-WTNicAllowTurnOff $false     | Should -BeFalse
+        ConvertTo-WTNicAllowTurnOff 'True'     | Should -BeTrue
+        ConvertTo-WTNicAllowTurnOff 'False'    | Should -BeFalse
+    }
+    It 'returns null for unsupported/unknown instead of guessing' {
+        ConvertTo-WTNicAllowTurnOff 'Unsupported' | Should -BeNullOrEmpty
+        ConvertTo-WTNicAllowTurnOff $null         | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Undo-WTNetworkApply validation' {
+    It 'throws a clear error for a missing journal' {
+        { Undo-WTNetworkApply -JournalPath '.\no-such-journal.json' } |
+            Should -Throw '*Journal not found*'
+    }
+    It 'throws for an unknown change in the journal' {
+        $path = Join-Path $TestDrive 'bad.json'
+        '{"change":"Nope","applied":true,"before":{"interface":"Wi-Fi"}}' |
+            Set-Content $path
+        { Undo-WTNetworkApply -JournalPath $path } |
+            Should -Throw '*unknown change*'
+    }
+    It 'is a safe no-op for a journal that was never applied' {
+        $path = Join-Path $TestDrive 'failed.json'
+        '{"change":"NicPowerSavingOff","applied":false,"before":{"interface":"Wi-Fi","allow_turn_off":true}}' |
+            Set-Content $path
+        { Undo-WTNetworkApply -JournalPath $path } | Should -Not -Throw
+    }
+}

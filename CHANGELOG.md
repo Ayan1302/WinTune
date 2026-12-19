@@ -5,6 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.0.4] - 2026-12-19
+
+First real applies on real hardware: network profile Public -> Private
+and DNS to Quad9/Cloudflare both applied journal-first and verified in
+the audit. The third fix found the bug below.
+
+### Fixed
+
+- **NIC power saving apply failed with a cast error.**
+  `AllowComputerToTurnOffDevice` is a
+  `NetAdapterPowerManagement.Setting` enum (Enabled/Disabled) on
+  PowerShell 5.1, not a Boolean, so assigning `$false` threw. The
+  journal was written first and the failure was handled gracefully --
+  the philosophy worked -- but the change never landed. Apply and
+  undo now set the enum value (true->Enabled, false->Disabled) via
+  `Set-WTNicAllowTurnOff`, which re-reads the adapter and verifies
+  the state actually changed. The audit read path normalises
+  enum/string/bool forms instead of casting.
+- **Undo printed "Restored" for a journal that did not exist.**
+  `Undo-WTNetworkApply` now validates the journal path, parse, change
+  name, and interface before touching anything, and only prints
+  "Restored" after a successful restore. A journal with
+  `applied=false` (apply failed before landing) is a safe no-op with
+  a clear message.
+
 ## [1.0.3] - 2026-12-19
 
 First full successful real-hardware run: 121/121 tests, audit + probe

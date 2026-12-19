@@ -10,7 +10,7 @@ Windows install so clean, transparent and reproducible that people start
 comparing it to Linux — and the comparison survives scrutiny, because every
 claim is a measurement, not a vibe.
 
-> **Version 1.0.3** · MIT licence · Python 3.10+ analytics core (any OS) +
+> **Version 1.0.4** · MIT licence · Python 3.10+ analytics core (any OS) +
 > PowerShell modules for Windows · No telemetry, no cloud, no account
 
 ## What it is / what it isn't
