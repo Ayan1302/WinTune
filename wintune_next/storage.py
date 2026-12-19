@@ -899,3 +899,203 @@ def format_documents_report(analysis: dict, plan: dict | None = None) -> str:
                          "(full plan in the exported file)")
     lines.append(f"\nPrivacy: {analysis.get('privacy_note', '')}")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Drive organiser (v1.3.0): loose ROOT files only. Subfolders --
+# game libraries, installed apps, system folders -- are inventoried
+# and skipped, never planned inside.
+# ---------------------------------------------------------------------------
+
+_DRIVE_MANAGED_NAMES = {
+    "$recycle.bin", "system volume information", "recovery",
+    "steamlibrary", "steam", "epic games", "epicgames",
+    "program files", "program files (x86)", "windowsapps",
+    "xboxgames", "gog games", "gog galaxy", "origin games",
+    "ea games", "riot games", "battle.net", "ubisoft",
+    "ubisoft game launcher", "rockstar games", "organised",
+    "organized", ".git", "node_modules", "windows", "programdata",
+    "users", "perflogs", "msocache", "found.000",
+}
+
+
+def drive_folder_reason(folder: dict) -> str | None:
+    """Why a top-level drive folder is left alone, or None."""
+    name = str(folder.get("name", ""))
+    if name.lower() in _DRIVE_MANAGED_NAMES:
+        return f"system/app/game folder name ({name})"
+    if re.search(r"steam|epic games|game launcher|games? library",
+                 name, re.IGNORECASE):
+        return "name matches app/game pattern"
+    reason = app_managed_reason(folder)
+    if reason:
+        return reason
+    contents = [str(c).lower()
+                for c in folder.get("sample_contents") or []]
+    sub_names = [str(x).lower()
+                 for x in folder.get("subfolder_names") or []]
+    if "steamapps" in sub_names:
+        return "contains steamapps (Steam library)"
+    if any(c.endswith(".exe") for c in contents) and any(
+            d in sub_names for d in
+            ("binaries", "content", "engine", "data", "assets",
+             "common", "paks")):
+        return "installed-app shape (launcher .exe + data subfolders)"
+    return None
+
+
+def analyse_drive(inventory: dict) -> dict:
+    """Summarise a drive inventory (from Get-WTDriveInventory)."""
+    inventory = inventory or {}
+    loose = inventory.get("loose_files") or []
+    by_category: dict[str, dict] = {}
+    for f in loose:
+        cat = f.get("category") or document_category(
+            str(f.get("path") or f.get("name", "")))
+        bucket = by_category.setdefault(cat, {"files": 0, "size_mb": 0.0})
+        bucket["files"] += 1
+        bucket["size_mb"] += _num(f.get("size_mb"))
+    for bucket in by_category.values():
+        bucket["size_mb"] = round(bucket["size_mb"], 1)
+    folders = []
+    for folder in inventory.get("folders") or []:
+        reason = drive_folder_reason(folder)
+        folders.append({
+            "name": str(folder.get("name", "")),
+            "files": int(_num(folder.get("files"))),
+            "size_mb": round(_num(folder.get("size_mb")), 1),
+            "app_managed": bool(reason),
+            "skip_reason": reason,
+        })
+    folders.sort(key=lambda f: -f["size_mb"])
+    return {
+        "root": inventory.get("root"),
+        "loose_files": len(loose),
+        "loose_mb": round(sum(_num(f.get("size_mb")) for f in loose), 1),
+        "by_category": dict(sorted(
+            by_category.items(), key=lambda kv: -kv[1]["size_mb"])),
+        "age_bands": inventory.get("age_bands") or {},
+        "folders": folders,
+        "privacy_note": "Inventory and plan contain file names "
+                        "and paths. Review before sharing.",
+    }
+
+
+def drive_plan(inventory: dict,
+               include_subfolder: str | None = None,
+               today: date | None = None) -> dict:
+    """Preview plan: loose ROOT files -> Organised/<Category>/<Year>/.
+
+    Root-only rule enforced here too: a file whose parent is not the
+    root (or the one opted-in plain subfolder) is skipped, and
+    system/app/game folders are refused even when named.
+    """
+    inventory = inventory or {}
+    today = today or date.today()
+    root = str(inventory.get("root") or "D:\\").rstrip("\\/")
+    if len(root) == 2 and root[1] == ":":  # drive root D: -> D:\
+        root += "\\"
+    organised = _join(root, "Organised")
+    files = list(inventory.get("loose_files") or [])
+    skipped = []
+    allowed_parents = {root.lower()}
+    if include_subfolder:
+        folder = next(
+            (f for f in inventory.get("folders") or []
+             if str(f.get("name", "")).lower()
+             == include_subfolder.lower()), None)
+        if folder is None:
+            skipped.append({"name": include_subfolder,
+                            "reason": "subfolder not in inventory"})
+        elif drive_folder_reason(folder):
+            skipped.append({"name": include_subfolder,
+                            "reason": drive_folder_reason(folder)})
+        else:
+            allowed_parents.add(
+                _join(root, include_subfolder).lower())
+            files.extend(
+                (inventory.get("subfolder_files") or {})
+                .get(include_subfolder) or [])
+    moves, used = [], set()
+    for f in files:
+        source = str(f.get("path", ""))
+        name = PureWindowsPath(source).name if source else \
+            str(f.get("name", ""))
+        if not source or name.lower() in _SKIP_FILE_NAMES or \
+                name.lower() in ("pagefile.sys", "hiberfil.sys",
+                                 "swapfile.sys"):
+            continue
+        parent = str(PureWindowsPath(source).parent).lower()
+        if parent not in allowed_parents:
+            skipped.append({
+                "name": name,
+                "reason": "not a loose root file; subfolders are "
+                          "never planned"})
+            continue
+        segments = [seg.lower() for seg in
+                    PureWindowsPath(source).parts[:-1]]
+        if any(seg in _DRIVE_MANAGED_NAMES for seg in segments):
+            skipped.append({"name": name,
+                            "reason": "inside system/app/game folder; "
+                                      "refused"})
+            continue
+        category = f.get("category") or document_category(source)
+        year = today.year
+        if f.get("last_write_time"):
+            try:
+                year = date.fromisoformat(
+                    str(f["last_write_time"])[:10]).year
+            except ValueError:
+                pass
+        elif f.get("age_days") is not None:
+            year = (today - timedelta(
+                days=int(_num(f.get("age_days"))))).year
+        dest = _join(organised, category, str(year), name)
+        if dest.lower() in used:
+            stem = PureWindowsPath(dest).stem
+            suffix = PureWindowsPath(dest).suffix
+            dest_parent = str(PureWindowsPath(dest).parent)
+            for i in range(1, 1000):
+                candidate = _join(dest_parent, f"{stem}-{i}{suffix}")
+                if candidate.lower() not in used:
+                    dest = candidate
+                    break
+        used.add(dest.lower())
+        moves.append({
+            "action": "move", "from": source, "to": dest,
+            "size_mb": f.get("size_mb"),
+            "reason": f"loose file in drive root; filed under "
+                      f"{category}/{year}",
+        })
+    return {"plan": moves, "skipped": skipped, "count": len(moves),
+            "root": root, "organised_root": organised}
+
+
+def format_drive_report(analysis: dict, plan: dict | None = None) -> str:
+    lines = [
+        "Drive organisation (dry-run -- nothing moved)",
+        f"Root: {analysis.get('root')}",
+        f"Loose root files: {analysis.get('loose_files')} "
+        f"({analysis.get('loose_mb')} MB)",
+        "",
+        "Loose files by category:",
+    ]
+    for cat, bucket in (analysis.get("by_category") or {}).items():
+        lines.append(f"  {cat}: {bucket['files']} files, "
+                     f"{bucket['size_mb']} MB")
+    lines += ["", "Top-level folders (left alone):"]
+    for folder in analysis.get("folders") or []:
+        note = (f" [skipped: {folder['skip_reason']}]"
+                if folder.get("app_managed") else "")
+        lines.append(f"  {folder['name']}: {folder['files']} files, "
+                     f"{folder['size_mb']} MB{note}")
+    if plan is not None:
+        lines += ["", f"Plan: {plan.get('count')} move(s) into "
+                      "Organised/<Category>/<Year>/"]
+        for move in plan.get("plan") or []:
+            lines.append(f"  {move['from']} -> {move['to']} "
+                         f"({move.get('size_mb')} MB)")
+        for skip in plan.get("skipped") or []:
+            lines.append(f"  skipped {skip['name']}: {skip['reason']}")
+    lines += ["", str(analysis.get("privacy_note", ""))]
+    return "\n".join(lines)

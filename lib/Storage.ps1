@@ -748,7 +748,8 @@ function Invoke-WTStoragePlan {
         [string]$UserProfileRoot = $env:USERPROFILE,
         [string]$QuarantineRoot,
         [string]$TidyRoot,
-        [string[]]$AllowedDestinationRoots = @()
+        [string[]]$AllowedDestinationRoots = @(),
+        [string[]]$AllowedSourceRoots = @()
     )
     $repoRoot = Split-Path $PSScriptRoot -Parent
     $destinationRoots = @(
@@ -771,9 +772,16 @@ function Invoke-WTStoragePlan {
         if ($action -notin @('quarantine', 'move')) {
             throw "Plan entry has unknown action '$action' -- nothing moved."
         }
-        if (-not (Test-WTPathAllowedForMove $from `
-                -UserProfileRoot $UserProfileRoot)) {
-            throw "Refusing to move '$from': outside the user profile or a system path. Nothing moved."
+        $sourceAllowed = (Test-WTPathAllowedForMove $from `
+            -UserProfileRoot $UserProfileRoot `
+            -AllowedRoots $AllowedSourceRoots)
+        # Explicit drive roots never override system/game-folder refusal.
+        if ($sourceAllowed -and
+                (Test-WTPathInSystemOrAppFolder $from)) {
+            $sourceAllowed = $false
+        }
+        if (-not $sourceAllowed) {
+            throw "Refusing to move '$from': outside the user profile / allowed source roots, or inside a system/app/game folder. Nothing moved."
         }
         if (-not (Test-WTPathAllowedForMove $to `
                 -UserProfileRoot $UserProfileRoot `
@@ -1395,6 +1403,382 @@ function Export-WTDocumentsPlan {
     }
     $lines += ''
     $lines += 'Apply only after review: Invoke-WTStoragePlan -Plan $planResult.plan -Apply'
+    $lines += 'Undo afterwards with the journal path it prints.'
+    $lines | Set-Content -LiteralPath $txtPath -Encoding UTF8
+    $Inventory | ConvertTo-Json -Depth 8 |
+        Set-Content -LiteralPath $jsonPath -Encoding UTF8
+    [pscustomobject]@{ csv = $csvPath; txt = $txtPath; json = $jsonPath }
+}
+
+# ---------------------------------------------------------------------------
+# Drive organiser (v1.3.0): loose files in a drive/folder ROOT only.
+# SAFETY: subfolders are inventoried (size/count/app-managed flags)
+# and skipped -- never planned inside installed app/game folders
+# (SteamLibrary, Epic, launchers), system folders ($RECYCLE.BIN,
+# System Volume Information, Recovery) or any subfolder by default.
+# One named plain subfolder may opt in; app-managed is refused even
+# when named. Apply reuses Invoke-WTStoragePlan with explicit
+# -AllowedSourceRoots/-AllowedDestinationRoots, journal-first, undo.
+# ---------------------------------------------------------------------------
+
+function Test-WTSystemOrAppFolderName {
+    <# .SYNOPSIS Reason string when a folder name is system/app/game
+       managed and must never be organised inside; else $null. #>
+    param([Parameter(Mandatory)][string]$Name)
+    $lower = $Name.ToLowerInvariant()
+    $exact = @('$recycle.bin', 'system volume information',
+               'recovery', 'steamlibrary', 'steam', 'epic games',
+               'epicgames', 'program files', 'program files (x86)',
+               'windowsapps', 'xboxgames', 'gog games', 'gog galaxy',
+               'origin games', 'ea games', 'riot games', 'battle.net',
+               'ubisoft', 'ubisoft game launcher', 'rockstar games',
+               'organised', 'organized', '.git', 'node_modules',
+               'windows', 'programdata', 'users', 'perflogs',
+               'msocache', 'found.000')
+    if ($lower -in $exact) {
+        return "system/app/game folder name ($Name)"
+    }
+    foreach ($pattern in @('steam', 'epic games', 'game launcher',
+                           '\\bgames? library\\b')) {
+        if ($lower -match $pattern) {
+            return "name matches app/game pattern ($pattern)"
+        }
+    }
+    return $null
+}
+
+function Test-WTPathInSystemOrAppFolder {
+    <# .SYNOPSIS $true when any path segment is a system/app/game
+       folder. Used as a hard refusal even for explicit drive roots. #>
+    param([string]$Path)
+    if (-not $Path) { return $true }
+    $segments = @((ConvertTo-WTStorageNormalPath $Path) -split '\\' |
+        Where-Object { $_ -and $_ -notmatch '^[A-Za-z]:$' })
+    # Last segment is the file name; check folder segments only.
+    if ($segments.Count -gt 1) {
+        foreach ($segment in $segments[0..($segments.Count - 2)]) {
+            if (Test-WTSystemOrAppFolderName $segment) { return $true }
+        }
+    }
+    return $false
+}
+
+function Test-WTDriveFolderManaged {
+    <# .SYNOPSIS Reason a top-level drive folder is left alone:
+       system/game name, app-managed contents, or a launcher .exe
+       alongside data subfolders (installed-app shape). #>
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [string[]]$SampleContents = @(),
+        [string[]]$SubfolderNames = @()
+    )
+    $reason = Test-WTSystemOrAppFolderName $Name
+    if ($reason) { return $reason }
+    $reason = Test-WTAppManagedFolder -Name $Name `
+        -SampleContents $SampleContents `
+        -SubfolderNames $SubfolderNames
+    if ($reason) { return $reason }
+    $hasExe = @($SampleContents | Where-Object {
+        $_ -match '\.exe$' }).Count -gt 0
+    $dataDirs = @($SubfolderNames | Where-Object {
+        $_.ToLowerInvariant() -in @('binaries', 'content', 'engine',
+            'data', 'assets', 'steamapps', 'common', 'paks') })
+    if ($hasExe -and $dataDirs.Count -gt 0) {
+        return 'installed-app shape (launcher .exe + data subfolders)'
+    }
+    if (@($SubfolderNames | Where-Object {
+            $_.ToLowerInvariant() -eq 'steamapps' }).Count -gt 0) {
+        return 'contains steamapps (Steam library)'
+    }
+    return $null
+}
+
+function Get-WTDriveInventory {
+    <# .SYNOPSIS Read-only inventory of a drive/folder root: loose
+       root files by category/age/size, top-level folders with
+       size/count + app-managed flags, largest loose files.
+       Subfolders are measured, never entered by the plan.
+       Contains file names -- review before sharing. #>
+    param(
+        [string]$Root = 'D:\',
+        [int]$MaxFilesPerFolder = 100000
+    )
+    if (-not $Root -or -not (Test-Path -LiteralPath $Root `
+            -PathType Container)) {
+        throw "Drive/folder root not found: $Root"
+    }
+    $normalRoot = ConvertTo-WTStorageNormalPath $Root
+    if ($normalRoot -match '^[A-Za-z]:\\(windows|program files|programdata)(\\|$)') {
+        throw "Refusing to inventory a system folder as a root: $Root"
+    }
+    $now = Get-Date
+    $loose = @(); $byCategory = @{}
+    $ageBands = [ordered]@{ 'under_30d' = 0; '30_180d' = 0
+                            '180_365d' = 0; 'over_365d' = 0 }
+    $folders = @()
+    $items = @(Get-ChildItem -LiteralPath $Root -Force `
+                   -ErrorAction SilentlyContinue)
+    foreach ($item in $items) {
+        try {
+            if ($item.Attributes -band
+                    [System.IO.FileAttributes]::ReparsePoint) {
+                continue
+            }
+            if ($item.PSIsContainer) {
+                $sample = @(); $subNames = @()
+                $children = @(Get-ChildItem -LiteralPath $item.FullName `
+                    -Force -ErrorAction SilentlyContinue |
+                    Select-Object -First 50)
+                foreach ($child in $children) {
+                    if ($child.PSIsContainer) {
+                        $subNames += $child.Name
+                    } else { $sample += $child.Name }
+                }
+                $reason = Test-WTDriveFolderManaged -Name $item.Name `
+                    -SampleContents $sample -SubfolderNames $subNames
+                $systemFolder = [bool](
+                    Test-WTSystemOrAppFolderName $item.Name)
+                $measure = if ($systemFolder) {
+                    [pscustomobject]@{ Bytes = 0.0; Files = 0
+                                       Truncated = $false }
+                } else {
+                    Get-WTFolderMeasure -Path $item.FullName `
+                        -MaxFiles $MaxFilesPerFolder -NoCandidates
+                }
+                $folders += [ordered]@{
+                    name = $item.Name; path = $item.FullName
+                    files = $measure.Files
+                    size_mb = [math]::Round($measure.Bytes / 1MB, 1)
+                    truncated = [bool]$measure.Truncated
+                    app_managed = [bool]$reason
+                    skip_reason = $reason
+                    sample_contents = @($sample | Select-Object -First 10)
+                    subfolder_names = @($subNames | Select-Object -First 20)
+                }
+                continue
+            }
+            $category = Get-WTDocumentCategory $item.Name
+            $ageDays = [int]($now - $item.LastWriteTime).TotalDays
+            if ($ageDays -lt 30) { $ageBands['under_30d']++ }
+            elseif ($ageDays -lt 180) { $ageBands['30_180d']++ }
+            elseif ($ageDays -lt 365) { $ageBands['180_365d']++ }
+            else { $ageBands['over_365d']++ }
+            if (-not $byCategory.ContainsKey($category)) {
+                $byCategory[$category] = [ordered]@{
+                    files = 0; size_mb = 0.0 }
+            }
+            $byCategory[$category].files++
+            $byCategory[$category].size_mb += $item.Length / 1MB
+            $loose += [ordered]@{
+                name = $item.Name; path = $item.FullName
+                category = $category
+                size_mb = [math]::Round($item.Length / 1MB, 2)
+                age_days = $ageDays
+                last_write_time = $item.LastWriteTime.ToString('o')
+                read_only = [bool]$item.IsReadOnly
+            }
+        } catch { continue }
+    }
+    foreach ($cat in @($byCategory.Keys)) {
+        $byCategory[$cat].size_mb = [math]::Round(
+            $byCategory[$cat].size_mb, 1)
+    }
+    $folders = @($folders | Sort-Object { -$_.size_mb })
+    $largest = @($loose | Sort-Object { -$_.size_mb } |
+        Select-Object -First 20)
+    # Loose files of a named plain subfolder, for opt-in planning.
+    $subfolderFiles = @{}
+    foreach ($folder in $folders) {
+        if ($folder.app_managed) { continue }
+        $files = @()
+        foreach ($item in @(Get-ChildItem -LiteralPath $folder.path `
+                -Force -File -ErrorAction SilentlyContinue)) {
+            $files += [ordered]@{
+                name = $item.Name; path = $item.FullName
+                category = Get-WTDocumentCategory $item.Name
+                size_mb = [math]::Round($item.Length / 1MB, 2)
+                age_days = [int]($now - $item.LastWriteTime).TotalDays
+                last_write_time = $item.LastWriteTime.ToString('o')
+                read_only = [bool]$item.IsReadOnly
+            }
+        }
+        $subfolderFiles[$folder.name] = @($files)
+    }
+    [pscustomobject][ordered]@{
+        root = $normalRoot
+        loose_files = @($loose)
+        loose_count = @($loose).Count
+        by_category = $byCategory
+        age_bands = $ageBands
+        largest_loose_files = $largest
+        folders = $folders
+        subfolders = $folders
+        subfolder_files = $subfolderFiles
+        privacy_note = 'Inventory and plan contain file names and paths. Review before sharing.'
+    }
+}
+
+function Get-WTDrivePlan {
+    <# .SYNOPSIS Pure plan: loose ROOT files only ->
+       <Root>\Organised\<Category>\<Year>\. Subfolders are never
+       planned by default; one named plain subfolder may opt in and
+       app/game/system folders are refused even when named. Never
+       overwrites. Apply via Invoke-WTStoragePlan with explicit
+       -AllowedSourceRoots/-AllowedDestinationRoots. #>
+    param(
+        [Parameter(Mandatory)]$Inventory,
+        [string]$IncludeSubfolder,
+        [string]$OrganisedRoot
+    )
+    $root = [string](Get-WTOpt $Inventory 'root' '')
+    if (-not $OrganisedRoot) {
+        $OrganisedRoot = Join-Path $root 'Organised'
+    }
+    $files = @(@(Get-WTOpt $Inventory 'loose_files' @()))
+    $skipped = @()
+    if ($IncludeSubfolder) {
+        $folder = @(Get-WTOpt $Inventory 'folders' @() |
+            Where-Object { $_.name -eq $IncludeSubfolder } |
+            Select-Object -First 1)
+        if (-not $folder) {
+            $skipped += [ordered]@{ name = $IncludeSubfolder
+                reason = 'subfolder not in inventory' }
+        } elseif ($folder.app_managed -or
+                (Test-WTSystemOrAppFolderName $IncludeSubfolder)) {
+            $skipped += [ordered]@{ name = $IncludeSubfolder
+                reason = [string]$folder.skip_reason }
+        } else {
+            $subFiles = Get-WTOpt $Inventory 'subfolder_files' $null
+            if ($subFiles) {
+                $files += @(Get-WTOpt $subFiles $IncludeSubfolder @())
+            }
+        }
+    }
+    $plan = @(); $used = @{}
+    foreach ($file in $files) {
+        $from = [string](Get-WTOpt $file 'path' '')
+        $name = [string](Get-WTOpt $file 'name' '')
+        if (-not $name -and $from) {
+            $name = @((ConvertTo-WTStorageNormalPath $from) -split '\\')[-1]
+        }
+        if (-not $from -or $name.ToLowerInvariant() -in
+                @('desktop.ini', 'thumbs.db', '.ds_store',
+                  'pagefile.sys', 'hiberfil.sys', 'swapfile.sys')) {
+            continue
+        }
+        if ($from -match '\\Organised\\') { continue }
+        # Root-only rule: parent must be the root itself, or the one
+        # opted-in plain subfolder. Anything deeper is refused.
+        $parent = Split-Path (ConvertTo-WTStorageNormalPath $from) -Parent
+        $allowedParents = @((ConvertTo-WTStorageNormalPath $root))
+        if ($IncludeSubfolder) {
+            $allowedParents += (Join-Path $root $IncludeSubfolder)
+        }
+        if ($parent.ToLowerInvariant() -notin
+                @($allowedParents | ForEach-Object {
+                    (ConvertTo-WTStorageNormalPath $_).ToLowerInvariant() })) {
+            $skipped += [ordered]@{ name = $name
+                reason = 'not a loose root file; subfolders are never planned' }
+            continue
+        }
+        if (Test-WTPathInSystemOrAppFolder $from) {
+            $skipped += [ordered]@{ name = $name
+                reason = 'inside system/app/game folder; refused' }
+            continue
+        }
+        $category = [string](Get-WTOpt $file 'category' '')
+        if (-not $category) {
+            $category = Get-WTDocumentCategory $name
+        }
+        $year = (Get-Date).Year
+        $lastWrite = Get-WTOpt $file 'last_write_time' $null
+        $ageDays = Get-WTOpt $file 'age_days' $null
+        if ($lastWrite) {
+            try { $year = ([datetime]$lastWrite).Year } catch { }
+        } elseif ($null -ne $ageDays) {
+            $year = (Get-Date).AddDays(-[double]$ageDays).Year
+        }
+        $destDir = Join-Path (Join-Path $OrganisedRoot $category) `
+            ([string]$year)
+        $dest = Join-Path $destDir $name
+        if ($used.ContainsKey($dest.ToLowerInvariant()) -or
+                (Test-Path -LiteralPath $dest)) {
+            $base = [System.IO.Path]::GetFileNameWithoutExtension($name)
+            $ext = [System.IO.Path]::GetExtension($name)
+            for ($i = 1; $i -lt 1000; $i++) {
+                $candidate = Join-Path $destDir ("{0}-{1}{2}" -f `
+                    $base, $i, $ext)
+                if (-not $used.ContainsKey(
+                        $candidate.ToLowerInvariant()) -and
+                        -not (Test-Path -LiteralPath $candidate)) {
+                    $dest = $candidate; break
+                }
+            }
+        }
+        $used[$dest.ToLowerInvariant()] = $true
+        $plan += [pscustomobject][ordered]@{
+            action = 'move'; from = $from; to = $dest
+            size_mb = Get-WTOpt $file 'size_mb' $null
+            reason = "loose file in drive root; filed under $category/$year"
+        }
+    }
+    [pscustomobject]@{
+        plan = @($plan); skipped = @($skipped)
+        count = @($plan).Count; root = $root
+        organised_root = $OrganisedRoot
+    }
+}
+
+function Export-WTDrivePlan {
+    <# .SYNOPSIS Write drive inventory + plan review files
+       (TXT + CSV + JSON). Contains file names: review first. #>
+    param(
+        [Parameter(Mandatory)]$Inventory,
+        [Parameter(Mandatory)]$PlanResult,
+        [string]$OutDir = (Join-Path (Get-WTPath 'data') '')
+    )
+    if (-not (Test-Path $OutDir)) {
+        New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+    }
+    $plan = @($PlanResult.plan)
+    $csvPath = Join-Path $OutDir 'drive-plan.csv'
+    $txtPath = Join-Path $OutDir 'drive-plan.txt'
+    $jsonPath = Join-Path $OutDir 'drive-inventory.json'
+    $plan | Select-Object action, from, to, size_mb, reason |
+        Export-Csv -LiteralPath $csvPath -NoTypeInformation `
+            -Encoding UTF8
+    $root = [string](Get-WTOpt $Inventory 'root' '')
+    $lines = @(
+        'Drive organisation plan (DRY-RUN -- nothing moved yet)',
+        "Root: $root",
+        'Contains file names: review before sharing.',
+        'Loose ROOT files only. Subfolders (games/apps/system) are',
+        'listed below and left completely alone.',
+        ("{0} loose file(s) would move into Organised\<Category>\<Year>\" -f $plan.Count),
+        ''
+    )
+    foreach ($entry in $plan) {
+        $lines += ("{0}  ->  {1}  ({2} MB)" -f $entry.from,
+                   $entry.to, $entry.size_mb)
+    }
+    $lines += ''
+    $lines += 'Top-level folders (left alone):'
+    foreach ($folder in @(Get-WTOpt $Inventory 'folders' @())) {
+        $note = if ($folder.app_managed) {
+            " [skipped: $($folder.skip_reason)]" } else { '' }
+        $lines += ("  {0}: {1} files, {2} MB{3}" -f $folder.name,
+                   $folder.files, $folder.size_mb, $note)
+    }
+    if (@($PlanResult.skipped).Count -gt 0) {
+        $lines += ''; $lines += 'Skipped (left alone):'
+        foreach ($skip in @($PlanResult.skipped)) {
+            $lines += ("  {0}: {1}" -f $skip.name, $skip.reason)
+        }
+    }
+    $lines += ''
+    $lines += 'Apply only after review (journal-first, undoable):'
+    $lines += "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots '$root' -AllowedDestinationRoots '$root\Organised'          # dry-run"
+    $lines += "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots '$root' -AllowedDestinationRoots '$root\Organised' -Apply   # journal + move"
     $lines += 'Undo afterwards with the journal path it prints.'
     $lines | Set-Content -LiteralPath $txtPath -Encoding UTF8
     $Inventory | ConvertTo-Json -Depth 8 |

@@ -164,6 +164,40 @@ one named plain subfolder can be included with
 `Get-WTDocumentsPlan -Inventory $inventory -IncludeSubfolder Projects`
 — app-managed folders are refused even when named.
 
+## Organise a whole drive (e.g. D:\\)
+
+Same review-first workflow, generalised to a drive root. **Loose
+files in the root only** — subfolders are measured and listed, never
+entered by the plan. Game libraries (SteamLibrary, Epic), installed
+apps (launcher `.exe` + data folders) and system folders
+(`$RECYCLE.BIN`, System Volume Information, Recovery) are flagged
+and refused, even if you name them explicitly.
+
+```powershell
+git pull
+Set-ExecutionPolicy -Scope Process Bypass
+.\collect-drive.ps1            # defaults to D:\\
+.\collect-drive.ps1 -Root 'E:\\'   # another drive/folder
+```
+
+It moves nothing. It writes `data\drive-plan.txt` (plus CSV/JSON) —
+read it, send it for review, and only then apply. The script prints
+the exact apply command, which names the drive root explicitly:
+
+```powershell
+$inventory = Get-WTDriveInventory -Root 'D:\\'
+$planResult = Get-WTDrivePlan -Inventory $inventory
+Invoke-WTStoragePlan -Plan $planResult.plan -AllowedSourceRoots 'D:\\' -AllowedDestinationRoots 'D:\\Organised'          # dry-run
+Invoke-WTStoragePlan -Plan $planResult.plan -AllowedSourceRoots 'D:\\' -AllowedDestinationRoots 'D:\\Organised' -Apply   # journal + move
+Undo-WTStoragePlan -JournalPath '<path printed by apply>'
+```
+
+Files land in `D:\\Organised\<Category>\<Year>\`. Collisions get
+`-1`/`-2` suffixes, never overwrites. One named plain subfolder can
+opt in with `Get-WTDrivePlan -Inventory $inventory
+-IncludeSubfolder Photos`; app/game/system folders are refused even
+when named.
+
 ## Troubleshooting: "Access to the path is denied"
 
 If applying a plan fails on the first move with *Access to the path

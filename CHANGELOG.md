@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.3.0] - 2026-12-19
+
+### Added
+
+- **Drive organiser**: `Get-WTDriveInventory -Root 'D:\'` +
+  `Get-WTDrivePlan` generalise the Documents organiser to any
+  drive/folder root. Loose ROOT files only, into
+  `<Root>\Organised\<Category>\<Year>\`. Safety-critical on a
+  data drive: subfolders are inventoried (size/count/app-managed
+  flags) and skipped -- never planned inside installed app/game
+  folders (SteamLibrary, Epic, launcher-shaped folders), system
+  folders ($RECYCLE.BIN, System Volume Information, Recovery) or
+  any subfolder by default. One named plain subfolder may opt in;
+  app/game/system folders are refused even when named.
+  `Invoke-WTStoragePlan` gained explicit `-AllowedSourceRoots`
+  (system/game refusal still wins), journal-first apply and
+  verified undo are reused, CFA preflight applies where relevant.
+- `collect-drive.ps1` beginner script (defaults to `D:\`):
+  read-only inventory + exported review plan
+  (`data\drive-plan.txt`), privacy warnings, moves nothing.
+- Python mirror: `analyse_drive` / `drive_plan` /
+  `format_drive_report` + `drive-analyze` / `drive-plan` CLI,
+  with the same root-only and game/system refusal rules.
+
 ## [1.2.1] - 2026-12-19
 
 ### Fixed

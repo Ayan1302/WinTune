@@ -68,6 +68,7 @@ from .memory_audit import (MEMORY_MYTHS,
 from .processes import (PROCESS_MYTHS, analyse_processes,
                         format_process_report)
 from .storage import (STORAGE_MYTHS, analyse_documents,
+                      analyse_drive, drive_plan, format_drive_report,
                       analyse_storage, documents_plan,
                       format_documents_report, format_storage_report,
                       organisation_plan, quarantine_plan)
@@ -351,6 +352,20 @@ def _cmd_memory_storage(args) -> int:
             _write_json(args.json_out, result)
             print(f"\nJSON written to {args.json_out}")
         return 0
+    if args.cmd in ("drive-analyze", "drive-plan"):
+        inventory = _read_json_dict(args.inventory)
+        if inventory is None:
+            return 2
+        analysis = analyse_drive(inventory)
+        plan = drive_plan(
+            inventory, include_subfolder=args.include_subfolder)
+        print(format_drive_report(
+            analysis, plan if args.cmd == "drive-plan" else None))
+        if args.json_out:
+            _write_json(args.json_out,
+                        {"analysis": analysis, "plan": plan})
+            print(f"\nJSON written to {args.json_out}")
+        return 0
     if args.cmd in ("documents-analyze", "documents-plan"):
         inventory = _read_json_dict(args.inventory)
         if inventory is None:
@@ -517,6 +532,17 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("documents-plan",
                         help="preview Documents organisation plan "
                              "(plan only, moves nothing)")
+    sp.add_argument("--inventory", required=True)
+    sp.add_argument("--include-subfolder")
+    sp.add_argument("--json-out")
+    sp = sub.add_parser("drive-analyze",
+                        help="drive inventory summary from inventory JSON")
+    sp.add_argument("--inventory", required=True)
+    sp.add_argument("--include-subfolder")
+    sp.add_argument("--json-out")
+    sp = sub.add_parser("drive-plan",
+                        help="preview drive organisation plan "
+                             "(loose root files only, moves nothing)")
     sp.add_argument("--inventory", required=True)
     sp.add_argument("--include-subfolder")
     sp.add_argument("--json-out")
