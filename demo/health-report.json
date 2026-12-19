@@ -1,0 +1,1434 @@
+{
+  "schema_version": 2,
+  "kind": "wintune-health-report",
+  "tool_version": "1.0.0",
+  "generated": "2026-12-19T04:56:37",
+  "source": "synthetic-demo",
+  "redacted": true,
+  "verdict": {
+    "status": "critical",
+    "headline": "1 protected-path attempt(s) in desired state were refused.",
+    "issues": [
+      {
+        "severity": "critical",
+        "area": "drift",
+        "text": "1 protected-path attempt(s) in desired state were refused."
+      },
+      {
+        "severity": "high",
+        "area": "drift",
+        "text": "4 high-severity drift item(s): network.dns, network.profile, power.fastStartup, startup.disable"
+      },
+      {
+        "severity": "high",
+        "area": "budgets",
+        "text": "Game endpoint packet loss: max 0.2% vs budget 0.1% -- BREACH (71.4% of 14 samples inside)."
+      },
+      {
+        "severity": "high",
+        "area": "budgets",
+        "text": "Bufferbloat (+p95 under load): max 153.4ms vs budget 15ms (grade F) -- BREACH (0.0% of 7 samples inside; top culprits: GameUpdater upload)."
+      },
+      {
+        "severity": "high",
+        "area": "boot",
+        "text": "Boots got ~17s slower from 2026-12-05T09:36:00 (median 52s -> 70s)."
+      },
+      {
+        "severity": "medium",
+        "area": "budgets",
+        "text": "Boot time p95: p95 74.8s vs budget 70s -- BREACH (70.0% of 30 samples inside; top culprits: ChatApp)."
+      },
+      {
+        "severity": "medium",
+        "area": "budgets",
+        "text": "Idle RAM (10 min after boot): median 7882.3MB vs budget 7168MB -- BREACH (0.0% of 14 samples inside; top culprits: Browser)."
+      },
+      {
+        "severity": "medium",
+        "area": "budgets",
+        "text": "Enabled startup entries: max 11.0entries vs budget 8entries -- BREACH (0.0% of 14 samples inside)."
+      },
+      {
+        "severity": "medium",
+        "area": "budgets",
+        "text": "Game endpoint jitter: p95 14.5ms vs budget 5ms -- BREACH (0.0% of 14 samples inside; top culprits: Wi-Fi retransmissions)."
+      },
+      {
+        "severity": "medium",
+        "area": "budgets",
+        "text": "DPC latency p99 (where measurable): p95 535.1\u00b5s vs budget 500\u00b5s -- BREACH (85.7% of 7 samples inside)."
+      },
+      {
+        "severity": "medium",
+        "area": "memory",
+        "text": "_InUse growing +202 MB/day (recent median 9588 MB) -- possible leak."
+      },
+      {
+        "severity": "medium",
+        "area": "memory",
+        "text": "ChatApp growing +214 MB/day (recent median 2159 MB) -- possible leak."
+      },
+      {
+        "severity": "medium",
+        "area": "idle",
+        "text": "415 MB of idle RAM is bloat-candidate (reversible via startup config)."
+      }
+    ],
+    "issue_counts": {
+      "critical": 1,
+      "high": 4,
+      "medium": 8,
+      "low": 0
+    },
+    "next_actions": [
+      "Add \"*ChatApp*\" to startup.disable, and optionally add it to delayedLaunch.apps so it still starts, just after the post-boot rush. Preview with apply -DryRun.",
+      "Add \"*MusicStreamer*\" to startup.disable, and optionally add it to delayedLaunch.apps so it still starts, just after the post-boot rush. Preview with apply -DryRun.",
+      "Run .\\wintune.ps1 drift to see what changed around 2026-12-05 (new startup entries, services, drivers, Windows build)."
+    ],
+    "budgets_score": "2/9 budgets within SLO"
+  },
+  "boot": {
+    "boot_count": 45,
+    "median_sec": 54.2,
+    "recent_median_sec": 63.9,
+    "robust_sigma_sec": 8.6,
+    "best_sec": 37.7,
+    "worst_sec": 123.7,
+    "labels": {
+      "normal": 30,
+      "slow": 4,
+      "regression": 3,
+      "fast": 3,
+      "insufficient-data": 5
+    },
+    "change_point": {
+      "index": 32,
+      "from_time": "2026-12-05T09:36:00",
+      "before_median_sec": 52.2,
+      "after_median_sec": 69.6,
+      "shift_sec": 17.3,
+      "strength_sigma": 2.89,
+      "verdict": "Boots got ~17s slower from 2026-12-05T09:36:00 (median 52s -> 70s)."
+    },
+    "culprits": [
+      {
+        "name": "ChatApp",
+        "appearances": 15,
+        "slow_appearances": 5,
+        "total_degraded_sec": 207.3,
+        "median_degraded_sec": 13.8,
+        "score": 8.58,
+        "explanation": "appears on 5 of 7 slow boots (15 appearances overall), typically blamed for +14s"
+      },
+      {
+        "name": "MusicStreamer",
+        "appearances": 15,
+        "slow_appearances": 5,
+        "total_degraded_sec": 130.2,
+        "median_degraded_sec": 8.7,
+        "score": 6.81,
+        "explanation": "appears on 5 of 7 slow boots (15 appearances overall), typically blamed for +9s"
+      },
+      {
+        "name": "Windows Modules Installer",
+        "appearances": 2,
+        "slow_appearances": 2,
+        "total_degraded_sec": 74.1,
+        "median_degraded_sec": 37.0,
+        "score": 6.69,
+        "explanation": "appears on 2 of 7 slow boots (2 appearances overall), typically blamed for +37s"
+      },
+      {
+        "name": "Windows Defender Antivirus Service",
+        "appearances": 45,
+        "slow_appearances": 7,
+        "total_degraded_sec": 135.4,
+        "median_degraded_sec": 2.9,
+        "score": 4.27,
+        "explanation": "appears on 7 of 7 slow boots (45 appearances overall), typically blamed for +3s"
+      },
+      {
+        "name": "GameLauncher",
+        "appearances": 9,
+        "slow_appearances": 0,
+        "total_degraded_sec": 36.8,
+        "median_degraded_sec": 3.6,
+        "score": 2.18,
+        "explanation": "appears 9x, typically +4s, not tied to slow boots"
+      }
+    ],
+    "flagged_boots": [
+      {
+        "index": 9,
+        "total_sec": 109.1,
+        "baseline_median": 50.7,
+        "z": 13.58,
+        "label": "regression",
+        "reason": "109s vs usual 51s (+58s, 13.6 robust sigmas)"
+      },
+      {
+        "index": 13,
+        "total_sec": 59.7,
+        "baseline_median": 50.7,
+        "z": 2.09,
+        "label": "slow",
+        "reason": "60s vs usual 51s (+9s, 2.1 robust sigmas)"
+      },
+      {
+        "index": 30,
+        "total_sec": 66.5,
+        "baseline_median": 51.75,
+        "z": 3.21,
+        "label": "slow",
+        "reason": "66s vs usual 52s (+15s, 3.2 robust sigmas)"
+      },
+      {
+        "index": 31,
+        "total_sec": 66.4,
+        "baseline_median": 52.25,
+        "z": 3.08,
+        "label": "slow",
+        "reason": "66s vs usual 52s (+14s, 3.1 robust sigmas)"
+      },
+      {
+        "index": 32,
+        "total_sec": 71.6,
+        "baseline_median": 52.35,
+        "z": 3.93,
+        "label": "regression",
+        "reason": "72s vs usual 52s (+19s, 3.9 robust sigmas)"
+      },
+      {
+        "index": 35,
+        "total_sec": 71.7,
+        "baseline_median": 55.599999999999994,
+        "z": 2.07,
+        "label": "slow",
+        "reason": "72s vs usual 56s (+16s, 2.1 robust sigmas)"
+      },
+      {
+        "index": 37,
+        "total_sec": 123.7,
+        "baseline_median": 58.1,
+        "z": 5.3,
+        "label": "regression",
+        "reason": "124s vs usual 58s (+66s, 5.3 robust sigmas)"
+      }
+    ],
+    "totals_sec": [
+      53.5,
+      54.2,
+      53.1,
+      43.3,
+      50.7,
+      52.9,
+      37.7,
+      47.8,
+      44.8,
+      109.1,
+      51.1,
+      49.8,
+      47.6,
+      59.7,
+      56.3,
+      56.2,
+      45.4,
+      52.5,
+      52.0,
+      50.5,
+      47.6,
+      54.0,
+      49.2,
+      45.9,
+      52.7,
+      55.8,
+      47.6,
+      56.5,
+      51.5,
+      55.4,
+      66.5,
+      66.4,
+      71.6,
+      59.7,
+      69.6,
+      71.7,
+      70.8,
+      123.7,
+      71.0,
+      62.0,
+      59.9,
+      71.3,
+      63.9,
+      65.6,
+      60.0
+    ]
+  },
+  "memory": {
+    "trends": [
+      {
+        "app": "_InUse",
+        "samples": 168,
+        "span_days": 6.96,
+        "recent_median_mb": 9588,
+        "peak_mb": 10101,
+        "slope_mb_per_day": 201.9,
+        "verdict": "growing - possible leak, restart it"
+      },
+      {
+        "app": "ChatApp",
+        "samples": 168,
+        "span_days": 6.96,
+        "recent_median_mb": 2159,
+        "peak_mb": 2189,
+        "slope_mb_per_day": 213.6,
+        "verdict": "growing - possible leak, restart it"
+      },
+      {
+        "app": "Browser",
+        "samples": 168,
+        "span_days": 6.96,
+        "recent_median_mb": 2137,
+        "peak_mb": 2577,
+        "slope_mb_per_day": 23.8,
+        "verdict": "stable"
+      },
+      {
+        "app": "Windows services",
+        "samples": 168,
+        "span_days": 6.96,
+        "recent_median_mb": 1412,
+        "peak_mb": 1641,
+        "slope_mb_per_day": -4.9,
+        "verdict": "stable"
+      },
+      {
+        "app": "IDE",
+        "samples": 168,
+        "span_days": 6.96,
+        "recent_median_mb": 1290,
+        "peak_mb": 1742,
+        "slope_mb_per_day": 10.3,
+        "verdict": "stable"
+      },
+      {
+        "app": "MusicStreamer",
+        "samples": 168,
+        "span_days": 6.96,
+        "recent_median_mb": 451,
+        "peak_mb": 609,
+        "slope_mb_per_day": 10.8,
+        "verdict": "stable"
+      },
+      {
+        "app": "Defender",
+        "samples": 168,
+        "span_days": 6.96,
+        "recent_median_mb": 327,
+        "peak_mb": 410,
+        "slope_mb_per_day": 0.8,
+        "verdict": "stable"
+      }
+    ],
+    "leaking": [
+      "_InUse",
+      "ChatApp"
+    ]
+  },
+  "startup": {
+    "entries": [
+      {
+        "name": "ChatApp",
+        "enabled": true,
+        "source": "HKCU Run"
+      },
+      {
+        "name": "MusicStreamer",
+        "enabled": true,
+        "source": "HKCU Run"
+      },
+      {
+        "name": "GameLauncher",
+        "enabled": true,
+        "source": "HKLM Run"
+      },
+      {
+        "name": "OneDrive",
+        "enabled": true,
+        "source": "HKCU Run"
+      },
+      {
+        "name": "SecurityHealth",
+        "enabled": true,
+        "source": "HKLM Run"
+      },
+      {
+        "name": "OldUpdater",
+        "enabled": false,
+        "source": "HKCU Run"
+      }
+    ],
+    "enabled_count": 5
+  },
+  "network": {
+    "sample_count": 8400,
+    "endpoints": {
+      "cloudflare-dns": {
+        "all": {
+          "samples": 1680,
+          "lost": 8,
+          "loss_pct": 0.48,
+          "median_ms": 15.1,
+          "mean_ms": 43.6,
+          "p95_ms": 139.9,
+          "p99_ms": 219.5,
+          "min_ms": 8.5,
+          "max_ms": 315.3,
+          "jitter_ms": 17.9,
+          "mad_ms": 2.4,
+          "spike_rate_pct": 31.3,
+          "grade": "F"
+        },
+        "idle": {
+          "samples": 1120,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 14.0,
+          "mean_ms": 14.0,
+          "p95_ms": 16.9,
+          "p99_ms": 18.0,
+          "min_ms": 9.0,
+          "max_ms": 19.7,
+          "jitter_ms": 1.9,
+          "mad_ms": 1.2,
+          "spike_rate_pct": 0.0,
+          "grade": "A"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 8,
+          "loss_pct": 1.43,
+          "median_ms": 97.5,
+          "mean_ms": 103.6,
+          "p95_ms": 205.2,
+          "p99_ms": 245.4,
+          "min_ms": 8.5,
+          "max_ms": 315.3,
+          "jitter_ms": 47.5,
+          "mad_ms": 22.8,
+          "spike_rate_pct": 20.5,
+          "grade": "F"
+        }
+      },
+      "cs2-mumbai": {
+        "all": {
+          "samples": 1680,
+          "lost": 15,
+          "loss_pct": 0.89,
+          "median_ms": 22.4,
+          "mean_ms": 50.4,
+          "p95_ms": 147.1,
+          "p99_ms": 218.5,
+          "min_ms": 12.9,
+          "max_ms": 279.4,
+          "jitter_ms": 18.0,
+          "mad_ms": 2.9,
+          "spike_rate_pct": 31.3,
+          "grade": "F"
+        },
+        "idle": {
+          "samples": 1120,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 21.0,
+          "mean_ms": 21.0,
+          "p95_ms": 24.5,
+          "p99_ms": 25.9,
+          "min_ms": 12.9,
+          "max_ms": 28.0,
+          "jitter_ms": 2.6,
+          "mad_ms": 1.5,
+          "spike_rate_pct": 0.0,
+          "grade": "A"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 15,
+          "loss_pct": 2.68,
+          "median_ms": 102.7,
+          "mean_ms": 110.8,
+          "p95_ms": 207.8,
+          "p99_ms": 246.0,
+          "min_ms": 15.0,
+          "max_ms": 279.4,
+          "jitter_ms": 46.3,
+          "mad_ms": 22.3,
+          "spike_rate_pct": 21.7,
+          "grade": "F"
+        }
+      },
+      "gateway": {
+        "all": {
+          "samples": 1680,
+          "lost": 4,
+          "loss_pct": 0.24,
+          "median_ms": 4.1,
+          "mean_ms": 7.4,
+          "p95_ms": 41.5,
+          "p99_ms": 67.1,
+          "min_ms": 1.0,
+          "max_ms": 98.4,
+          "jitter_ms": 7.2,
+          "mad_ms": 0.7,
+          "spike_rate_pct": 6.0,
+          "grade": "E"
+        },
+        "idle": {
+          "samples": 1120,
+          "lost": 2,
+          "loss_pct": 0.18,
+          "median_ms": 4.1,
+          "mean_ms": 6.6,
+          "p95_ms": 30.6,
+          "p99_ms": 64.8,
+          "min_ms": 1.0,
+          "max_ms": 87.7,
+          "jitter_ms": 5.7,
+          "mad_ms": 0.7,
+          "spike_rate_pct": 4.7,
+          "grade": "D"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 2,
+          "loss_pct": 0.36,
+          "median_ms": 4.2,
+          "mean_ms": 8.8,
+          "p95_ms": 46.7,
+          "p99_ms": 69.4,
+          "min_ms": 1.7,
+          "max_ms": 98.4,
+          "jitter_ms": 10.3,
+          "mad_ms": 0.8,
+          "spike_rate_pct": 8.4,
+          "grade": "F"
+        }
+      },
+      "valorant-mumbai": {
+        "all": {
+          "samples": 1680,
+          "lost": 12,
+          "loss_pct": 0.71,
+          "median_ms": 20.5,
+          "mean_ms": 48.5,
+          "p95_ms": 147.1,
+          "p99_ms": 217.8,
+          "min_ms": 13.2,
+          "max_ms": 270.7,
+          "jitter_ms": 18.3,
+          "mad_ms": 3.0,
+          "spike_rate_pct": 31.3,
+          "grade": "F"
+        },
+        "idle": {
+          "samples": 1120,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 19.1,
+          "mean_ms": 19.1,
+          "p95_ms": 22.7,
+          "p99_ms": 24.1,
+          "min_ms": 13.2,
+          "max_ms": 25.3,
+          "jitter_ms": 2.4,
+          "mad_ms": 1.5,
+          "spike_rate_pct": 0.0,
+          "grade": "A"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 12,
+          "loss_pct": 2.14,
+          "median_ms": 101.7,
+          "mean_ms": 108.5,
+          "p95_ms": 201.5,
+          "p99_ms": 229.6,
+          "min_ms": 14.6,
+          "max_ms": 270.7,
+          "jitter_ms": 47.1,
+          "mad_ms": 22.2,
+          "spike_rate_pct": 21.9,
+          "grade": "F"
+        }
+      },
+      "valorant-singapore": {
+        "all": {
+          "samples": 1680,
+          "lost": 11,
+          "loss_pct": 0.65,
+          "median_ms": 55.1,
+          "mean_ms": 81.4,
+          "p95_ms": 174.9,
+          "p99_ms": 253.0,
+          "min_ms": 36.9,
+          "max_ms": 323.2,
+          "jitter_ms": 19.5,
+          "mad_ms": 6.3,
+          "spike_rate_pct": 31.2,
+          "grade": "F"
+        },
+        "idle": {
+          "samples": 1120,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 51.9,
+          "mean_ms": 52.0,
+          "p95_ms": 59.3,
+          "p99_ms": 61.9,
+          "min_ms": 36.9,
+          "max_ms": 67.2,
+          "jitter_ms": 5.0,
+          "mad_ms": 3.2,
+          "spike_rate_pct": 0.0,
+          "grade": "C"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 11,
+          "loss_pct": 1.96,
+          "median_ms": 133.3,
+          "mean_ms": 141.4,
+          "p95_ms": 236.2,
+          "p99_ms": 277.4,
+          "min_ms": 41.5,
+          "max_ms": 323.2,
+          "jitter_ms": 45.5,
+          "mad_ms": 21.2,
+          "spike_rate_pct": 22.4,
+          "grade": "F"
+        }
+      }
+    },
+    "bufferbloat": {
+      "by_endpoint": {
+        "cloudflare-dns": {
+          "idle": {
+            "samples": 1120,
+            "lost": 0,
+            "loss_pct": 0.0,
+            "median_ms": 14.0,
+            "mean_ms": 14.0,
+            "p95_ms": 16.9,
+            "p99_ms": 18.0,
+            "min_ms": 9.0,
+            "max_ms": 19.7,
+            "jitter_ms": 1.9,
+            "mad_ms": 1.2,
+            "spike_rate_pct": 0.0,
+            "grade": "A"
+          },
+          "loaded": {
+            "samples": 560,
+            "lost": 8,
+            "loss_pct": 1.43,
+            "median_ms": 97.5,
+            "mean_ms": 103.6,
+            "p95_ms": 205.2,
+            "p99_ms": 245.4,
+            "min_ms": 8.5,
+            "max_ms": 315.3,
+            "jitter_ms": 47.5,
+            "mad_ms": 22.8,
+            "spike_rate_pct": 20.5,
+            "grade": "F"
+          },
+          "delta_median_ms": 83.5,
+          "delta_p95_ms": 188.3,
+          "grade": "F"
+        },
+        "cs2-mumbai": {
+          "idle": {
+            "samples": 1120,
+            "lost": 0,
+            "loss_pct": 0.0,
+            "median_ms": 21.0,
+            "mean_ms": 21.0,
+            "p95_ms": 24.5,
+            "p99_ms": 25.9,
+            "min_ms": 12.9,
+            "max_ms": 28.0,
+            "jitter_ms": 2.6,
+            "mad_ms": 1.5,
+            "spike_rate_pct": 0.0,
+            "grade": "A"
+          },
+          "loaded": {
+            "samples": 560,
+            "lost": 15,
+            "loss_pct": 2.68,
+            "median_ms": 102.7,
+            "mean_ms": 110.8,
+            "p95_ms": 207.8,
+            "p99_ms": 246.0,
+            "min_ms": 15.0,
+            "max_ms": 279.4,
+            "jitter_ms": 46.3,
+            "mad_ms": 22.3,
+            "spike_rate_pct": 21.7,
+            "grade": "F"
+          },
+          "delta_median_ms": 81.7,
+          "delta_p95_ms": 183.3,
+          "grade": "F"
+        },
+        "gateway": {
+          "idle": {
+            "samples": 1120,
+            "lost": 2,
+            "loss_pct": 0.18,
+            "median_ms": 4.1,
+            "mean_ms": 6.6,
+            "p95_ms": 30.6,
+            "p99_ms": 64.8,
+            "min_ms": 1.0,
+            "max_ms": 87.7,
+            "jitter_ms": 5.7,
+            "mad_ms": 0.7,
+            "spike_rate_pct": 4.7,
+            "grade": "D"
+          },
+          "loaded": {
+            "samples": 560,
+            "lost": 2,
+            "loss_pct": 0.36,
+            "median_ms": 4.2,
+            "mean_ms": 8.8,
+            "p95_ms": 46.7,
+            "p99_ms": 69.4,
+            "min_ms": 1.7,
+            "max_ms": 98.4,
+            "jitter_ms": 10.3,
+            "mad_ms": 0.8,
+            "spike_rate_pct": 8.4,
+            "grade": "F"
+          },
+          "delta_median_ms": 0.1,
+          "delta_p95_ms": 16.1,
+          "grade": "C"
+        },
+        "valorant-mumbai": {
+          "idle": {
+            "samples": 1120,
+            "lost": 0,
+            "loss_pct": 0.0,
+            "median_ms": 19.1,
+            "mean_ms": 19.1,
+            "p95_ms": 22.7,
+            "p99_ms": 24.1,
+            "min_ms": 13.2,
+            "max_ms": 25.3,
+            "jitter_ms": 2.4,
+            "mad_ms": 1.5,
+            "spike_rate_pct": 0.0,
+            "grade": "A"
+          },
+          "loaded": {
+            "samples": 560,
+            "lost": 12,
+            "loss_pct": 2.14,
+            "median_ms": 101.7,
+            "mean_ms": 108.5,
+            "p95_ms": 201.5,
+            "p99_ms": 229.6,
+            "min_ms": 14.6,
+            "max_ms": 270.7,
+            "jitter_ms": 47.1,
+            "mad_ms": 22.2,
+            "spike_rate_pct": 21.9,
+            "grade": "F"
+          },
+          "delta_median_ms": 82.6,
+          "delta_p95_ms": 178.8,
+          "grade": "F"
+        },
+        "valorant-singapore": {
+          "idle": {
+            "samples": 1120,
+            "lost": 0,
+            "loss_pct": 0.0,
+            "median_ms": 51.9,
+            "mean_ms": 52.0,
+            "p95_ms": 59.3,
+            "p99_ms": 61.9,
+            "min_ms": 36.9,
+            "max_ms": 67.2,
+            "jitter_ms": 5.0,
+            "mad_ms": 3.2,
+            "spike_rate_pct": 0.0,
+            "grade": "C"
+          },
+          "loaded": {
+            "samples": 560,
+            "lost": 11,
+            "loss_pct": 1.96,
+            "median_ms": 133.3,
+            "mean_ms": 141.4,
+            "p95_ms": 236.2,
+            "p99_ms": 277.4,
+            "min_ms": 41.5,
+            "max_ms": 323.2,
+            "jitter_ms": 45.5,
+            "mad_ms": 21.2,
+            "spike_rate_pct": 22.4,
+            "grade": "F"
+          },
+          "delta_median_ms": 81.4,
+          "delta_p95_ms": 176.9,
+          "grade": "F"
+        }
+      },
+      "worst": {
+        "endpoint": "cloudflare-dns",
+        "idle": {
+          "samples": 1120,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 14.0,
+          "mean_ms": 14.0,
+          "p95_ms": 16.9,
+          "p99_ms": 18.0,
+          "min_ms": 9.0,
+          "max_ms": 19.7,
+          "jitter_ms": 1.9,
+          "mad_ms": 1.2,
+          "spike_rate_pct": 0.0,
+          "grade": "A"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 8,
+          "loss_pct": 1.43,
+          "median_ms": 97.5,
+          "mean_ms": 103.6,
+          "p95_ms": 205.2,
+          "p99_ms": 245.4,
+          "min_ms": 8.5,
+          "max_ms": 315.3,
+          "jitter_ms": 47.5,
+          "mad_ms": 22.8,
+          "spike_rate_pct": 20.5,
+          "grade": "F"
+        },
+        "delta_median_ms": 83.5,
+        "delta_p95_ms": 188.3,
+        "grade": "F"
+      }
+    },
+    "degradation": {
+      "evening": {
+        "evening": {
+          "samples": 5550,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 42.8,
+          "mean_ms": 58.4,
+          "p95_ms": 168.5,
+          "p99_ms": 230.2,
+          "min_ms": 1.0,
+          "max_ms": 323.2,
+          "jitter_ms": 47.1,
+          "mad_ms": 36.0,
+          "spike_rate_pct": 34.0,
+          "grade": "F"
+        },
+        "rest_of_day": {
+          "samples": 2800,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 18.4,
+          "mean_ms": 22.0,
+          "p95_ms": 55.0,
+          "p99_ms": 59.2,
+          "min_ms": 1.0,
+          "max_ms": 67.2,
+          "jitter_ms": 19.3,
+          "mad_ms": 5.2,
+          "spike_rate_pct": 15.4,
+          "grade": "E"
+        },
+        "median_delta_ms": 24.4,
+        "p95_delta_ms": 113.5
+      },
+      "change_point": {
+        "from_date": "2026-12-11",
+        "before_median_ms": 18.6,
+        "after_median_ms": 33.5,
+        "shift_ms": 14.9,
+        "verdict": "Session median latency shifted +15 ms from 2026-12-11 (19 -> 34 ms)."
+      }
+    },
+    "audit": {
+      "wifi_band": "5 GHz",
+      "wifi_signal_dbm": -68,
+      "mtu": 1500,
+      "network_profile": "Private"
+    },
+    "background": [
+      {
+        "process": "GameUpdater",
+        "upload_mbps": 17.5,
+        "download_mbps": 2.0,
+        "when": "evenings 19:00-23:00"
+      },
+      {
+        "process": "CloudBackup",
+        "upload_mbps": 3.0,
+        "download_mbps": 0.2,
+        "when": "evenings"
+      },
+      {
+        "process": "Browser",
+        "upload_mbps": 0.4,
+        "download_mbps": 6.0,
+        "when": "evenings"
+      }
+    ],
+    "recommendations": [
+      {
+        "title": "Fix bufferbloat with SQM (CAKE/fq_codel) on the router",
+        "action": "Enable SQM/QoS on the router (CAKE if available, else fq_codel), set shaping to ~90% of measured down/up throughput, then re-run the loaded probe and A/B the verdict. If the ISP router has no SQM, put your own router behind it (bridge/DMZ) or use per-device upload limits as a stopgap.",
+        "evidence": "Loaded p95 is 205.2 ms vs 16.9 ms idle on cloudflare-dns (+188.3 ms, grade F). Game packets are queueing behind bulk traffic.",
+        "expected_impact": "Largest single win available: removes load-induced spikes in CS2/Valorant even while others stream/upload. Median ping barely moves; p95/jitter collapse.",
+        "confidence": "high",
+        "score": 110,
+        "risk": "low - router setting, remove shaping to revert; costs ~10% peak throughput by design",
+        "reversibility": "fully reversible",
+        "category": "bufferbloat"
+      },
+      {
+        "title": "Get off Wi-Fi for ranked (Ethernet), or fix Wi-Fi band/placement",
+        "action": "First choice: Ethernet cable to the router (Cat5e+; a flat cable under a door is fine). If impossible: 5 GHz (or 6 GHz if router+adapter support it), AP in line-of-sight, pick the least-congested channel from a scan, and A/B evening probes before/after.",
+        "evidence": "Gateway probe over Wi-Fi: median 4.1 ms, p95 41.5 ms, jitter 7.2 ms, loss 0.24%. Delay appears before traffic even leaves the house, so the ISP and game server are not the (only) problem.",
+        "expected_impact": "Removes retransmission jitter spikes -- the 'teleporting peek' feeling -- in both games. Median may drop only a few ms; consistency is the win.",
+        "confidence": "high",
+        "score": 88,
+        "risk": "low - reversible, nothing weakened",
+        "reversibility": "fully reversible",
+        "category": "local-link"
+      },
+      {
+        "title": "Cap or schedule GameUpdater during matches",
+        "action": "Pause it before ranked, cap its upload in its own settings, or schedule it outside match hours. Do not disable Windows Update/Defender for this -- use their bandwidth/schedule settings if the hog is Delivery Optimisation.",
+        "evidence": "GameUpdater was uploading ~17.5 Mbps (evenings 19:00-23:00), which on a typical Indian home uplink is enough to fill the queue and spike game ping.",
+        "expected_impact": "Directly removes self-inflicted jitter/loss spikes mid-match; often the whole 'random lag at 9pm' story.",
+        "confidence": "high",
+        "score": 85,
+        "risk": "low - reversible, nothing weakened",
+        "reversibility": "fully reversible",
+        "category": "background-traffic"
+      },
+      {
+        "title": "Evening congestion pattern: SQM + evidence, not plan upgrade first",
+        "action": "Compare loaded vs idle evening probes to split household load (SQM fixes it) from ISP congestion (evidence pack + escalation). Test one late-night session: if 1am is clean and 9pm is not, it's congestion somewhere -- find which side of the gateway via gateway probes.",
+        "evidence": "Evening p95 is +113.5 ms vs rest of day (median +24.4 ms).",
+        "expected_impact": "Targets the exact hours you play; prevents paying for bandwidth that doesn't fix queueing/congestion.",
+        "confidence": "medium",
+        "score": 60,
+        "risk": "low - reversible, nothing weakened",
+        "reversibility": "fully reversible",
+        "category": "congestion"
+      },
+      {
+        "title": "Limit Delivery Optimisation bandwidth (don't disable updates)",
+        "action": "Settings > Windows Update > Advanced > Delivery Optimisation: set download/upload bandwidth limits, or turn off peer sharing if you don't want your uplink serving updates. Updates still arrive; they just stop eating match evenings.",
+        "evidence": "Delivery Optimisation peer sharing is on while bufferbloat grade is F.",
+        "expected_impact": "Removes a background upload source that spikes Valorant/CS2 ping.",
+        "confidence": "medium",
+        "score": 55,
+        "risk": "low - reversible, nothing weakened",
+        "reversibility": "fully reversible",
+        "category": "background-traffic"
+      },
+      {
+        "title": "A/B test NIC power saving ('allow computer to turn off this device')",
+        "action": "Note the current setting (journal it), untick it in Device Manager, probe two evenings, run the A/B verdict, keep only if it beats noise. Undo is re-ticking the box.",
+        "evidence": "NIC power saving is on and gateway jitter/loss is non-trivial; wake-up delays are a plausible (not proven) contributor.",
+        "expected_impact": "Possibly removes occasional spike/dropout in matches; honestly uncertain until A/B'd.",
+        "confidence": "low",
+        "score": 35,
+        "risk": "low - reversible, nothing weakened",
+        "reversibility": "fully reversible",
+        "category": "nic"
+      },
+      {
+        "title": "Slow DNS resolution: benchmark and switch resolver (menus, not match ping)",
+        "action": "A/B your ISP resolver against Cloudflare 1.1.1.1 and Quad9 9.9.9.9 with Network.ps1's benchmark; pick on resolution time + filtering/privacy. Expect faster logins/menus/browsing and exactly zero change to in-game ping -- anyone promising otherwise is selling something.",
+        "evidence": "Median DNS resolution 85 ms via ['<private-ip>'].",
+        "expected_impact": "No CS2/Valorant match impact; snappier everything around the match.",
+        "confidence": "medium",
+        "score": 30,
+        "risk": "low - reversible, nothing weakened",
+        "reversibility": "fully reversible",
+        "category": "dns"
+      }
+    ],
+    "verdict": "Bufferbloat is the story: +188.3 ms p95 under load (grade F). Idle ping is not your problem; queueing is."
+  },
+  "idle": {
+    "process_count": 13,
+    "total_idle_ram_mb": 4935,
+    "by_category": {
+      "essential": {
+        "count": 4,
+        "ram_mb": 2260,
+        "cpu_pct": 1.7
+      },
+      "user-chosen": {
+        "count": 5,
+        "ram_mb": 2000,
+        "cpu_pct": 2.2
+      },
+      "bloat-candidate": {
+        "count": 3,
+        "ram_mb": 415,
+        "cpu_pct": 1.7
+      },
+      "unknown": {
+        "count": 1,
+        "ram_mb": 260,
+        "cpu_pct": 1.4
+      }
+    },
+    "essential_floor_mb": 2260,
+    "actionable_bloat_mb": 415,
+    "findings": [
+      {
+        "name": "svchost (services)",
+        "category": "essential",
+        "ram_mb": 1450.0,
+        "cpu_pct": 0.8,
+        "suggestion": "Essential OS/security. Sized for honesty; never touched."
+      },
+      {
+        "name": "Discord",
+        "category": "user-chosen",
+        "ram_mb": 620.0,
+        "cpu_pct": 0.5,
+        "suggestion": "Your choice, but heavy at idle: consider delayed launch or Game Mode close-list."
+      },
+      {
+        "name": "Spotify",
+        "category": "user-chosen",
+        "ram_mb": 480.0,
+        "cpu_pct": 0.3,
+        "suggestion": "No action; footprint is proportionate."
+      },
+      {
+        "name": "Steam",
+        "category": "user-chosen",
+        "ram_mb": 390.0,
+        "cpu_pct": 0.2,
+        "suggestion": "No action; footprint is proportionate."
+      },
+      {
+        "name": "MsMpEng (Defender)",
+        "category": "essential",
+        "ram_mb": 340.0,
+        "cpu_pct": 0.4,
+        "suggestion": "Essential OS/security. Sized for honesty; never touched."
+      },
+      {
+        "name": "WallpaperEngine",
+        "category": "user-chosen",
+        "ram_mb": 300.0,
+        "cpu_pct": 1.1,
+        "suggestion": "No action; footprint is proportionate."
+      },
+      {
+        "name": "explorer",
+        "category": "essential",
+        "ram_mb": 280.0,
+        "cpu_pct": 0.2,
+        "suggestion": "Essential OS/security. Sized for honesty; never touched."
+      },
+      {
+        "name": "MysteryProcess",
+        "category": "unknown",
+        "ram_mb": 260.0,
+        "cpu_pct": 1.4,
+        "suggestion": "Unknown and non-trivial: identify publisher/path before deciding. Unknown != bloat."
+      },
+      {
+        "name": "OneDrive",
+        "category": "user-chosen",
+        "ram_mb": 210.0,
+        "cpu_pct": 0.1,
+        "suggestion": "No action; footprint is proportionate."
+      },
+      {
+        "name": "SearchIndexer",
+        "category": "essential",
+        "ram_mb": 190.0,
+        "cpu_pct": 0.3,
+        "suggestion": "Essential OS/security. Sized for honesty; never touched."
+      },
+      {
+        "name": "ChatAppUpdater",
+        "category": "bloat-candidate",
+        "ram_mb": 180.0,
+        "cpu_pct": 0.9,
+        "suggestion": "Candidate to delay/disable its startup entry via config (reversible, dry-run first). Do not uninstall or disable services for this."
+      },
+      {
+        "name": "MusicStreamerHelper",
+        "category": "bloat-candidate",
+        "ram_mb": 140.0,
+        "cpu_pct": 0.6,
+        "suggestion": "Candidate to delay/disable its startup entry via config (reversible, dry-run first). Do not uninstall or disable services for this."
+      },
+      {
+        "name": "Adobe Genuine Software Integrity",
+        "category": "bloat-candidate",
+        "ram_mb": 95.0,
+        "cpu_pct": 0.2,
+        "suggestion": "Candidate to delay/disable its startup entry via config (reversible, dry-run first). Do not uninstall or disable services for this."
+      }
+    ],
+    "verdict": "Idle footprint 4935 MB across 13 processes; essential Windows floor 2260 MB; 415 MB is bloat-candidate and reversible via startup config."
+  },
+  "budgets": {
+    "budgets": [
+      {
+        "metric": "boot_sec",
+        "label": "Boot time p95",
+        "rule": "p95<=",
+        "threshold": 70,
+        "unit": "s",
+        "observed": 74.8,
+        "samples": 30,
+        "compliance_pct": 70.0,
+        "status": "breach",
+        "culprits": [
+          "ChatApp"
+        ],
+        "verdict": "Boot time p95: p95 74.8s vs budget 70s -- BREACH (70.0% of 30 samples inside; top culprits: ChatApp)."
+      },
+      {
+        "metric": "boot_median_sec",
+        "label": "Boot time median",
+        "rule": "median<=",
+        "threshold": 55,
+        "unit": "s",
+        "observed": null,
+        "samples": 0,
+        "compliance_pct": null,
+        "status": "no-data",
+        "culprits": [],
+        "verdict": "Boot time median: no data yet -- measure before judging."
+      },
+      {
+        "metric": "idle_ram_mb",
+        "label": "Idle RAM (10 min after boot)",
+        "rule": "median<=",
+        "threshold": 7168,
+        "unit": "MB",
+        "observed": 7882.3,
+        "samples": 14,
+        "compliance_pct": 0.0,
+        "status": "breach",
+        "culprits": [
+          "Browser"
+        ],
+        "verdict": "Idle RAM (10 min after boot): median 7882.3MB vs budget 7168MB -- BREACH (0.0% of 14 samples inside; top culprits: Browser)."
+      },
+      {
+        "metric": "idle_cpu_pct",
+        "label": "Idle CPU sustained",
+        "rule": "p95<=",
+        "threshold": 3,
+        "unit": "%",
+        "observed": 2.6,
+        "samples": 14,
+        "compliance_pct": 100.0,
+        "status": "ok",
+        "culprits": [],
+        "verdict": "Idle CPU sustained: p95 2.6% vs budget 3% -- within budget (100.0% of 14 samples inside)."
+      },
+      {
+        "metric": "startup_enabled",
+        "label": "Enabled startup entries",
+        "rule": "max<=",
+        "threshold": 8,
+        "unit": "entries",
+        "observed": 11.0,
+        "samples": 14,
+        "compliance_pct": 0.0,
+        "status": "breach",
+        "culprits": [],
+        "verdict": "Enabled startup entries: max 11.0entries vs budget 8entries -- BREACH (0.0% of 14 samples inside)."
+      },
+      {
+        "metric": "game_median_ms",
+        "label": "Game endpoint median latency",
+        "rule": "median<=",
+        "threshold": 35,
+        "unit": "ms",
+        "observed": 21.4,
+        "samples": 14,
+        "compliance_pct": 100.0,
+        "status": "ok",
+        "culprits": [],
+        "verdict": "Game endpoint median latency: median 21.4ms vs budget 35ms -- within budget (100.0% of 14 samples inside)."
+      },
+      {
+        "metric": "game_jitter_ms",
+        "label": "Game endpoint jitter",
+        "rule": "p95<=",
+        "threshold": 5,
+        "unit": "ms",
+        "observed": 14.5,
+        "samples": 14,
+        "compliance_pct": 0.0,
+        "status": "breach",
+        "culprits": [
+          "Wi-Fi retransmissions"
+        ],
+        "verdict": "Game endpoint jitter: p95 14.5ms vs budget 5ms -- BREACH (0.0% of 14 samples inside; top culprits: Wi-Fi retransmissions)."
+      },
+      {
+        "metric": "game_loss_pct",
+        "label": "Game endpoint packet loss",
+        "rule": "max<=",
+        "threshold": 0.1,
+        "unit": "%",
+        "observed": 0.2,
+        "samples": 14,
+        "compliance_pct": 71.4,
+        "status": "breach",
+        "culprits": [],
+        "verdict": "Game endpoint packet loss: max 0.2% vs budget 0.1% -- BREACH (71.4% of 14 samples inside)."
+      },
+      {
+        "metric": "bufferbloat_delta_p95_ms",
+        "label": "Bufferbloat (+p95 under load)",
+        "rule": "max<=",
+        "threshold": 15,
+        "unit": "ms",
+        "observed": 153.4,
+        "samples": 7,
+        "compliance_pct": 0.0,
+        "status": "breach",
+        "culprits": [
+          "GameUpdater upload"
+        ],
+        "verdict": "Bufferbloat (+p95 under load): max 153.4ms vs budget 15ms (grade F) -- BREACH (0.0% of 7 samples inside; top culprits: GameUpdater upload)."
+      },
+      {
+        "metric": "dpc_p99_us",
+        "label": "DPC latency p99 (where measurable)",
+        "rule": "p95<=",
+        "threshold": 500,
+        "unit": "\u00b5s",
+        "observed": 535.1,
+        "samples": 7,
+        "compliance_pct": 85.7,
+        "status": "breach",
+        "culprits": [],
+        "verdict": "DPC latency p99 (where measurable): p95 535.1\u00b5s vs budget 500\u00b5s -- BREACH (85.7% of 7 samples inside)."
+      }
+    ],
+    "measured": 9,
+    "breaches": [
+      "boot_sec",
+      "idle_ram_mb",
+      "startup_enabled",
+      "game_jitter_ms",
+      "game_loss_pct",
+      "bufferbloat_delta_p95_ms",
+      "dpc_p99_us"
+    ],
+    "score": "2/9 budgets within SLO"
+  },
+  "drift": {
+    "status": "measured",
+    "converged": false,
+    "drift_count": 6,
+    "by_severity": {
+      "critical": 1,
+      "high": 4,
+      "medium": 2,
+      "low": 0
+    },
+    "items": [
+      {
+        "path": "defender.disable",
+        "kind": "refused-protected",
+        "desired": null,
+        "actual": null,
+        "severity": "critical",
+        "note": "Desired state tried to touch a protected path; the engine refused it. Review how it got there."
+      },
+      {
+        "path": "network.dns",
+        "kind": "update",
+        "desired": [
+          "1.1.1.1",
+          "9.9.9.9"
+        ],
+        "actual": [
+          "<private-ip>"
+        ],
+        "severity": "high"
+      },
+      {
+        "path": "network.profile",
+        "kind": "update",
+        "desired": "Private",
+        "actual": "Public",
+        "severity": "high"
+      },
+      {
+        "path": "power.fastStartup",
+        "kind": "update",
+        "desired": false,
+        "actual": true,
+        "severity": "high"
+      },
+      {
+        "path": "startup.disable",
+        "kind": "update",
+        "desired": [
+          "*ChatApp*",
+          "*MusicStreamer*"
+        ],
+        "actual": [
+          "*ChatApp*"
+        ],
+        "severity": "high"
+      },
+      {
+        "path": "gaming.disableGameBarCapture",
+        "kind": "update",
+        "desired": true,
+        "actual": false,
+        "severity": "medium"
+      },
+      {
+        "path": "power.plan",
+        "kind": "update",
+        "desired": "balanced",
+        "actual": "high-performance",
+        "severity": "medium"
+      }
+    ],
+    "refused_protected": [
+      "defender.disable"
+    ],
+    "verdict": "1 protected-path attempt(s) refused; 6 managed key(s) drifted."
+  },
+  "recommendations": [
+    {
+      "title": "Delay or disable ChatApp at startup",
+      "action": "Add \"*ChatApp*\" to startup.disable, and optionally add it to delayedLaunch.apps so it still starts, just after the post-boot rush. Preview with apply -DryRun.",
+      "evidence": "ChatApp appears on 5 of 7 slow boots (15 appearances overall), typically blamed for +14s; it is currently an enabled startup entry (HKCU Run).",
+      "confidence": "high",
+      "risk": "low - reversible via undo, nothing uninstalled",
+      "category": "boot/memory"
+    },
+    {
+      "title": "Delay or disable MusicStreamer at startup",
+      "action": "Add \"*MusicStreamer*\" to startup.disable, and optionally add it to delayedLaunch.apps so it still starts, just after the post-boot rush. Preview with apply -DryRun.",
+      "evidence": "MusicStreamer appears on 5 of 7 slow boots (15 appearances overall), typically blamed for +9s; it is currently an enabled startup entry (HKCU Run).",
+      "confidence": "high",
+      "risk": "low - reversible via undo, nothing uninstalled",
+      "category": "boot/memory"
+    },
+    {
+      "title": "Investigate the boot-time shift",
+      "action": "Run .\\wintune.ps1 drift to see what changed around 2026-12-05 (new startup entries, services, drivers, Windows build).",
+      "evidence": "Boots got ~17s slower from 2026-12-05T09:36:00 (median 52s -> 70s).",
+      "confidence": "medium",
+      "risk": "none - read-only",
+      "category": "boot/memory"
+    },
+    {
+      "title": "Restart ChatApp periodically (possible leak)",
+      "action": "ChatApp is growing ~214 MB/day. Restart it when it passes ~2 GB, and check for an app update; do not disable any service for this.",
+      "evidence": "168 samples over 6.96 days; recent median 2159 MB, peak 2189 MB.",
+      "confidence": "medium",
+      "risk": "none - advice only",
+      "category": "boot/memory"
+    },
+    {
+      "title": "Add Browser to Game Mode's close list",
+      "action": "Add \"Browser\" to gameMode.closeApps so `game` frees its ~2137 MB before gaming; `game -End` reopens it if listed in reopenApps.",
+      "evidence": "Browser sits at a median 2137 MB (peak 2577 MB) across 168 samples.",
+      "confidence": "medium",
+      "risk": "low - reversible via undo, nothing uninstalled",
+      "category": "boot/memory"
+    },
+    {
+      "title": "Add IDE to Game Mode's close list",
+      "action": "Add \"IDE\" to gameMode.closeApps so `game` frees its ~1290 MB before gaming; `game -End` reopens it if listed in reopenApps.",
+      "evidence": "IDE sits at a median 1290 MB (peak 1742 MB) across 168 samples.",
+      "confidence": "medium",
+      "risk": "low - reversible via undo, nothing uninstalled",
+      "category": "boot/memory"
+    },
+    {
+      "title": "Fix bufferbloat with SQM (CAKE/fq_codel) on the router",
+      "action": "Enable SQM/QoS on the router (CAKE if available, else fq_codel), set shaping to ~90% of measured down/up throughput, then re-run the loaded probe and A/B the verdict. If the ISP router has no SQM, put your own router behind it (bridge/DMZ) or use per-device upload limits as a stopgap.",
+      "evidence": "Loaded p95 is 205.2 ms vs 16.9 ms idle on cloudflare-dns (+188.3 ms, grade F). Game packets are queueing behind bulk traffic.",
+      "confidence": "high",
+      "risk": "low - router setting, remove shaping to revert; costs ~10% peak throughput by design",
+      "category": "network"
+    },
+    {
+      "title": "Get off Wi-Fi for ranked (Ethernet), or fix Wi-Fi band/placement",
+      "action": "First choice: Ethernet cable to the router (Cat5e+; a flat cable under a door is fine). If impossible: 5 GHz (or 6 GHz if router+adapter support it), AP in line-of-sight, pick the least-congested channel from a scan, and A/B evening probes before/after.",
+      "evidence": "Gateway probe over Wi-Fi: median 4.1 ms, p95 41.5 ms, jitter 7.2 ms, loss 0.24%. Delay appears before traffic even leaves the house, so the ISP and game server are not the (only) problem.",
+      "confidence": "high",
+      "risk": "low - reversible, nothing weakened",
+      "category": "network"
+    },
+    {
+      "title": "Cap or schedule GameUpdater during matches",
+      "action": "Pause it before ranked, cap its upload in its own settings, or schedule it outside match hours. Do not disable Windows Update/Defender for this -- use their bandwidth/schedule settings if the hog is Delivery Optimisation.",
+      "evidence": "GameUpdater was uploading ~17.5 Mbps (evenings 19:00-23:00), which on a typical Indian home uplink is enough to fill the queue and spike game ping.",
+      "confidence": "high",
+      "risk": "low - reversible, nothing weakened",
+      "category": "network"
+    },
+    {
+      "title": "Evening congestion pattern: SQM + evidence, not plan upgrade first",
+      "action": "Compare loaded vs idle evening probes to split household load (SQM fixes it) from ISP congestion (evidence pack + escalation). Test one late-night session: if 1am is clean and 9pm is not, it's congestion somewhere -- find which side of the gateway via gateway probes.",
+      "evidence": "Evening p95 is +113.5 ms vs rest of day (median +24.4 ms).",
+      "confidence": "medium",
+      "risk": "low - reversible, nothing weakened",
+      "category": "network"
+    }
+  ],
+  "data_quality": {
+    "sections": {
+      "boot": "measured",
+      "memory": "measured",
+      "network": "measured",
+      "idle": "measured",
+      "budgets": "measured",
+      "drift": "measured"
+    },
+    "counts": {
+      "boots": 45,
+      "memory_samples": 1176,
+      "startup_entries": 6,
+      "network_samples": 8400,
+      "idle_processes": 13
+    },
+    "caveats": [
+      "Culprit seconds overlap (parallel work): they rank culprits, they are not promised savings.",
+      "ICMP probes proxy UDP game traffic; comparisons are trustworthy, absolute values approximate.",
+      "A no-data section means not measured, never healthy.",
+      "Recommendations are advice only; nothing was applied."
+    ]
+  }
+}

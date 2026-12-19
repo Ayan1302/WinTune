@@ -1,0 +1,629 @@
+{
+  "schema_version": 1,
+  "kind": "wintune-isp-evidence-pack",
+  "generated": "2026-12-19T04:56:32",
+  "synthetic": true,
+  "connection": {},
+  "sample_count": 8400,
+  "timespan": {
+    "first": "2026-12-05T15:00:00",
+    "last": "2026-12-18T21:13:00"
+  },
+  "mediums": [
+    "wifi"
+  ],
+  "verdict": {
+    "primary_suspect": "local-link",
+    "isp_escalation_warranted": false,
+    "headline": "Problem starts inside the house: fix the local link first.",
+    "reasons": [
+      "Gateway idle jitter/loss shows the problem starts inside the house.",
+      "Bufferbloat grade F (+188.3 ms p95 under load, cloudflare-dns): home queueing under household load, with background upload from GameUpdater, CloudBackup. Fix is SQM (CAKE/fq_codel) on the router and/or capping the uploader -- not an ISP line fault, and not claimed as one."
+    ],
+    "recommended_ask": "No ISP action requested yet: the evidence localises the problem inside the home. Fix the local link and enable SQM / cap the background uploader for the bufferbloat above, then re-measure with the same endpoints and hours.",
+    "not_claiming": [
+      "We do not attribute in-home Wi-Fi/cable jitter to the ISP."
+    ]
+  },
+  "gateway_check": {
+    "measured": true,
+    "clean": false,
+    "idle": {
+      "samples": 1120,
+      "lost": 2,
+      "loss_pct": 0.18,
+      "median_ms": 4.1,
+      "mean_ms": 6.6,
+      "p95_ms": 30.6,
+      "p99_ms": 64.8,
+      "min_ms": 1.0,
+      "max_ms": 87.7,
+      "jitter_ms": 5.7,
+      "mad_ms": 0.7,
+      "spike_rate_pct": 4.7,
+      "grade": "D"
+    },
+    "verdict": "Gateway idle is NOT clean (median 4.1 ms, p95 30.6 ms, jitter 5.7 ms, loss 0.18%, n=1120): delay/loss appears inside the house (Wi-Fi/cable/router) before the ISP path starts. Fix the local link first -- Ethernet, AP placement/channel -- then re-measure."
+  },
+  "endpoints": [
+    {
+      "endpoint": "cloudflare-dns",
+      "all": {
+        "samples": 1680,
+        "lost": 8,
+        "loss_pct": 0.48,
+        "median_ms": 15.1,
+        "mean_ms": 43.6,
+        "p95_ms": 139.9,
+        "p99_ms": 219.5,
+        "min_ms": 8.5,
+        "max_ms": 315.3,
+        "jitter_ms": 17.9,
+        "mad_ms": 2.4,
+        "spike_rate_pct": 31.3,
+        "grade": "F"
+      },
+      "idle": {
+        "samples": 1120,
+        "lost": 0,
+        "loss_pct": 0.0,
+        "median_ms": 14.0,
+        "mean_ms": 14.0,
+        "p95_ms": 16.9,
+        "p99_ms": 18.0,
+        "min_ms": 9.0,
+        "max_ms": 19.7,
+        "jitter_ms": 1.9,
+        "mad_ms": 1.2,
+        "spike_rate_pct": 0.0,
+        "grade": "A"
+      },
+      "loaded": {
+        "samples": 560,
+        "lost": 8,
+        "loss_pct": 1.43,
+        "median_ms": 97.5,
+        "mean_ms": 103.6,
+        "p95_ms": 205.2,
+        "p99_ms": 245.4,
+        "min_ms": 8.5,
+        "max_ms": 315.3,
+        "jitter_ms": 47.5,
+        "mad_ms": 22.8,
+        "spike_rate_pct": 20.5,
+        "grade": "F"
+      }
+    },
+    {
+      "endpoint": "cs2-mumbai",
+      "all": {
+        "samples": 1680,
+        "lost": 15,
+        "loss_pct": 0.89,
+        "median_ms": 22.4,
+        "mean_ms": 50.4,
+        "p95_ms": 147.1,
+        "p99_ms": 218.5,
+        "min_ms": 12.9,
+        "max_ms": 279.4,
+        "jitter_ms": 18.0,
+        "mad_ms": 2.9,
+        "spike_rate_pct": 31.3,
+        "grade": "F"
+      },
+      "idle": {
+        "samples": 1120,
+        "lost": 0,
+        "loss_pct": 0.0,
+        "median_ms": 21.0,
+        "mean_ms": 21.0,
+        "p95_ms": 24.5,
+        "p99_ms": 25.9,
+        "min_ms": 12.9,
+        "max_ms": 28.0,
+        "jitter_ms": 2.6,
+        "mad_ms": 1.5,
+        "spike_rate_pct": 0.0,
+        "grade": "A"
+      },
+      "loaded": {
+        "samples": 560,
+        "lost": 15,
+        "loss_pct": 2.68,
+        "median_ms": 102.7,
+        "mean_ms": 110.8,
+        "p95_ms": 207.8,
+        "p99_ms": 246.0,
+        "min_ms": 15.0,
+        "max_ms": 279.4,
+        "jitter_ms": 46.3,
+        "mad_ms": 22.3,
+        "spike_rate_pct": 21.7,
+        "grade": "F"
+      }
+    },
+    {
+      "endpoint": "gateway",
+      "all": {
+        "samples": 1680,
+        "lost": 4,
+        "loss_pct": 0.24,
+        "median_ms": 4.1,
+        "mean_ms": 7.4,
+        "p95_ms": 41.5,
+        "p99_ms": 67.1,
+        "min_ms": 1.0,
+        "max_ms": 98.4,
+        "jitter_ms": 7.2,
+        "mad_ms": 0.7,
+        "spike_rate_pct": 6.0,
+        "grade": "E"
+      },
+      "idle": {
+        "samples": 1120,
+        "lost": 2,
+        "loss_pct": 0.18,
+        "median_ms": 4.1,
+        "mean_ms": 6.6,
+        "p95_ms": 30.6,
+        "p99_ms": 64.8,
+        "min_ms": 1.0,
+        "max_ms": 87.7,
+        "jitter_ms": 5.7,
+        "mad_ms": 0.7,
+        "spike_rate_pct": 4.7,
+        "grade": "D"
+      },
+      "loaded": {
+        "samples": 560,
+        "lost": 2,
+        "loss_pct": 0.36,
+        "median_ms": 4.2,
+        "mean_ms": 8.8,
+        "p95_ms": 46.7,
+        "p99_ms": 69.4,
+        "min_ms": 1.7,
+        "max_ms": 98.4,
+        "jitter_ms": 10.3,
+        "mad_ms": 0.8,
+        "spike_rate_pct": 8.4,
+        "grade": "F"
+      }
+    },
+    {
+      "endpoint": "valorant-mumbai",
+      "all": {
+        "samples": 1680,
+        "lost": 12,
+        "loss_pct": 0.71,
+        "median_ms": 20.5,
+        "mean_ms": 48.5,
+        "p95_ms": 147.1,
+        "p99_ms": 217.8,
+        "min_ms": 13.2,
+        "max_ms": 270.7,
+        "jitter_ms": 18.3,
+        "mad_ms": 3.0,
+        "spike_rate_pct": 31.3,
+        "grade": "F"
+      },
+      "idle": {
+        "samples": 1120,
+        "lost": 0,
+        "loss_pct": 0.0,
+        "median_ms": 19.1,
+        "mean_ms": 19.1,
+        "p95_ms": 22.7,
+        "p99_ms": 24.1,
+        "min_ms": 13.2,
+        "max_ms": 25.3,
+        "jitter_ms": 2.4,
+        "mad_ms": 1.5,
+        "spike_rate_pct": 0.0,
+        "grade": "A"
+      },
+      "loaded": {
+        "samples": 560,
+        "lost": 12,
+        "loss_pct": 2.14,
+        "median_ms": 101.7,
+        "mean_ms": 108.5,
+        "p95_ms": 201.5,
+        "p99_ms": 229.6,
+        "min_ms": 14.6,
+        "max_ms": 270.7,
+        "jitter_ms": 47.1,
+        "mad_ms": 22.2,
+        "spike_rate_pct": 21.9,
+        "grade": "F"
+      }
+    },
+    {
+      "endpoint": "valorant-singapore",
+      "all": {
+        "samples": 1680,
+        "lost": 11,
+        "loss_pct": 0.65,
+        "median_ms": 55.1,
+        "mean_ms": 81.4,
+        "p95_ms": 174.9,
+        "p99_ms": 253.0,
+        "min_ms": 36.9,
+        "max_ms": 323.2,
+        "jitter_ms": 19.5,
+        "mad_ms": 6.3,
+        "spike_rate_pct": 31.2,
+        "grade": "F"
+      },
+      "idle": {
+        "samples": 1120,
+        "lost": 0,
+        "loss_pct": 0.0,
+        "median_ms": 51.9,
+        "mean_ms": 52.0,
+        "p95_ms": 59.3,
+        "p99_ms": 61.9,
+        "min_ms": 36.9,
+        "max_ms": 67.2,
+        "jitter_ms": 5.0,
+        "mad_ms": 3.2,
+        "spike_rate_pct": 0.0,
+        "grade": "C"
+      },
+      "loaded": {
+        "samples": 560,
+        "lost": 11,
+        "loss_pct": 1.96,
+        "median_ms": 133.3,
+        "mean_ms": 141.4,
+        "p95_ms": 236.2,
+        "p99_ms": 277.4,
+        "min_ms": 41.5,
+        "max_ms": 323.2,
+        "jitter_ms": 45.5,
+        "mad_ms": 21.2,
+        "spike_rate_pct": 22.4,
+        "grade": "F"
+      }
+    }
+  ],
+  "idle_vs_loaded": {
+    "worst": {
+      "endpoint": "cloudflare-dns",
+      "idle": {
+        "samples": 1120,
+        "lost": 0,
+        "loss_pct": 0.0,
+        "median_ms": 14.0,
+        "mean_ms": 14.0,
+        "p95_ms": 16.9,
+        "p99_ms": 18.0,
+        "min_ms": 9.0,
+        "max_ms": 19.7,
+        "jitter_ms": 1.9,
+        "mad_ms": 1.2,
+        "spike_rate_pct": 0.0,
+        "grade": "A"
+      },
+      "loaded": {
+        "samples": 560,
+        "lost": 8,
+        "loss_pct": 1.43,
+        "median_ms": 97.5,
+        "mean_ms": 103.6,
+        "p95_ms": 205.2,
+        "p99_ms": 245.4,
+        "min_ms": 8.5,
+        "max_ms": 315.3,
+        "jitter_ms": 47.5,
+        "mad_ms": 22.8,
+        "spike_rate_pct": 20.5,
+        "grade": "F"
+      },
+      "delta_median_ms": 83.5,
+      "delta_p95_ms": 188.3,
+      "grade": "F"
+    },
+    "by_endpoint": {
+      "cloudflare-dns": {
+        "idle": {
+          "samples": 1120,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 14.0,
+          "mean_ms": 14.0,
+          "p95_ms": 16.9,
+          "p99_ms": 18.0,
+          "min_ms": 9.0,
+          "max_ms": 19.7,
+          "jitter_ms": 1.9,
+          "mad_ms": 1.2,
+          "spike_rate_pct": 0.0,
+          "grade": "A"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 8,
+          "loss_pct": 1.43,
+          "median_ms": 97.5,
+          "mean_ms": 103.6,
+          "p95_ms": 205.2,
+          "p99_ms": 245.4,
+          "min_ms": 8.5,
+          "max_ms": 315.3,
+          "jitter_ms": 47.5,
+          "mad_ms": 22.8,
+          "spike_rate_pct": 20.5,
+          "grade": "F"
+        },
+        "delta_median_ms": 83.5,
+        "delta_p95_ms": 188.3,
+        "grade": "F"
+      },
+      "cs2-mumbai": {
+        "idle": {
+          "samples": 1120,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 21.0,
+          "mean_ms": 21.0,
+          "p95_ms": 24.5,
+          "p99_ms": 25.9,
+          "min_ms": 12.9,
+          "max_ms": 28.0,
+          "jitter_ms": 2.6,
+          "mad_ms": 1.5,
+          "spike_rate_pct": 0.0,
+          "grade": "A"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 15,
+          "loss_pct": 2.68,
+          "median_ms": 102.7,
+          "mean_ms": 110.8,
+          "p95_ms": 207.8,
+          "p99_ms": 246.0,
+          "min_ms": 15.0,
+          "max_ms": 279.4,
+          "jitter_ms": 46.3,
+          "mad_ms": 22.3,
+          "spike_rate_pct": 21.7,
+          "grade": "F"
+        },
+        "delta_median_ms": 81.7,
+        "delta_p95_ms": 183.3,
+        "grade": "F"
+      },
+      "gateway": {
+        "idle": {
+          "samples": 1120,
+          "lost": 2,
+          "loss_pct": 0.18,
+          "median_ms": 4.1,
+          "mean_ms": 6.6,
+          "p95_ms": 30.6,
+          "p99_ms": 64.8,
+          "min_ms": 1.0,
+          "max_ms": 87.7,
+          "jitter_ms": 5.7,
+          "mad_ms": 0.7,
+          "spike_rate_pct": 4.7,
+          "grade": "D"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 2,
+          "loss_pct": 0.36,
+          "median_ms": 4.2,
+          "mean_ms": 8.8,
+          "p95_ms": 46.7,
+          "p99_ms": 69.4,
+          "min_ms": 1.7,
+          "max_ms": 98.4,
+          "jitter_ms": 10.3,
+          "mad_ms": 0.8,
+          "spike_rate_pct": 8.4,
+          "grade": "F"
+        },
+        "delta_median_ms": 0.1,
+        "delta_p95_ms": 16.1,
+        "grade": "C"
+      },
+      "valorant-mumbai": {
+        "idle": {
+          "samples": 1120,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 19.1,
+          "mean_ms": 19.1,
+          "p95_ms": 22.7,
+          "p99_ms": 24.1,
+          "min_ms": 13.2,
+          "max_ms": 25.3,
+          "jitter_ms": 2.4,
+          "mad_ms": 1.5,
+          "spike_rate_pct": 0.0,
+          "grade": "A"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 12,
+          "loss_pct": 2.14,
+          "median_ms": 101.7,
+          "mean_ms": 108.5,
+          "p95_ms": 201.5,
+          "p99_ms": 229.6,
+          "min_ms": 14.6,
+          "max_ms": 270.7,
+          "jitter_ms": 47.1,
+          "mad_ms": 22.2,
+          "spike_rate_pct": 21.9,
+          "grade": "F"
+        },
+        "delta_median_ms": 82.6,
+        "delta_p95_ms": 178.8,
+        "grade": "F"
+      },
+      "valorant-singapore": {
+        "idle": {
+          "samples": 1120,
+          "lost": 0,
+          "loss_pct": 0.0,
+          "median_ms": 51.9,
+          "mean_ms": 52.0,
+          "p95_ms": 59.3,
+          "p99_ms": 61.9,
+          "min_ms": 36.9,
+          "max_ms": 67.2,
+          "jitter_ms": 5.0,
+          "mad_ms": 3.2,
+          "spike_rate_pct": 0.0,
+          "grade": "C"
+        },
+        "loaded": {
+          "samples": 560,
+          "lost": 11,
+          "loss_pct": 1.96,
+          "median_ms": 133.3,
+          "mean_ms": 141.4,
+          "p95_ms": 236.2,
+          "p99_ms": 277.4,
+          "min_ms": 41.5,
+          "max_ms": 323.2,
+          "jitter_ms": 45.5,
+          "mad_ms": 21.2,
+          "spike_rate_pct": 22.4,
+          "grade": "F"
+        },
+        "delta_median_ms": 81.4,
+        "delta_p95_ms": 176.9,
+        "grade": "F"
+      }
+    },
+    "grade_scale": "A <5 ms, B <15, C <30, D <60, F >=60 (+p95 loaded vs idle)",
+    "note": "Loaded latency measures queueing when the link is saturated. It diagnoses bufferbloat/SQM need; by itself it does not incriminate the ISP."
+  },
+  "evening_degradation": {
+    "evening": {
+      "evening": {
+        "samples": 2240,
+        "lost": 0,
+        "loss_pct": 0.0,
+        "median_ms": 20.0,
+        "mean_ms": 26.6,
+        "p95_ms": 56.2,
+        "p99_ms": 59.9,
+        "min_ms": 9.0,
+        "max_ms": 64.4,
+        "jitter_ms": 19.4,
+        "mad_ms": 4.3,
+        "spike_rate_pct": 16.8,
+        "grade": "E"
+      },
+      "rest_of_day": {
+        "samples": 2240,
+        "lost": 0,
+        "loss_pct": 0.0,
+        "median_ms": 20.1,
+        "mean_ms": 26.5,
+        "p95_ms": 55.6,
+        "p99_ms": 59.4,
+        "min_ms": 9.0,
+        "max_ms": 67.2,
+        "jitter_ms": 19.2,
+        "mad_ms": 4.3,
+        "spike_rate_pct": 15.8,
+        "grade": "E"
+      },
+      "median_delta_ms": -0.1,
+      "p95_delta_ms": 0.6
+    },
+    "change_point": null,
+    "basis": "idle samples only, external endpoints"
+  },
+  "background_upload": [
+    {
+      "process": "GameUpdater",
+      "upload_mbps": 17.5,
+      "download_mbps": 2.0,
+      "when": "evenings 19:00-23:00"
+    },
+    {
+      "process": "CloudBackup",
+      "upload_mbps": 3.0,
+      "download_mbps": 0.2,
+      "when": "evenings"
+    },
+    {
+      "process": "Browser",
+      "upload_mbps": 0.4,
+      "download_mbps": 6.0,
+      "when": "evenings"
+    }
+  ],
+  "traceroutes": [
+    {
+      "label": "valorant-mumbai (synthetic example)",
+      "hops": [
+        {
+          "hop": 1,
+          "host": "<gateway>",
+          "ip": "<gateway>",
+          "median_ms": 2.0,
+          "timeout": false
+        },
+        {
+          "hop": 2,
+          "host": "<gateway>",
+          "ip": "<gateway>",
+          "median_ms": 9.0,
+          "timeout": false
+        },
+        {
+          "hop": 3,
+          "host": "Request timed out.",
+          "ip": null,
+          "median_ms": null,
+          "timeout": true
+        },
+        {
+          "hop": 4,
+          "host": "example-mumbai.isp.net (203.0.113.9",
+          "ip": "203.0.113.9",
+          "median_ms": 21.0,
+          "timeout": false
+        }
+      ],
+      "biggest_step": {
+        "from_hop": 2,
+        "to_hop": 4,
+        "host": "example-mumbai.isp.net (203.0.113.9",
+        "ip": "203.0.113.9",
+        "delta_ms": 12.0,
+        "median_ms": 21.0
+      },
+      "final_median_ms": 21.0,
+      "notes": [
+        "Hop(s) [3] did not answer ICMP. That usually means rate-limiting/filtering at that router, not that traffic dies there -- later hops answering proves forwarding works. We do not claim otherwise.",
+        "No single hop adds a large sustained step; latency accumulates gradually, which points away from one bad peering hop."
+      ]
+    }
+  ],
+  "audit_summary": {
+    "medium": "wifi",
+    "wifi_band": "5 GHz",
+    "wifi_signal_dbm": -68,
+    "mtu": 1500,
+    "network_profile": "Private"
+  },
+  "methodology": [
+    "ICMP probes are a proxy for UDP game traffic: comparisons (idle vs loaded, evening vs day, gateway vs external) are trustworthy, single absolute values are approximate.",
+    "Medians/p95/jitter (mean absolute successive difference) and loss are reported with sample counts; no claim rests on a handful of pings.",
+    "Evening = 19:00-23:59 local time as logged.",
+    "Bufferbloat grade from loaded-vs-idle p95 delta: A <5 ms, B <15, C <30, D <60, F >=60."
+  ],
+  "collect_next": [
+    "Re-probe after any change with the same endpoints/hours and A/B the result before claiming it helped."
+  ]
+}

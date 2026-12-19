@@ -16,6 +16,18 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
         --audit data/network-audit.json --html network.html
     python -m wintune_next network-ab --before before.csv --after after.csv
     python -m wintune_next network-myths
+    python -m wintune_next --version
+    python -m wintune_next report --demo --out demo
+        # unified health report: health-report.json + dashboard.html
+    python -m wintune_next report data/ --out out/
+        # same, from a data dir (boots.csv, memory.csv, probes, ...)
+    python -m wintune_next evidence --demo --out demo
+    python -m wintune_next evidence --probes data/network-probes.csv \
+        --audit data/network-audit.json --out evidence/
+        # ISP/SQM evidence pack: evidence-pack.md + .json
+    python -m wintune_next profile list
+    python -m wintune_next profile show gaming
+    python -m wintune_next profile diff gaming --config config/wintune.json
 """
 from __future__ import annotations
 
@@ -25,7 +37,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from . import __version__
 from . import config as cfgmod
+from . import evidence as evidencemod
+from . import profiles as profilesmod
+from . import report as reportmod
 from .dashboard import render_dashboard
 from .io import read_boots, read_json, read_memory
 from .memory import analyse_memory
@@ -33,7 +49,9 @@ from .network import (EXPERIMENT_PROTOCOL, MYTHS, analyse_network,
                       compare_ab, generate_network_demo, read_probes)
 from .benchmark import PROTOCOL as BENCH_PROTOCOL, compare_benchmarks
 from .budgets import budget_report
-from .bundle import diff_bundles, import_plan, validate_bundle
+from .bundle import (BundleError, diff_bundles, export_bundle,
+                     import_bundle, import_plan,
+                     round_trip_validate, validate_bundle)
 from .declarative import drift as drift_report, plan as declarative_plan
 from .idle import audit_idle
 from .network_dashboard import render_network_dashboard
@@ -82,9 +100,193 @@ def _print_recommendations(recs: list[dict]) -> None:
         print(f"   Risk:     {r['risk']}")
 
 
+def _cmd_profile(args) -> int:
+    """profile list|show|diff, plus the legacy --config/--name form."""
+    positional = list(args.profile_args or [])
+    action = positional[0] if positional else None
+    name = (positional[1] if len(positional) > 1 else None) or args.name
+    try:
+        if action in (None, "list") and not name:
+            profiles = profilesmod.list_profiles()
+            if args.json:
+                print(json.dumps(profiles, indent=2))
+            else:
+                for profile in profiles:
+                    print(f"{profile['name']}: {profile['description']}")
+                    print(f"  moves: {', '.join(profile['keys'])}")
+            return 0
+        if action == "show" or (action not in ("diff", "list")
+                                and not args.config):
+            profile = profilesmod.get_profile(name or action)
+            if args.json:
+                print(json.dumps(profile, indent=2))
+            else:
+                print(f"{profile['name']}: {profile['description']}")
+                print(f"When: {profile['when_to_use']}")
+                print("Desired-state delta:")
+                print(json.dumps(profile["delta"], indent=2))
+                print("Protected keys a profile can never change: "
+                      + ", ".join(profile["protected_keys"]))
+            return 0
+        # diff (explicit, bare name with --config, or legacy form)
+        profile_name = name or (action if action != "diff" else None)
+        if not profile_name:
+            print("profile diff needs a profile name "
+                  "(balanced|gaming|battery)", file=sys.stderr)
+            return 2
+        if not args.config:
+            print("profile diff needs --config config/wintune.json",
+                  file=sys.stderr)
+            return 2
+        diff = profilesmod.profile_diff(read_json(args.config),
+                                        profile_name)
+        if args.json:
+            print(json.dumps(diff, indent=2, default=str))
+        else:
+            print(f"Profile '{profile_name}' would change:")
+            print("\n".join(f"  {line}" for line in diff["lines"])
+                  or "  (nothing -- already converged)")
+            if diff["refused_protected"]:
+                print("Refused (protected): "
+                      + ", ".join(diff["refused_protected"]))
+        if diff["problems"]:
+            print("Resulting config problems:")
+            for problem in diff["problems"]:
+                print(f"  - {problem}")
+            return 1
+        return 0
+    except profilesmod.ProfileError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+
+
+def _cmd_report(args) -> int:
+    """Unified health report, or the legacy structured JSON export."""
+    data_dir = args.data_dir_opt or args.data_dir
+    unified = bool(args.demo or data_dir or args.probes or args.idle
+                   or args.desired or args.series
+                   or (args.out and not args.out.endswith(".json")))
+    if not unified:
+        if not (args.boots and args.config):
+            print("report needs --demo, a data dir, or the legacy "
+                  "--boots/--config pair", file=sys.stderr)
+            return 2
+        text = json.dumps(_full_report(args), indent=2)
+        if args.out:
+            Path(args.out).write_text(text, encoding="utf-8")
+            print(f"Report written to {args.out}"
+                  + (" (redacted)" if args.redact else ""))
+        else:
+            print(text)
+        return 0
+
+    if args.demo:
+        report = reportmod.demo_health_report()
+    else:
+        kwargs = reportmod.load_data_dir(data_dir) if data_dir else {}
+        # Explicit files override whatever the data dir provided.
+        if args.boots:
+            kwargs["boots"], _ = read_boots(args.boots)
+        if args.memory:
+            kwargs["memory_rows"], _ = read_memory(args.memory)
+        if args.startup:
+            kwargs["startup"] = read_json(args.startup)
+        if args.config:
+            kwargs["config"] = read_json(args.config)
+        if args.probes:
+            kwargs["network_samples"], _ = read_probes(args.probes)
+        if args.audit:
+            kwargs["audit"] = read_json(args.audit)
+        if args.background:
+            kwargs["background"] = read_json(args.background)
+        if args.idle:
+            kwargs["idle_processes"] = read_json(args.idle)
+        if args.desired:
+            kwargs["desired"] = read_json(args.desired)
+        if args.current:
+            kwargs["current"] = read_json(args.current)
+        if args.series:
+            kwargs["budget_series"] = read_json(args.series)
+        kwargs.setdefault("source", "cli")
+        report = reportmod.build_health_report(
+            redact=not args.no_redact, **kwargs)
+
+    out = Path(args.out or ".")
+    if out.suffix == ".json":
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        html_path = out.parent / args.dashboard_name
+        html_path.write_text(reportmod.render_health_dashboard(report),
+                             encoding="utf-8")
+        paths = {"json": out, "html": html_path}
+    else:
+        paths = reportmod.write_health_report(
+            report, out, dashboard_name=args.dashboard_name)
+    verdict = report["verdict"]
+    print(f"[{verdict['status']}] {verdict['headline']}")
+    print(f"Budgets: {verdict['budgets_score']}; "
+          f"drift: {report['drift']['verdict']}")
+    print(f"Health report written to {paths['json']} and {paths['html']}"
+          + (" (redacted)" if report["redacted"] else ""))
+    return 0
+
+
+def _cmd_evidence(args) -> int:
+    """ISP/SQM evidence pack from probes (or the synthetic demo)."""
+    synthetic = bool(args.demo)
+    traceroutes = []
+    if args.demo:
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = generate_network_demo(Path(tmp) / "network")
+            samples, _ = read_probes(paths["probes"])
+            audit = read_json(paths["audit"])
+            background = read_json(paths["background"])
+        traceroutes.append({
+            "label": "valorant-mumbai (synthetic example)",
+            "text": " 1  2 ms  3 ms  2 ms  192.168.1.1\n"
+                    " 2  9 ms  10 ms  9 ms  10.0.0.1\n"
+                    " 3  * * * Request timed out.\n"
+                    " 4  21 ms  22 ms  21 ms  "
+                    "example-mumbai.isp.net (203.0.113.9)\n"})
+    elif args.data_dir or args.probes:
+        kwargs = (reportmod.load_data_dir(args.data_dir)
+                  if args.data_dir else {})
+        samples = kwargs.get("network_samples") or []
+        audit = kwargs.get("audit") or {}
+        background = kwargs.get("background") or []
+        if args.probes:
+            samples, _ = read_probes(args.probes)
+        if args.audit:
+            audit = read_json(args.audit)
+        if args.background:
+            background = read_json(args.background)
+    else:
+        print("evidence needs --demo, --data-dir DIR, or "
+              "--probes network-probes.csv", file=sys.stderr)
+        return 2
+    for trace_path in args.traceroute or []:
+        traceroutes.append({
+            "label": Path(trace_path).stem,
+            "text": Path(trace_path).read_text(encoding="utf-8-sig")})
+    pack = evidencemod.build_evidence_pack(
+        samples, audit, background, traceroutes=traceroutes,
+        synthetic=synthetic)
+    paths = evidencemod.write_evidence_pack(pack, args.out)
+    verdict = pack["verdict"]
+    print(f"[{verdict['primary_suspect']}] {verdict['headline']}")
+    print(f"ISP escalation warranted: "
+          f"{'yes' if verdict['isp_escalation_warranted'] else 'no'}")
+    print(f"Evidence pack written to {paths['markdown']} and "
+          f"{paths['json']}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="wintune-next",
                                 description="WinTune analytics prototype (read-only)")
+    p.add_argument("--version", action="version",
+                   version=f"wintune-next {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def common(sp, *names):
@@ -97,14 +299,54 @@ def main(argv: list[str] | None = None) -> int:
     common(sp, "boots", "memory", "startup", "config")
     sp = sub.add_parser("validate", help="validate wintune.json")
     common(sp, "config")
-    sp = sub.add_parser("profile", help="preview a named profile diff")
-    common(sp, "config")
-    sp.add_argument("--name", required=True, choices=sorted(cfgmod.PROFILES))
-    sp = sub.add_parser("report", help="structured JSON report export")
-    common(sp, "boots", "memory", "startup", "config")
-    sp.add_argument("--out")
+    sp = sub.add_parser("profile",
+                        help="machine profiles: list | show NAME | "
+                             "diff NAME --config CFG "
+                             "(legacy: --config CFG --name NAME)")
+    sp.add_argument("profile_args", nargs="*",
+                    help="list, show NAME, diff NAME, or just NAME")
+    sp.add_argument("--config")
+    sp.add_argument("--name")
+    sp.add_argument("--json", action="store_true",
+                    help="machine-readable output")
+    sp = sub.add_parser("report",
+                        help="unified health report (JSON + HTML "
+                             "dashboard); legacy JSON export with "
+                             "--boots/--config/--out FILE.json")
+    sp.add_argument("data_dir", nargs="?",
+                    help="directory with boots.csv/memory.csv/"
+                         "network-probes.csv/... (or use --demo)")
+    sp.add_argument("--demo", action="store_true",
+                    help="synthetic data, every section populated")
+    sp.add_argument("--data-dir", dest="data_dir_opt")
+    sp.add_argument("--boots"); sp.add_argument("--memory")
+    sp.add_argument("--startup"); sp.add_argument("--config")
+    sp.add_argument("--probes"); sp.add_argument("--audit")
+    sp.add_argument("--background")
+    sp.add_argument("--idle", help="idle process snapshot JSON")
+    sp.add_argument("--desired"); sp.add_argument("--current")
+    sp.add_argument("--series", help="budget metric series JSON")
+    sp.add_argument("--out",
+                    help="output directory (health-report.json + "
+                         "dashboard.html); legacy: a .json file")
+    sp.add_argument("--dashboard-name", default="dashboard.html")
     sp.add_argument("--redact", action="store_true",
-                    help="scrub usernames/paths/machine names for sharing")
+                    help="scrub usernames/paths/machine names for "
+                         "sharing (default for the health report)")
+    sp.add_argument("--no-redact", action="store_true",
+                    help="keep identifying details (stays on this "
+                         "machine only)")
+    sp = sub.add_parser("evidence",
+                        help="ISP/SQM evidence pack (Markdown + JSON)")
+    sp.add_argument("--demo", action="store_true",
+                    help="synthetic sample network data")
+    sp.add_argument("--data-dir")
+    sp.add_argument("--probes"); sp.add_argument("--audit")
+    sp.add_argument("--background")
+    sp.add_argument("--traceroute", action="append", default=[],
+                    help="tracert/traceroute text file (repeatable)")
+    sp.add_argument("--out", default=".",
+                    help="output directory or evidence-pack.md path")
     sp = sub.add_parser("dashboard", help="dashboard v2 HTML")
     common(sp, "boots", "memory", "startup", "config")
     sp.add_argument("--out", default="dashboard.html")
@@ -128,9 +370,11 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("budgets", help="SLO compliance from metric series JSON")
     sp.add_argument("--series", required=True)
     sp = sub.add_parser("bundle", help="validate/diff/import-plan a bundle")
-    sp.add_argument("action", choices=["validate", "diff", "import-plan"])
+    sp.add_argument("action", choices=["validate", "diff", "import-plan",
+                                       "round-trip", "export", "import"])
     sp.add_argument("--bundle", required=True); sp.add_argument("--other")
     sp.add_argument("--current"); sp.add_argument("--installed", default="")
+    sp.add_argument("--out", help="export destination path")
     sp = sub.add_parser("benchmark", help="before/after benchmark verdicts (JSON metric lists)")
     sp.add_argument("--before", required=True); sp.add_argument("--after", required=True)
     sp = sub.add_parser("idle-audit", help="idle footprint audit from process JSON")
@@ -139,6 +383,13 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--dir", default="demo")
 
     args = p.parse_args(argv)
+
+    if args.cmd == "profile":
+        return _cmd_profile(args)
+    if args.cmd == "report":
+        return _cmd_report(args)
+    if args.cmd == "evidence":
+        return _cmd_evidence(args)
 
     if args.cmd == "network-myths":
         for m in MYTHS:
@@ -221,7 +472,35 @@ def main(argv: list[str] | None = None) -> int:
         return 1 if report["breaches"] else 0
 
     if args.cmd == "bundle":
+        if args.action == "import":
+            try:
+                bundle = import_bundle(args.bundle)
+            except BundleError as exc:
+                print(str(exc), file=sys.stderr)
+                return 1
+            print(f"Bundle '{bundle.get('name')}' OK: format "
+                  f"v{bundle.get('bundle_version', bundle.get('schema_version'))}, "
+                  f"{len(bundle.get('apps', []))} apps, profiles "
+                  f"{bundle.get('profiles') or []}.")
+            return 0
         bundle = read_json(args.bundle)
+        if args.action == "round-trip":
+            check = round_trip_validate(bundle)
+            print("Round-trip OK: bundle survives export/import "
+                  "unchanged." if check["ok"] else
+                  "\n".join(check["problems"]))
+            return 0 if check["ok"] else 1
+        if args.action == "export":
+            if not args.out:
+                print("bundle export needs --out PATH", file=sys.stderr)
+                return 2
+            try:
+                written = export_bundle(bundle, args.out)
+            except BundleError as exc:
+                print(str(exc), file=sys.stderr)
+                return 1
+            print(f"Bundle exported to {written}")
+            return 0
         if args.action == "validate":
             problems = validate_bundle(bundle)
             print("\n".join(problems) if problems else "Bundle OK.")
@@ -288,20 +567,6 @@ def main(argv: list[str] | None = None) -> int:
         print("Config OK.")
         return 0
 
-    if args.cmd == "profile":
-        cfg = read_json(args.config)
-        merged = cfgmod.apply_profile(cfg, args.name)
-        problems = cfgmod.validate_config(merged)
-        lines = cfgmod.diff_config(cfg, merged)
-        print(f"Profile '{args.name}' would change:")
-        print("\n".join(f"  {line}" for line in lines) or "  (nothing)")
-        if problems:
-            print("Resulting config problems:")
-            for problem in problems:
-                print(f"  - {problem}")
-            return 1
-        return 0
-
     if args.cmd == "analyze":
         boots, skipped = read_boots(args.boots)
         summary = summarise_boots(boots)
@@ -322,16 +587,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "recommend":
         report = _full_report(args)
         _print_recommendations(report["recommendations"])
-        return 0
-
-    if args.cmd == "report":
-        text = json.dumps(_full_report(args), indent=2)
-        if args.out:
-            Path(args.out).write_text(text, encoding="utf-8")
-            print(f"Report written to {args.out}"
-                  + (" (redacted)" if args.redact else ""))
-        else:
-            print(text)
         return 0
 
     if args.cmd == "dashboard":
