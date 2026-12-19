@@ -232,7 +232,7 @@ function Get-WTNetworkAudit {
     <# .SYNOPSIS Read-only network audit in the shape the Python
        analytics expect (wintune_next/network.py recommend_network). #>
     param($Config, [switch]$BenchmarkDns)
-    if (-not $Config) { try { $Config = Get-WTConfig } catch { $Config = $null } }
+    if (-not $Config) { $Config = Get-WTConfig -Optional }
 
     $adapters = @()
     $gateway = $null; $dnsServers = @(); $mtu = $null
@@ -297,27 +297,32 @@ function Get-WTNetworkAudit {
 
     # Delivery Optimisation: report peer sharing; the fix offered is
     # bandwidth limits in Settings, never disabling Windows Update.
-    $doPeer = $null
-    try {
-        $doKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Config'
-        $mode = (Get-ItemProperty -Path $doKey -Name DODownloadMode `
-                     -ErrorAction Stop).DODownloadMode
-        # 0 = HTTP only, 1/2/3 = peering modes.
-        $doPeer = ($mode -in 1, 2, 3)
-    } catch { }
+    # Missing key/value = Windows default, not an error. Guard with
+    # Test-Path + SilentlyContinue: -ErrorAction Stop inside try/catch
+    # still lands in transcripts as a TerminatingError (v1.0.2 noise).
+    $doPeer = $null; $doNote = 'default (key absent)'
+    $doKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\DeliveryOptimization\Config'
+    if (Test-Path $doKey) {
+        $doProps = Get-ItemProperty -Path $doKey -ErrorAction SilentlyContinue
+        if ($doProps -and $null -ne $doProps.DODownloadMode) {
+            # 0 = HTTP only, 1/2/3 = peering modes.
+            $doPeer = ($doProps.DODownloadMode -in 1, 2, 3)
+            $doNote = "DODownloadMode=$($doProps.DODownloadMode)"
+        }
+    }
 
     # Game Mode / HAGS are already reported by lib/Gaming.ps1; repeated
     # here so the network audit JSON is self-contained for Python.
     $gameMode = $null; $hags = $null
     try {
         $gm = Get-ItemProperty 'HKCU:\Software\Microsoft\GameBar' `
-                  -Name AutoGameModeEnabled -ErrorAction Stop
-        $gameMode = ($gm.AutoGameModeEnabled -ne 0)
+                  -Name AutoGameModeEnabled -ErrorAction SilentlyContinue
+        $gameMode = if ($gm) { $gm.AutoGameModeEnabled -ne 0 } else { $true }
     } catch { $gameMode = $true }  # Windows default is on
     try {
         $gd = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers' `
-                  -Name HwSchMode -ErrorAction Stop
-        $hags = ($gd.HwSchMode -eq 2)
+                  -Name HwSchMode -ErrorAction SilentlyContinue
+        $hags = ($gd -and $gd.HwSchMode -eq 2)
     } catch { $hags = $false }
 
     $dnsMedian = $null; $dnsBench = @()
@@ -339,7 +344,7 @@ function Get-WTNetworkAudit {
         network_profile = $profile
         nic = [ordered]@{ allow_turn_off = $allowTurnOff }
         advanced = $advanced
-        delivery_optimisation = [ordered]@{ peer_sharing = $doPeer }
+        delivery_optimisation = [ordered]@{ peer_sharing = $doPeer; note = $doNote }
         game_mode = $gameMode
         hags = $hags
         gateway = $gateway
@@ -380,7 +385,7 @@ function Invoke-WTNetworkProbe {
         [string]$OutCsv = (Join-Path (Get-WTPath 'data') 'network-probes.csv'),
         $Config
     )
-    if (-not $Config) { try { $Config = Get-WTConfig } catch { $Config = $null } }
+    if (-not $Config) { $Config = Get-WTConfig -Optional }
     $audit = Get-WTNetworkAudit -Config $Config
     $endpoints = Get-WTNetworkEndpoints -Config $Config -Gateway $audit.gateway
     $medium = if ($audit.wifi.connected) { 'wifi' } else { 'ethernet' }
@@ -438,8 +443,9 @@ function Invoke-WTBufferbloatTest {
         $grade = if ($delta -lt 5) { 'A' } elseif ($delta -lt 15) { 'B' }
                  elseif ($delta -lt 30) { 'C' } elseif ($delta -lt 60) { 'D' }
                  else { 'F' }
-        Write-Host ("{0,-22} idle p95 {1} ms -> loaded p95 {2} ms  (+{3} ms, bufferbloat grade {4})" -f `
-            $name, $i.P95Ms, $l.P95Ms, $delta, $grade)
+        $sign = if ($delta -ge 0) { '+' } else { '' }
+        Write-Host ("{0,-22} idle p95 {1} ms -> loaded p95 {2} ms  ({3}{4} ms, bufferbloat grade {5})" -f `
+            $name, $i.P95Ms, $l.P95Ms, $sign, $delta, $grade)
     }
 }
 
@@ -641,7 +647,17 @@ function Invoke-WTNetwork {
     Write-Host "Game Mode: $($audit.game_mode)  HAGS: $($audit.hags)  (see also: gaming)"
     Write-Host "NIC power saving (allow turn off): $($audit.nic.allow_turn_off)"
     Write-Host "Advanced (reported only): $($audit.advanced | ConvertTo-Json -Compress)"
-    Write-Host "Delivery Optimisation peer sharing: $($audit.delivery_optimisation.peer_sharing)"
+    $doText = if ($null -ne $audit.delivery_optimisation.peer_sharing) {
+        $audit.delivery_optimisation.peer_sharing
+    } else { $audit.delivery_optimisation.note }
+    Write-Host "Delivery Optimisation peer sharing: $doText"
+    if ($audit.dns.benchmark -and @($audit.dns.benchmark).Count -gt 0) {
+        Write-Host 'DNS benchmark (menus/logins/browsing speed, NOT in-game ping):'
+        foreach ($b in $audit.dns.benchmark) {
+            $ms = if ($null -ne $b.MedianMs) { "$($b.MedianMs) ms" } else { 'no reply' }
+            Write-Host ("  {0,-10} median {1}  failures {2}" -f $b.Server, $ms, $b.Failures)
+        }
+    }
     Write-Host ''
     Write-Host 'Next steps:'
     Write-Host '  Invoke-WTNetworkProbe -Count 100 -Load idle     # baseline'

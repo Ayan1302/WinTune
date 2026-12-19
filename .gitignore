@@ -18,6 +18,11 @@ build/
 TestResults.xml
 
 # --- WinTune runtime state (machine-local, never commit) ---
+# Your personal config (collect-results.ps1 creates it from
+# examples/balanced.json on first run) and laptop-check output:
+# gitignored so `git pull` updates never conflict with them.
+wintune.json
+results.txt
 data/
 backups/
 journals/

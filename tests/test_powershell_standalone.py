@@ -212,5 +212,51 @@ class TestPowerShellStandalone(unittest.TestCase):
                     f"(depth {depth}): {line}")
 
 
+class TestCleanRealHardwareOutput(unittest.TestCase):
+    """v1.0.3 guards: the first full successful laptop run was buried
+    in error noise -- caught throws and -ErrorAction Stop registry
+    reads are recorded as TerminatingErrors in PowerShell
+    transcripts, and the Python analysis output never arrived."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.common = (LIB / "Common.ps1").read_text(
+            encoding="utf-8", errors="replace")
+        cls.network = (LIB / "Network.ps1").read_text(
+            encoding="utf-8", errors="replace")
+        cls.collect = (ROOT / "collect-results.ps1").read_text(
+            encoding="utf-8", errors="replace")
+
+    def test_config_optional_fallback_no_throw(self):
+        self.assertIn("function Get-WTDefaultConfig", self.common)
+        self.assertIn("[switch]$Optional", self.common)
+        # Read-only paths must use the fallback, not catch a throw.
+        self.assertIn("Get-WTConfig -Optional", self.network)
+        self.assertNotIn("try { $Config = Get-WTConfig }", self.network)
+
+    def test_delivery_optimisation_key_guarded(self):
+        self.assertIn("Test-Path $doKey", self.network)
+        self.assertIn("default (key absent)", self.network)
+        self.assertNotIn("DODownloadMode `\n                     -ErrorAction Stop",
+                         self.network)
+
+    def test_dns_benchmark_is_printed(self):
+        self.assertIn("DNS benchmark", self.network)
+        self.assertIn("NOT in-game ping", self.network)
+
+    def test_collect_results_creates_config_and_captures_analysis(self):
+        self.assertIn("examples\\balanced.json", self.collect)
+        self.assertIn("gitignored", self.collect)
+        # Analysis output captured + echoed + saved + exit checked.
+        self.assertIn("network-analysis.txt", self.collect)
+        self.assertIn("$LASTEXITCODE", self.collect)
+        self.assertIn("'-u'", self.collect)
+
+    def test_personal_config_and_results_gitignored(self):
+        gitignore = (ROOT / ".gitignore").read_text(encoding="utf-8")
+        self.assertIn("\nwintune.json\n", gitignore)
+        self.assertIn("\nresults.txt\n", gitignore)
+
+
 if __name__ == "__main__":
     unittest.main()

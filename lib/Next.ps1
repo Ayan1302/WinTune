@@ -84,7 +84,13 @@ function Test-WTConfig {
       fully-tested version); keep the two schemas in sync.
     #>
     param($Config)
-    if (-not $Config) { $Config = Get-WTConfig }
+    if (-not $Config) {
+        # No config yet is a finding, not a terminating error.
+        if (-not (Get-WTConfigPath)) {
+            return @('no wintune.json yet: Copy-Item .\examples\balanced.json .\wintune.json')
+        }
+        $Config = Get-WTConfig
+    }
     $problems = New-Object System.Collections.ArrayList
     $known = @{
         startup       = @('disable', 'keep')

@@ -38,7 +38,7 @@ function Invoke-WTPython {
         Write-Host "Python not found. Install it from python.org (tick 'Add python.exe to PATH'), then re-run."
         return
     }
-    & $script:PyExe @($script:PyArgs + $PyCallArgs)
+    & $script:PyExe @($script:PyArgs + @('-u') + $PyCallArgs)
 }
 
 function Invoke-Step {
@@ -85,6 +85,17 @@ if ($missingFunctions.Count -gt 0) {
 }
 Write-Host "Modules loaded OK (verified: $($requiredFunctions -join ', '))."
 
+# First run? Create wintune.json from the balanced example so every
+# step has a real config. It is gitignored, so `git pull` updates
+# will never conflict with it, and it is yours to edit.
+if (-not (Get-WTConfigPath)) {
+    $example = Join-Path $root 'examples\balanced.json'
+    if (Test-Path $example) {
+        Copy-Item $example (Join-Path $root 'wintune.json')
+        Write-Host "Created wintune.json from examples\balanced.json (edit it to customise; it is gitignored)."
+    }
+}
+
 try {
     Invoke-Step 'Python version' { Invoke-WTPython @('--version') }
     Invoke-Step 'WinTune version' { Invoke-WTPython @('-m', 'wintune_next', '--version') }
@@ -117,10 +128,27 @@ try {
         $probes = Join-Path $root 'data\network-probes.csv'
         $auditJson = Join-Path $root 'data\network-audit.json'
         if ((Test-Path $probes) -and (Test-Path $auditJson)) {
-            Invoke-WTPython @('-m', 'wintune_next', 'network-analyze',
+            # Capture explicitly and echo line by line: in v1.0.2 this
+            # section came out blank in results.txt even though the
+            # same command prints fine when run by hand. Writing each
+            # line with Write-Host puts it in the transcript for sure,
+            # and the text copy survives even if the transcript does not.
+            $analysisArgs = @('-m', 'wintune_next', 'network-analyze',
                 '--probes', $probes, '--audit', $auditJson,
                 '--out', (Join-Path $root 'data\network-report.json'),
                 '--html', (Join-Path $root 'data\network-dashboard.html'))
+            if ($script:PyExe) {
+                $analysisOut = & $script:PyExe @($script:PyArgs + @('-u') + $analysisArgs) 2>&1
+                $analysisExit = $LASTEXITCODE
+                $analysisLines = @($analysisOut | ForEach-Object { "$_" })
+                foreach ($line in $analysisLines) { Write-Host $line }
+                $analysisLines | Set-Content -Path (Join-Path $root 'data\network-analysis.txt') -Encoding UTF8
+                if ($analysisExit -ne 0) {
+                    Write-Host "Analysis exited with code $analysisExit -- send results.txt back, the output above shows why." -ForegroundColor Yellow
+                }
+            } else {
+                Write-Host "Python not found, so the analysis cannot run. Install it from python.org, then re-run."
+            }
         } else {
             Write-Host "Probe/audit files missing, so there is nothing to analyse yet."
         }

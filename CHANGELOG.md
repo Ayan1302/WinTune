@@ -5,6 +5,40 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.0.3] - 2026-12-19
+
+First full successful real-hardware run: 121/121 tests, audit + probe
++ bufferbloat completed end to end, 880 probe samples, bufferbloat
+grade A on the gateway/anycast endpoints. The remaining issues were
+noise, not failures -- this release cleans the output up.
+
+### Fixed
+
+- **"No wintune.json found" TerminatingErrors.** The network audit
+  and probe treated config as optional by catching a throw, but
+  PowerShell transcripts record even caught throws, so a successful
+  run looked broken. `Get-WTConfig -Optional` now returns built-in
+  defaults with one friendly note per session, and
+  `collect-results.ps1` creates `wintune.json` from
+  `examples\balanced.json` on first run (gitignored, so `git pull`
+  never conflicts with it; `results.txt` is gitignored too).
+- **Delivery Optimisation registry error.** A missing
+  `DeliveryOptimization\Config` key is the Windows default, not a
+  fault. It is now guarded with `Test-Path` and reported as
+  "default (key absent)" instead of a TerminatingError. Same
+  treatment for the Game Mode / HAGS registry reads.
+- **Blank analysis section in results.txt.** The Python
+  network-analyze output never reached the transcript.
+  `collect-results.ps1` now runs Python unbuffered (`-u`), captures
+  the analysis output explicitly, echoes it line by line, saves
+  `data\network-analysis.txt`, and reports a non-zero exit code
+  instead of silence.
+- **DNS benchmark now printed.** `-BenchmarkDns` computed the table
+  and saved it to the audit JSON but never showed it;
+  `Invoke-WTNetwork` prints it (labelled menus/logins speed, not
+  in-game ping). Bufferbloat deltas also format negative values
+  correctly instead of "+-10.1 ms".
+
 ## [1.0.2] - 2026-12-19
 
 Second real-hardware run, second real bug found — the process works.

@@ -93,12 +93,40 @@ function Get-WTConfigPath {
     return $null
 }
 
+function Get-WTDefaultConfig {
+    # Built-in defaults used when there is no wintune.json yet, so the
+    # read-only audit/probe paths work on a fresh download with zero
+    # setup. Mirrors examples\balanced.json's network section; game
+    # endpoints stay empty (never hardcode rotating server addresses).
+    [pscustomobject]@{
+        network = [pscustomobject]@{
+            enabled = $true; probeCount = 100; probeIntervalSec = 0.2
+            bufferbloatTest = $true; dnsBenchmark = $true
+            endpoints = @()
+        }
+    }
+}
+
 function Get-WTConfig {
-    # Load and parse the user's config. Throws with beginner instructions
-    # when there is none -- callers that treat config as optional (the
-    # network audit) catch this and carry on with defaults.
+    # Load and parse the user's config.
+    # Default: throws with beginner instructions when there is none --
+    # right for apply paths, which must never guess. With -Optional
+    # (read-only audit/probe paths) it returns built-in defaults and
+    # prints ONE friendly note per session instead. No throw: even a
+    # caught throw is recorded as a TerminatingError in transcripts,
+    # which made a successful v1.0.2 run look broken.
+    param([switch]$Optional)
     $path = Get-WTConfigPath
     if (-not $path) {
+        if ($Optional) {
+            if (-not $script:WTConfigNoteShown) {
+                $script:WTConfigNoteShown = $true
+                Write-Host ("Note: no wintune.json yet, using built-in " +
+                    "defaults. To customise: Copy-Item " +
+                    ".\examples\balanced.json .\wintune.json")
+            }
+            return Get-WTDefaultConfig
+        }
         throw ("No wintune.json found. Copy an example to get started: " +
                "Copy-Item .\examples\balanced.json .\wintune.json")
     }
