@@ -254,7 +254,7 @@ mid-apply leaves a journal, not a mystery.
 | **Processes** (`lib/Processes.ps1`, `process-audit`) | Census by category, svchost/browser explanation, realistic target, safe autostart reductions | 🆕 New in 1.1.x — CI-tested, first real laptop run done, polish in 1.1.3 |
 | **Duplicates** (`lib/Duplicates.ps1`, `duplicates-analyze` / `duplicates-plan`) | Verified duplicates (size + SHA256, sample-then-full), keep-one reasoning, quarantine with undo — never auto-delete | 🆕 New in 1.4.0; scan fixes in 1.4.1/1.4.2 after laptop runs |
 | **Relocation** (`lib/Relocate.ps1`, `relocate-plan`) | Move a heavy folder off the Desktop: dry-run, journal-first, verified, shortcut left behind, undo — cross-drive refused by default | 🆕 New in 1.5.0 |
-| **Boot + startup** (`wintune_next/stats.py`, `recommend.py`) | Boot regression/change-point detection, culprit ranking, memory-leak slopes, idle footprint audit | ✅ Implemented, demo-verified |
+| **Boot + startup** (`lib/Boot.ps1`, `boot-audit`) | Real boot durations + named degradation culprits from Diagnostics-Performance, Fast Startup reported (never flipped), startup inventory with protected/caution/disable/delay verdicts, journal-first autostart apply with undo — services never touched | 🆕 New in 1.6.0 |
 | **Declarative** (`lib/Declarative.ps1`, `declarative.py`) | Desired state as code: plan/diff, journal-first apply, verified undo, drift severity | ✅ Implemented |
 | **Budgets** (`wintune_next/budgets.py`) | Performance SLOs (boot, idle RAM/CPU, jitter, bufferbloat…) with breach attribution | ✅ Implemented |
 | **Bundle / bootstrap** (`lib/Bootstrap.ps1`, `bundle.py`) | Reproducibility bundle (config + winget apps + settings); fresh-install bootstrap, dry-run default | ✅ Implemented |

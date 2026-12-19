@@ -40,6 +40,8 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
     python -m wintune_next duplicates-plan --scan duplicates-scan.json
     python -m wintune_next duplicates-myths
     python -m wintune_next relocate-plan --input relocate.json
+    python -m wintune_next boot-audit --audit boot-audit.json
+    python -m wintune_next boot-myths
 """
 from __future__ import annotations
 
@@ -74,6 +76,7 @@ from .processes import (PROCESS_MYTHS, analyse_processes,
 from .duplicates import (DUPLICATE_MYTHS, analyse_duplicates,
                          duplicates_plan, format_duplicates_report)
 from .relocate import format_relocate_report, validate_relocation
+from .boot import BOOT_MYTHS, analyse_boot, format_boot_report
 from .storage import (STORAGE_MYTHS, analyse_documents,
                       analyse_drive, drive_plan, format_drive_report,
                       analyse_storage, documents_plan,
@@ -370,6 +373,20 @@ def _cmd_memory_storage(args) -> int:
                         {"analysis": analysis, "plan": plan})
             print(f"\nJSON written to {args.json_out}")
         return 0
+    if args.cmd == "boot-myths":
+        for m in BOOT_MYTHS:
+            print(f"- Myth: {m['myth']}\n  Truth: {m['truth']}\n")
+        return 0
+    if args.cmd == "boot-audit":
+        audit = _read_json_dict(args.audit)
+        if audit is None:
+            return 2
+        result = analyse_boot(audit)
+        print(format_boot_report(result))
+        if args.json_out:
+            _write_json(args.json_out, result)
+            print(f"\nJSON written to {args.json_out}")
+        return 0
     if args.cmd == "process-myths":
         for m in PROCESS_MYTHS:
             print(f"- Myth: {m['myth']}\n  Truth: {m['truth']}\n")
@@ -618,6 +635,13 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("duplicates-myths",
                         help="auto-delete duplicate-finder myths, "
                              "debunked")
+    sp = sub.add_parser("boot-audit",
+                        help="boot + startup audit from audit JSON")
+    sp.add_argument("--audit", required=True)
+    sp.add_argument("--json-out")
+    sp = sub.add_parser("boot-myths",
+                        help="registry-cleaner/boot-booster myths, "
+                             "debunked")
     sp = sub.add_parser("process-myths",
                         help="process-count/service-disabling myths, "
                              "debunked")
@@ -638,7 +662,8 @@ def main(argv: list[str] | None = None) -> int:
                     "duplicates-analyze", "duplicates-plan",
                     "duplicates-myths", "relocate-plan",
                     "memory-myths", "storage-myths",
-                    "process-audit", "process-myths"):
+                    "process-audit", "process-myths",
+                    "boot-audit", "boot-myths"):
         return _cmd_memory_storage(args)
 
     if args.cmd == "network-myths":

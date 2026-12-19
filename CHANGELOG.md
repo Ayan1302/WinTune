@@ -5,6 +5,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.6.0] - 2026-12-19
+
+### Added
+
+- **Boot + startup measurement** (`lib/Boot.ps1`): the last
+  unmeasured pillar. `Get-WTBootAudit` is read-only: last boot /
+  uptime, boot-duration history and named degradation culprits
+  from `Microsoft-Windows-Diagnostics-Performance/Operational`
+  (events 100-110; empty/unreadable log reported honestly with
+  the admin-shell hint instead of an invented number), Fast
+  Startup state reported with trade-offs and never flipped, and
+  a startup inventory (Run keys, Startup folders, non-Microsoft
+  logon scheduled tasks) classified by the shared categoriser
+  plus a boot verdict -- protected / caution (sync clients,
+  vendor hardware panels, password managers, VPNs: recommend-
+  only, never auto-planned) / disable-candidate (launchers,
+  chat, music, clip tools) / delay-candidate (updaters,
+  helpers) / leave / investigate. Recommendations rank by
+  resident RAM with explicit estimate honesty (logon contention,
+  not a serial sum). Applying reuses the journal-first Run-value
+  machinery (`Invoke-WTProcessReductionPlan`): dry-run default,
+  verified removal, exact undo; Startup-folder/task entries are
+  guidance only. No service-changing code path exists (static
+  test). Beginner collector `collect-boot.ps1` writes
+  `data\boot-results.txt` + `data\boot-audit.json`, Python
+  mirror `wintune_next/boot.py` + `boot-audit` / `boot-myths`
+  CLI, docs in `docs/boot.md`.
+
 ## [1.5.0] - 2026-12-19
 
 ### Added
