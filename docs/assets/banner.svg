@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img">
+<rect width="1200" height="320" rx="18" fill="#0b1220"/>
+
+<circle cx="120" cy="160" r="62" fill="none" stroke="#22d3ee" stroke-width="10"/>
+<path d="M92 118 L112 202 L132 140 L148 202" fill="none" stroke="#22d3ee" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="220" y="150" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="84" font-weight="700" fill="#e6edf3">WinTune</text>
+<text x="224" y="205" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="30" fill="#94a3b8">Declarative, reproducible Windows optimisation.</text>
+<text x="224" y="252" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="30" font-weight="600" fill="#22d3ee">Measure. Decide. Apply with undo. Watch drift.</text>
+<text x="224" y="292" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="22" fill="#64748b">Not a debloater. Evidence over myths.</text>
+</svg>

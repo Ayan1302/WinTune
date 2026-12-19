@@ -11,45 +11,9 @@ reversible", never "uninstall it" or "kill the service".
 """
 from __future__ import annotations
 
-import fnmatch
 from dataclasses import dataclass
 
-ESSENTIAL = [
-    "*defender*", "*msmpeng*", "*securityhealth*", "*lsass*", "*csrss*",
-    "*winlogon*", "*dwm*", "*explorer*", "*svchost*", "*services*",
-    "*searchindexer*", "*trustedinstaller*", "*wuauserv*",
-    "*memory compression*", "*system*", "*registry*", "*fontdrvhost*",
-    "*sihost*", "*taskhostw*", "*ctfmon*", "*audiodg*",
-]
-BLOAT_CANDIDATES = [
-    "*updater*", "*update service*", "*tray*", "*helper*",
-    "*prelaunch*", "*boost*", "*optimizer*", "*cleaner*",
-    "*telemetry*", "*analytics*", "*crashpad*", "*cef*",
-    "*adobe*genuine*", "*officeclicktorun*", "*edge*background*",
-]
-# Known user-chosen categories: recognised, respected, only sized.
-USER_CHOSEN_HINTS = [
-    "*discord*", "*spotify*", "*steam*", "*riot*", "*whatsapp*",
-    "*onedrive*", "*code*", "*chrome*", "*firefox*", "*edge*",
-    "*wallpaper*", "*lghub*", "*vantage*", "*claude*",
-]
-
-
-def _matches(name: str, patterns: list[str]) -> bool:
-    n = name.lower()
-    return any(fnmatch.fnmatch(n, p) for p in patterns)
-
-
-def categorise(name: str, publisher: str = "") -> str:
-    if _matches(name, ESSENTIAL):
-        return "essential"
-    if _matches(name, BLOAT_CANDIDATES):
-        return "bloat-candidate"
-    if _matches(name, USER_CHOSEN_HINTS):
-        return "user-chosen"
-    if publisher.lower().startswith("microsoft"):
-        return "essential"   # OS component we don't recognise by name
-    return "unknown"
+from .categories import categorise  # noqa: F401  (shared, re-exported)
 
 
 @dataclass
@@ -74,7 +38,8 @@ def audit_idle(processes: list[dict]) -> dict:
         name = str(proc.get("name", "unknown"))
         ram = float(proc.get("ram_mb") or 0)
         cpu = float(proc.get("cpu_pct") or 0)
-        category = categorise(name, str(proc.get("publisher", "")))
+        category = categorise(name, str(proc.get("publisher", "")),
+                              str(proc.get("category", "")))
         bucket = totals.setdefault(category, {"count": 0, "ram_mb": 0.0,
                                               "cpu_pct": 0.0})
         bucket["count"] += 1
@@ -82,7 +47,8 @@ def audit_idle(processes: list[dict]) -> dict:
         bucket["cpu_pct"] += cpu
         if category == "essential":
             suggestion = "Essential OS/security. Sized for honesty; never touched."
-        elif category == "bloat-candidate" and (ram >= 50 or cpu >= 0.5):
+        elif category in ("bloat-candidate", "background-helper") \
+                and (ram >= 50 or cpu >= 0.5):
             suggestion = ("Candidate to delay/disable its startup entry via "
                           "config (reversible, dry-run first). Do not "
                           "uninstall or disable services for this.")
@@ -100,7 +66,8 @@ def audit_idle(processes: list[dict]) -> dict:
         bucket["cpu_pct"] = round(bucket["cpu_pct"], 2)
     total_ram = sum(f.ram_mb for f in findings)
     actionable = [f for f in findings
-                  if f.category == "bloat-candidate"
+                  if f.category in ("bloat-candidate",
+                                    "background-helper")
                   and (f.ram_mb >= 50 or f.cpu_pct >= 0.5)]
     return {
         "process_count": len(findings),
@@ -115,5 +82,5 @@ def audit_idle(processes: list[dict]) -> dict:
             f"{len(findings)} processes; essential Windows floor "
             f"{totals.get('essential', {}).get('ram_mb', 0)} MB; "
             f"{round(sum(f.ram_mb for f in actionable))} MB is "
-            f"bloat-candidate and reversible via startup config."),
+            f"helper/bloat-candidate and reversible via startup config."),
     }

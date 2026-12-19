@@ -27,30 +27,13 @@ from __future__ import annotations
 
 import re
 
-from .idle import categorise as _idle_categorise
-
-CATEGORIES = ("essential", "driver-hardware", "user-chosen",
-              "background-helper", "bloat-candidate", "unknown")
-
-# Mirrors lib/GameMode.ps1's $script:WTProtectedProcesses (the same
-# list ApplyGate.ps1 duplicates), plus shell/compression processes
-# that are equally never suggested against. Names are normalised:
-# lower-case, no ".exe".
-PROTECTED = frozenset({
-    # GameMode.ps1 / ApplyGate.ps1 list, verbatim.
-    "system", "idle", "registry", "smss", "csrss", "wininit",
-    "winlogon", "services", "lsass", "svchost", "dwm", "explorer",
-    "audiodg", "fontdrvhost", "wudfhost", "msmpeng", "msmpengcp",
-    "nissrv", "securityhealthservice", "securityhealthsystray",
-    "mpdefendercoreservice", "mssense", "sense", "searchindexer",
-    "spoolsv", "conhost",
-    # Equally untouchable shell/security/compression processes.
-    "memory compression", "secure system", "system idle process",
-    "lsaiso", "sgrmbroker", "trustedinstaller", "sihost",
-    "taskhostw", "ctfmon", "runtimebroker",
-    "startmenuexperiencehost", "shellexperiencehost", "searchhost",
-    "textinputhost", "applicationframehost",
-})
+from .categories import (BROWSERS as _BROWSERS,
+                         CATEGORIES,
+                         ELECTRON_APPS as _ELECTRON,
+                         PROTECTED,
+                         categorise as _categorise,
+                         is_protected,
+                         normalise_name as _normalise)
 
 PROCESS_MYTHS = [
     {"myth": "A tuned Windows should run only ~50 processes; "
@@ -186,46 +169,6 @@ def _num(value, default=0.0) -> float:
         return default
 
 
-def _normalise(name: str) -> str:
-    n = str(name or "unknown").strip().lower()
-    if n.endswith(".exe"):
-        n = n[:-4]
-    return n or "unknown"
-
-
-def is_protected(name: str) -> bool:
-    return _normalise(name) in PROTECTED
-
-
-_DRIVER_HINTS = ("nvidia", "nvcontainer", "amd", "radeon", "intel",
-                 "realtek", "logitech", "lghub", "razer", "corsair",
-                 "icue", "armoury", "asus", "dell", "lenovo",
-                 "vantage", "hp ", "synaptics", "elan", "wacom")
-_HELPER_HINTS = ("updater", "update service", "tray", "helper",
-                 "crashpad", "prelaunch", "telemetry", "analytics",
-                 "cef", "background")
-# Exact normalised names only: substring matching would claim
-# SearchIndexer ("arc") and EdgeBackground as browser processes.
-_BROWSERS = frozenset({"chrome", "msedge", "firefox", "brave",
-                       "opera", "vivaldi", "arc"})
-_ELECTRON = frozenset({"discord", "slack", "teams", "ms-teams",
-                       "code", "spotify", "whatsapp", "notion",
-                       "obsidian", "telegram", "signal", "element",
-                       "figma", "1password"})
-
-
-def _infer_category(name: str, publisher: str = "") -> str:
-    n = _normalise(name)
-    if n in PROTECTED:
-        return "essential"
-    if any(h in n for h in _DRIVER_HINTS):
-        return "driver-hardware"
-    if any(h in n for h in _HELPER_HINTS):
-        return "background-helper"
-    category = _idle_categorise(name, publisher)
-    return category if category in CATEGORIES else "unknown"
-
-
 def _normalise_groups(census: dict, autostart: set[str]) -> list[dict]:
     """Validate/merge census groups; protected always wins."""
     merged: dict[str, dict] = {}
@@ -237,7 +180,7 @@ def _normalise_groups(census: dict, autostart: set[str]) -> list[dict]:
         protected = bool(raw.get("protected")) or key in PROTECTED
         category = str(raw.get("category", "")).strip().lower()
         if category not in CATEGORIES:
-            category = _infer_category(name, str(raw.get("publisher", "")))
+            category = _categorise(name, str(raw.get("publisher", "")))
         if protected:
             category = "essential"
         entry = merged.get(key)
@@ -332,9 +275,13 @@ def analyse_processes(census: dict) -> dict:
             f"Floor {floor} = essential + driver/hardware instances "
             "that a working Windows needs. Reducible "
             f"{reducible} = autostart bloat/helper instances only. "
-            f"Realistic target {target_low}-{target_high}: trimming "
-            "half to all of the autostart helpers, never a fantasy "
-            "number below the floor."),
+            + ("Already at the realistic target: nothing safe to "
+               "trim. The remaining count is Windows, drivers and "
+               "apps you chose -- leave it alone."
+               if reducible == 0 else
+               f"Realistic target {target_low}-{target_high}: "
+               "trimming half to all of the autostart helpers, "
+               "never a fantasy number below the floor.")),
     }
 
     if not total:
@@ -354,9 +301,13 @@ def analyse_processes(census: dict) -> dict:
             "browser and a few apps open. The count itself is not "
             "a performance metric -- idle RAM, CPU wakeups and "
             "autostart choices are. Essential+driver floor is "
-            f"{floor}; realistic target {target_low}-{target_high} "
-            "by trimming autostart helpers, not by chasing a "
-            "smaller screenshot number.")
+            f"{floor}; "
+            + ("already at the realistic target, nothing safe "
+               "to trim."
+               if reducible == 0 else
+               f"realistic target {target_low}-{target_high} by "
+               "trimming autostart helpers, not by chasing a "
+               "smaller screenshot number."))
 
     recs: list[dict] = []
 
@@ -490,10 +441,17 @@ def format_process_report(result: dict) -> str:
         lines.append(f"  {multi.get('explanation', '')}")
     target = result.get("target") or {}
     if target:
-        lines.append(f"\nRealistic target: {target.get('target_low')}-"
-                     f"{target.get('target_high')} processes "
-                     f"(floor {target.get('floor_instances')}, "
-                     f"reducible {target.get('reducible_instances')}).")
+        if target.get("reducible_instances"):
+            lines.append(
+                f"\nRealistic target: {target.get('target_low')}-"
+                f"{target.get('target_high')} processes "
+                f"(floor {target.get('floor_instances')}, "
+                f"reducible {target.get('reducible_instances')}).")
+        else:
+            lines.append(
+                "\nRealistic target: already there -- nothing "
+                f"safe to trim (floor "
+                f"{target.get('floor_instances')}, reducible 0).")
         lines.append(f"  {target.get('explanation', '')}")
     if result.get("top_by_ram"):
         lines.append("\nTop groups by RAM:")

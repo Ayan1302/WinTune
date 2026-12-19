@@ -133,7 +133,7 @@ class TestMemoryPressure(unittest.TestCase):
         self.assertEqual(cats["essential"]["working_set_mb"], 450)
         self.assertEqual(result["essential_floor_mb"], 450)
         self.assertEqual(cats["user-chosen"]["working_set_mb"], 6100)
-        self.assertEqual(cats["bloat-candidate"]["working_set_mb"], 350)
+        self.assertEqual(cats["background-helper"]["working_set_mb"], 350)
         self.assertEqual(cats["unknown"]["working_set_mb"], 700)
         self.assertEqual(result["top_processes"][0]["name"], "chrome")
 
@@ -299,9 +299,9 @@ class TestAppFlagging(unittest.TestCase):
     def test_huge_old_and_duplicate_versions_flagged(self):
         result = analyse_storage(storage_scan(), today=TODAY)
         by_name = {a["name"]: a for a in result["app_candidates"]}
-        self.assertIn("Huge Game", by_name)
-        self.assertTrue(any("huge" in r
-                            for r in by_name["Huge Game"]["reasons"]))
+        # Huge-but-current is context (largest_apps), not a candidate.
+        self.assertNotIn("Huge Game", by_name)
+        self.assertEqual(result["largest_apps"][0]["name"], "Huge Game")
         self.assertTrue(any("years ago" in r
                             for r in by_name["OldTool 1.2"]["reasons"]))
         self.assertTrue(any("versions of the same app" in r

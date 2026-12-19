@@ -5,6 +5,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.1.3] - 2026-12-19
+
+Analyser polish from the first real memory/storage/process laptop
+run (clean, no errors -- the noise was in the reporting), plus
+README images.
+
+### Fixed
+
+- **One shared process categoriser** (`wintune_next/categories.py`)
+  for memory/idle/process analysers. Brave, NVIDIA Overlay,
+  PowerShell and RuntimeBroker no longer read as "unknown" in one
+  report and correctly categorised in another; Brave can never get
+  an "identify heavy unknown process" recommendation again.
+- **Startup footprint honesty**: apps that are not currently
+  running now say so instead of a fake "0 MB"; matching improved
+  (entry name, command exe, Electron `--processStart` target, all
+  running processes not just the top-N table).
+- **Storage candidates de-noised**: Visual C++/.NET/DirectX/
+  WebView2 runtime families are whitelisted as keep/never-flag
+  (many versions side by side is correct); huge-but-current apps
+  (games) move to a separate "largest apps" context list instead
+  of review candidates; candidate list capped.
+- **Zero-impact recommendations suppressed** (e.g. recycle bin at
+  0.0 GB); cache evidence now names the actual largest caches
+  with sizes instead of the first entries in scan order.
+- **Process target wording**: when nothing is safely reducible it
+  reads "already at the realistic target; nothing safe to trim"
+  instead of a "244-244" range.
+
+### Added
+
+- README images as hand-crafted SVGs in `docs/assets/` (banner,
+  loop diagram, example grades chart, debloater comparison,
+  architecture) -- text files, self-contained, dark-theme so they
+  read in GitHub light and dark mode. Real PNG screenshots can be
+  added later via the GitHub web UI / release assets.
+
 ## [1.1.2] - 2026-12-19
 
 ### Changed

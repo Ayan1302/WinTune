@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import re
 
-from .idle import categorise
+from .categories import categorise, compact_name
 
 MEMORY_MYTHS = [
     {"myth": "A RAM cleaner/booster app makes Windows faster by "
@@ -205,7 +205,8 @@ def analyse_memory(audit: dict) -> dict:
     by_category: dict[str, dict] = {}
     for proc in audit.get("processes") or []:
         name = str(proc.get("name", "unknown"))
-        category = categorise(name, str(proc.get("publisher", "")))
+        category = categorise(name, str(proc.get("publisher", "")),
+                              str(proc.get("category", "")))
         entry = {
             "name": name,
             "copies": int(_num(proc.get("copies"), 1)) or 1,
@@ -227,13 +228,47 @@ def analyse_memory(audit: dict) -> dict:
     essential_floor = by_category.get("essential", {}) \
         .get("working_set_mb", 0)
 
-    startup = sorted(
-        ({"name": str(s.get("name", "unknown")),
-          "command": str(s.get("command", "")),
-          "ram_mb": round(_num(s.get("ram_mb"))),
-          "category": categorise(str(s.get("name", "")))}
-         for s in audit.get("startup") or []),
-        key=lambda s: -s["ram_mb"])
+    # Startup footprint: ram_mb null/0 from the collector means
+    # "no running process matched", NOT "costs 0 MB". Match against
+    # the process list ourselves (name, command exe, and the
+    # --processStart target Electron updaters use), and report
+    # not-currently-running honestly instead of a fake 0 MB.
+    ram_by_compact: dict[str, int] = {}
+    for proc in processes:
+        ram_by_compact[compact_name(proc["name"])] = \
+            proc["working_set_mb"]
+    _ALIASES = {"wallpaperengine": ("wallpaper64", "wallpaper32"),
+                "lenovovantage": ("lenovovantage", "vantage"),
+                "riotclient": ("riotclientservices", "riotclientux")}
+    startup = []
+    for s in audit.get("startup") or []:
+        name = str(s.get("name", "unknown"))
+        command = str(s.get("command", ""))
+        reported = s.get("ram_mb")
+        ram = round(_num(reported)) if reported is not None else None
+        candidates = [compact_name(name)]
+        m = re.search(r"--processStart\s+\"?([^\"\s]+)", command,
+                      re.IGNORECASE)
+        if m:
+            candidates.append(compact_name(m.group(1)))
+        for exe in re.findall(r'([^"\\/]+)\.exe\b', command,
+                              re.IGNORECASE):
+            candidates.append(compact_name(exe))
+        candidates.extend(_ALIASES.get(compact_name(name), ()))
+        matched = next((ram_by_compact[c] for c in candidates
+                        if c in ram_by_compact), None)
+        if matched is not None:
+            ram = matched
+        running = ram is not None and ram > 0
+        startup.append({
+            "name": name, "command": command,
+            "ram_mb": ram if running else None,
+            "running": running,
+            "status": (f"{ram} MB" if running
+                       else "not currently running"),
+            "category": categorise(name),
+        })
+    startup.sort(key=lambda s: -(s["ram_mb"] or 0))
 
     recs: list[dict] = []
 
@@ -246,7 +281,7 @@ def analyse_memory(audit: dict) -> dict:
 
     # Heavy autostart: delay the startup entry, never touch services.
     for entry in [s for s in startup
-                  if s["ram_mb"] >= 200
+                  if (s["ram_mb"] or 0) >= 200
                   and s["category"] != "essential"][:3]:
         rec(60 + min(entry["ram_mb"] / 20, 25),
             f"Delay heavy autostart: {entry['name']}",
@@ -446,7 +481,10 @@ def format_memory_report(result: dict) -> str:
     if result.get("startup"):
         lines.append("\nStartup footprint:")
         for entry in result["startup"][:8]:
-            lines.append(f"  {entry['name']}: {entry['ram_mb']} MB "
+            status = entry.get("status") or (
+                f"{entry['ram_mb']} MB" if entry.get("ram_mb")
+                else "not currently running")
+            lines.append(f"  {entry['name']}: {status} "
                          f"[{entry['category']}]")
     lines.append("\nRecommendations:")
     if not result.get("recommendations"):

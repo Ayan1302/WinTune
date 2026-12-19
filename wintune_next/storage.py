@@ -174,22 +174,52 @@ def _normalise_app_name(name: str) -> str:
     return " ".join(n.split())
 
 
+# Runtime/redistributable families: many versions side by side is
+# CORRECT (each app binds the version it was built against), they
+# are small, and removing them breaks installed apps. Never flag.
+_RUNTIME_PATTERNS = [
+    r"visual c\+\+.*redistributable", r"vcredist",
+    r"\.net (runtime|desktop runtime|framework)",
+    r"asp\.net core", r"directx", r"webview2 runtime",
+    r"windows sdk", r"universal crt", r"ucrt",
+    r"microsoft edge webview2",
+]
+
+
+def is_runtime_app(name: str) -> bool:
+    n = str(name or "").lower()
+    return any(re.search(pat, n) for pat in _RUNTIME_PATTERNS)
+
+
+MAX_APP_CANDIDATES = 10
+MIN_RECLAIM_MB = 50  # below this a recommendation is noise
+
+
 def _flag_apps(apps: list[dict], today: date) -> list[dict]:
+    """Review candidates only: genuinely old non-runtime apps, or
+    duplicate versions of a non-runtime app. Huge-but-current apps
+    (games) are NOT candidates -- size alone, with last-used
+    unknown, is not evidence of disuse; they are reported under
+    largest_apps instead."""
     groups: dict[str, list[dict]] = {}
     for app in apps:
+        if is_runtime_app(str(app.get("name", ""))):
+            continue
         groups.setdefault(_normalise_app_name(str(app.get("name", ""))),
                           []).append(app)
     flagged = []
     for app in apps:
         name = str(app.get("name", "unknown"))
+        if is_runtime_app(name):
+            continue
         size = _num(app.get("size_mb"))
         installed = _parse_date(app.get("install_date"))
         reasons = []
-        if size > HUGE_APP_MB:
-            reasons.append(f"huge ({_gb(size)} GB)")
         if installed and (today - installed).days > OLD_APP_DAYS:
             reasons.append(f"installed {installed.isoformat()} "
                            f"(>{OLD_APP_DAYS // 365} years ago)")
+            if size > HUGE_APP_MB:
+                reasons.append(f"and huge ({_gb(size)} GB)")
         siblings = groups.get(_normalise_app_name(name), [])
         if len(siblings) > 1:
             reasons.append(f"{len(siblings)} entries look like "
@@ -210,7 +240,21 @@ def _flag_apps(apps: list[dict], today: date) -> list[dict]:
                     f'winget uninstall --name "{safe_name}"',
             })
     flagged.sort(key=lambda a: -a["size_mb"])
-    return flagged
+    return flagged[:MAX_APP_CANDIDATES]
+
+
+def _largest_apps(apps: list[dict], limit: int = 8) -> list[dict]:
+    """Biggest installed apps, for context -- not a removal list."""
+    ranked = sorted(
+        ({"name": str(a.get("name", "unknown")),
+          "publisher": str(a.get("publisher", "")),
+          "size_mb": round(_num(a.get("size_mb"))),
+          "install_date": a.get("install_date"),
+          "runtime": is_runtime_app(str(a.get("name", "")))}
+         for a in apps),
+        key=lambda a: -a["size_mb"])
+    return [a for a in ranked
+            if a["size_mb"] > 0 and not a["runtime"]][:limit]
 
 
 def analyse_storage(scan: dict, today: date | None = None) -> dict:
@@ -283,7 +327,7 @@ def analyse_storage(scan: dict, today: date | None = None) -> dict:
     def by_size(mb):
         return 50 + min(mb / 1024 * 5, 40)  # bigger reclaim, higher rank
 
-    if reclaim_mb["old_installers"] > 0:
+    if reclaim_mb["old_installers"] >= MIN_RECLAIM_MB:
         rec(by_size(reclaim_mb["old_installers"]),
             "Quarantine old installers",
             "Move them to a quarantine folder with a journal "
@@ -297,7 +341,7 @@ def analyse_storage(scan: dict, today: date | None = None) -> dict:
             "covers the 'wait, I needed that' case.",
             "Fully reversible from the quarantine journal.",
             "high")
-    if reclaim_mb["duplicates_keep_one"] > 0:
+    if reclaim_mb["duplicates_keep_one"] >= MIN_RECLAIM_MB:
         rec(by_size(reclaim_mb["duplicates_keep_one"]),
             "Review duplicates, keep one copy",
             "For each hash group, keep the copy in the most "
@@ -311,8 +355,14 @@ def analyse_storage(scan: dict, today: date | None = None) -> dict:
             "backups, hence quarantine, not deletion.",
             "Fully reversible from the quarantine journal.",
             "medium")
-    if reclaim_mb["caches"] > 0:
-        names = ", ".join(str(c.get("name", "?")) for c in caches[:4])
+    if reclaim_mb["caches"] >= MIN_RECLAIM_MB:
+        ranked_caches = sorted(
+            (c for c in caches if _num(c.get("size_mb")) > 0),
+            key=lambda c: -_num(c.get("size_mb")))
+        names = ", ".join(
+            f"{c.get('name', '?')} "
+            f"({_gb(_num(c.get('size_mb')))} GB)"
+            for c in ranked_caches[:4])
         rec(by_size(reclaim_mb["caches"]) - 5,
             "Clear regenerable caches",
             "Clear them through each app's own settings or "
@@ -325,7 +375,7 @@ def analyse_storage(scan: dict, today: date | None = None) -> dict:
             "caches rebuild.",
             "Self-reversing: apps regenerate their caches.",
             "high")
-    if reclaim_mb["recycle_bin"] > 0:
+    if reclaim_mb["recycle_bin"] >= MIN_RECLAIM_MB:
         rec(by_size(reclaim_mb["recycle_bin"]) - 10,
             "Review, then empty the recycle bin",
             "Open the recycle bin, eyeball the contents, and "
@@ -337,7 +387,7 @@ def analyse_storage(scan: dict, today: date | None = None) -> dict:
             "Not reversible once emptied -- that is the point of "
             "reviewing first.",
             "high")
-    if reclaim_mb["large_old_files"] > 0:
+    if reclaim_mb["large_old_files"] >= MIN_RECLAIM_MB:
         rec(by_size(reclaim_mb["large_old_files"]) - 5,
             "Archive large old files",
             "Move them per the organisation plan (by category "
@@ -420,6 +470,14 @@ def analyse_storage(scan: dict, today: date | None = None) -> dict:
                             "old file), and quarantine comes before "
                             "any deletion.",
         "app_candidates": app_candidates,
+        "largest_apps": _largest_apps(scan.get("apps") or []),
+        "runtime_apps_kept": sum(
+            1 for a in scan.get("apps") or []
+            if is_runtime_app(str(a.get("name", "")))),
+        "runtime_note": "Visual C++/.NET/DirectX/WebView2 runtimes "
+                        "are never flagged: multiple versions side "
+                        "by side is correct, and removing them "
+                        "breaks installed apps.",
         "recommendations": recs,
         "myths": STORAGE_MYTHS,
     }
@@ -573,6 +631,16 @@ def format_storage_report(result: dict) -> str:
     lines.append(f"  total (upper bound): "
                  f"{result.get('total_reclaimable_gb', 0)} GB")
     lines.append(f"  {result.get('reclaimable_note', '')}")
+    if result.get("largest_apps"):
+        lines.append("\nLargest apps (context, not a removal "
+                     "list; last-used unknown):")
+        for app in result["largest_apps"]:
+            lines.append(f"  {app['name']}: "
+                         f"{round(app['size_mb'] / 1024, 2)} GB")
+    if result.get("runtime_apps_kept"):
+        lines.append(f"\n{result['runtime_apps_kept']} runtime/"
+                     "redistributable entries kept unflagged: "
+                     + result.get("runtime_note", ""))
     if result.get("app_candidates"):
         lines.append("\nApp candidates (human decision; last-used "
                      "unknown):")

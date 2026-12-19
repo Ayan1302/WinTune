@@ -132,7 +132,7 @@ class TestBenchmark(unittest.TestCase):
 class TestIdle(unittest.TestCase):
     def test_categories_and_safety(self):
         self.assertEqual(categorise("MsMpEng"), "essential")
-        self.assertEqual(categorise("ChatAppUpdater"), "bloat-candidate")
+        self.assertEqual(categorise("ChatAppUpdater"), "background-helper")
         self.assertEqual(categorise("Discord"), "user-chosen")
         self.assertEqual(categorise("MysteryProcess"), "unknown")
         result = audit_idle([

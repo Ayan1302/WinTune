@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 470" width="1200" height="470" role="img">
+<rect width="1200" height="470" rx="18" fill="#0b1220"/>
+<text x="300" y="58" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="30" font-weight="700" fill="#f87171">Cheap debloater</text>
+<text x="900" y="58" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="30" font-weight="700" fill="#22d3ee">WinTune</text>
+<line x1="600" y1="80" x2="600" y2="430" stroke="#1e293b" stroke-width="2"/>
+<text x="570" y="125" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#cbd5e1">Blind deletions + registry hacks</text>
+<text x="630" y="125" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#e6edf3">Measure first, evidence-ranked fixes</text>
+<text x="570" y="191" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#cbd5e1">Fake +312% boost claims</text>
+<text x="630" y="191" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#e6edf3">Grades, budgets and A/B verdicts</text>
+<text x="570" y="257" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#cbd5e1">No undo; hope nothing breaks</text>
+<text x="630" y="257" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#e6edf3">Journal-first apply, verified undo</text>
+<text x="570" y="323" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#cbd5e1">Disables Defender / services</text>
+<text x="630" y="323" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#e6edf3">Safety lines enforced in code + tests</text>
+<text x="570" y="389" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#cbd5e1">Placebo latency tweaks</text>
+<text x="630" y="389" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="23" fill="#e6edf3">Myths debunked, bufferbloat measured</text>
+</svg>

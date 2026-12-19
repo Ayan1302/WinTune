@@ -1,9 +1,11 @@
 # WinTune Next
 
+![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
+
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.1.2** · **MIT licence** · **181 Python tests** · **CI green**
+> **v1.1.3** · **MIT licence** · **191 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
@@ -39,6 +41,8 @@ you just want to know *why* there are 256 processes. **Not a fit if**
 you want one click that "optimises everything" — WinTune will show you
 a plan and ask first, every time.
 
+![The WinTune loop: measure, decide, apply with undo, watch drift](docs/assets/loop.svg)
+
 ## What it is NOT
 
 | The usual tool | What it does | The WinTune way |
@@ -49,6 +53,8 @@ a plan and ask first, every time.
 | **Gaming booster** | Kills services, disables security, promises FPS | Removes measured interference (upload saturation, Wi-Fi jitter, memory pressure) and proves it with A/B tests |
 | **Process killer** | Chases a fantasy "50 processes" screenshot | Explains why 230–270 is normal, computes your essential floor and a realistic target — see [docs/processes.md](docs/processes.md) |
 | **PC cleaner** | Auto-deletes "junk" files | Scans and reports; cleanup is *quarantine with a journal*, deletion stays a separate manual step — see [docs/storage.md](docs/storage.md) |
+
+![Cheap debloater vs WinTune](docs/assets/comparison.svg)
 
 ## Quickstart (beginners, Windows)
 
@@ -126,6 +132,8 @@ Output *format* below is the real analyser format, trimmed. Numbers are
 machine will produce its own.
 
 ### Network: grades, not vibes
+
+![Example network grades chart (illustrative demo data)](docs/assets/grades.svg)
 
 ```text
   cloudflare-dns: median 5.0 ms, p95 9.0 ms, jitter 1.5 ms, loss 0.0%, grade A
@@ -236,12 +244,14 @@ mid-apply leaves a journal, not a mystery.
 
 ## Module map
 
+![WinTune architecture: PowerShell modules, Python core, reports](docs/assets/architecture.svg)
+
 | Area | What it does | Status |
 |---|---|---|
 | **Network** (`lib/Network.ps1`, `wintune_next/network.py`) | Adapter/Wi-Fi/DNS/MTU/NIC audit, latency/jitter/loss grades, bufferbloat, A/B verdicts, ISP evidence pack | ✅ Hardware-verified on the author's laptop |
-| **Memory** (`lib/Memory.ps1`, `memory-audit`) | Pressure verdict, essential floor, startup cost, ranked fixes, myths debunked | 🆕 New in 1.1.x — CI-tested, first real laptop run pending |
-| **Storage** (`lib/Storage.ps1`, `storage-analyze` / `storage-plan`) | Drive pressure, reclaimable-by-category, quarantine/organisation plan with undo | 🆕 New in 1.1.x — CI-tested, first real laptop run pending |
-| **Processes** (`lib/Processes.ps1`, `process-audit`) | Census by category, svchost/browser explanation, realistic target, safe autostart reductions | 🆕 New in 1.1.x — CI-tested, first real laptop run pending |
+| **Memory** (`lib/Memory.ps1`, `memory-audit`) | Pressure verdict, essential floor, startup cost, ranked fixes, myths debunked | 🆕 New in 1.1.x — CI-tested, first real laptop run done, polish in 1.1.3 |
+| **Storage** (`lib/Storage.ps1`, `storage-analyze` / `storage-plan`) | Drive pressure, reclaimable-by-category, quarantine/organisation plan with undo | 🆕 New in 1.1.x — CI-tested, first real laptop run done, polish in 1.1.3 |
+| **Processes** (`lib/Processes.ps1`, `process-audit`) | Census by category, svchost/browser explanation, realistic target, safe autostart reductions | 🆕 New in 1.1.x — CI-tested, first real laptop run done, polish in 1.1.3 |
 | **Boot + startup** (`wintune_next/stats.py`, `recommend.py`) | Boot regression/change-point detection, culprit ranking, memory-leak slopes, idle footprint audit | ✅ Implemented, demo-verified |
 | **Declarative** (`lib/Declarative.ps1`, `declarative.py`) | Desired state as code: plan/diff, journal-first apply, verified undo, drift severity | ✅ Implemented |
 | **Budgets** (`wintune_next/budgets.py`) | Performance SLOs (boot, idle RAM/CPU, jitter, bufferbloat…) with breach attribution | ✅ Implemented |

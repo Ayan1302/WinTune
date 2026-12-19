@@ -70,6 +70,11 @@ function Get-WTStartupExeName {
        the command names no .exe (e.g. a .lnk or a script). #>
     param([string]$Command)
     if (-not $Command) { return $null }
+    # Electron updaters: "...\Update.exe" --processStart Discord.exe
+    # The running process is the processStart target, not Update.
+    $m = [regex]::Match($Command,
+        '--processStart\s+"?([^"\s\\/]+)\.exe\b', 'IgnoreCase')
+    if ($m.Success) { return $m.Groups[1].Value }
     $m = [regex]::Match($Command, '([^"\\/]+)\.exe\b', 'IgnoreCase')
     if (-not $m.Success) { return $null }
     return $m.Groups[1].Value
@@ -193,8 +198,10 @@ function Get-WTMemoryAudit {
     } catch { }
 
     $processGroups = @(Get-WTMemoryProcessGroups -Top $TopProcesses)
+    # Match startup entries against ALL running processes, not just
+    # the top-N table, or a small running app reads as "not running".
     $ramByName = @{}
-    foreach ($group in $processGroups) {
+    foreach ($group in @(Get-WTMemoryProcessGroups -Top 100000)) {
         $ramByName[$group.name.ToLowerInvariant()] = $group.working_set_mb
     }
 
@@ -207,9 +214,14 @@ function Get-WTMemoryAudit {
             foreach ($entry in @(Get-WTStartupEntries)) {
                 $exeName = Get-WTStartupExeName ([string]$entry.Command)
                 $ramMB = $null
-                if ($exeName -and
-                        $ramByName.ContainsKey($exeName.ToLowerInvariant())) {
-                    $ramMB = $ramByName[$exeName.ToLowerInvariant()]
+                # Try the command's exe, then the entry name itself
+                # ("Discord" entry vs Discord process, .exe or not).
+                foreach ($candidate in @($exeName, [string]$entry.Name)) {
+                    if ($candidate -and $ramByName.ContainsKey(
+                            $candidate.ToLowerInvariant())) {
+                        $ramMB = $ramByName[$candidate.ToLowerInvariant()]
+                        break
+                    }
                 }
                 $startup += [ordered]@{
                     name = [string]$entry.Name
