@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.4.3] - 2026-12-19
+
+### Fixed
+
+- **Organisers no longer plan shortcuts**: a drive inventory of a
+  real Desktop folder proposed moving `.lnk`/`.url` game-launcher
+  shortcuts into `Organised\Other`, which would have broken the
+  desktop icons. The drive and documents organisers now exclude
+  shortcut files (`.lnk`, `.url`) from plans entirely, listed in
+  the inventory and plan as skipped ("shortcut -- left in
+  place"); system files such as `desktop.ini` get the same
+  treatment. Python mirror applies the same rule. Regression
+  tests plant shortcuts beside a normal file in both organisers
+  and assert only the normal file is planned.
+
 ## [1.4.2] - 2026-12-19
 
 ### Fixed

@@ -281,3 +281,68 @@ Describe 'Get-WTUninstallCommands (review only)' {
         $commands[0].note | Should -Match 'not executed'
     }
 }
+
+Describe 'v1.4.3 regression: shortcuts are never organised' {
+    It 'classifies shortcuts and system files, allows normal files' {
+        Get-WTOrganiserSkipReason 'Game.lnk' |
+            Should -Be 'shortcut -- left in place'
+        Get-WTOrganiserSkipReason 'Site.URL' |
+            Should -Be 'shortcut -- left in place'
+        Get-WTOrganiserSkipReason 'desktop.ini' |
+            Should -Be 'system file -- left in place'
+        Get-WTOrganiserSkipReason 'report.pdf' |
+            Should -BeNullOrEmpty
+    }
+
+    It 'drive plan excludes shortcuts, lists them skipped' {
+        $inventory = [pscustomobject]@{
+            root = 'D:\Desktop'
+            loose_files = @(
+                [pscustomobject]@{ name = 'Game.lnk'
+                    path = 'D:\Desktop\Game.lnk'
+                    size_mb = 0.01; age_days = 5 },
+                [pscustomobject]@{ name = 'Site.url'
+                    path = 'D:\Desktop\Site.url'
+                    size_mb = 0.01; age_days = 5 },
+                [pscustomobject]@{ name = 'desktop.ini'
+                    path = 'D:\Desktop\desktop.ini'
+                    size_mb = 0.0; age_days = 5 },
+                [pscustomobject]@{ name = 'report.pdf'
+                    path = 'D:\Desktop\report.pdf'
+                    size_mb = 1.0; age_days = 5 }
+            )
+            folders = @()
+        }
+        $result = Get-WTDrivePlan -Inventory $inventory
+        $result.count | Should -Be 1
+        $result.plan[0].from | Should -Be 'D:\Desktop\report.pdf'
+        @($result.skipped | Where-Object {
+            $_.reason -eq 'shortcut -- left in place' }).Count |
+            Should -Be 2
+        @($result.skipped | Where-Object {
+            $_.name -eq 'desktop.ini' }).Count | Should -Be 1
+    }
+
+    It 'documents plan excludes shortcuts, lists them skipped' {
+        $docs = Join-Path $env:USERPROFILE 'Documents'
+        $inventory = [pscustomobject]@{
+            root = $docs
+            loose_files = @(
+                [pscustomobject]@{ name = 'Game.lnk'
+                    path = (Join-Path $docs 'Game.lnk')
+                    size_mb = 0.01; age_days = 5 },
+                [pscustomobject]@{ name = 'cv.pdf'
+                    path = (Join-Path $docs 'cv.pdf')
+                    size_mb = 0.5; age_days = 5 }
+            )
+            subfolders = @()
+        }
+        $result = Get-WTDocumentsPlan -Inventory $inventory
+        $result.count | Should -Be 1
+        $result.plan[0].from | Should -Match 'cv\.pdf$'
+        @($result.skipped | Where-Object {
+            $_.name -eq 'Game.lnk' -and
+            $_.reason -eq 'shortcut -- left in place' }).Count |
+            Should -Be 1
+    }
+}

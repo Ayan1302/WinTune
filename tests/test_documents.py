@@ -5,7 +5,8 @@ from pathlib import Path
 
 from wintune_next.storage import (analyse_documents, app_managed_reason,
                                   document_category, documents_plan,
-                                  format_documents_report)
+                                  format_documents_report,
+                                  organiser_skip_reason)
 
 ROOT = Path(__file__).resolve().parent.parent
 TODAY = date(2026, 12, 19)
@@ -73,6 +74,42 @@ class TestDocuments(unittest.TestCase):
         self.assertNotIn("desktop.ini", dests)
         self.assertTrue(all(m["reversible"] for m in plan["moves"]))
 
+
+    def test_shortcuts_and_system_files_never_planned(self):
+        # v1.4.3: the organised folder may be the actual Desktop;
+        # moving .lnk/.url shortcuts would break desktop icons.
+        inv = inventory(loose_files=[
+            {"name": "Game.lnk",
+             "path": r"C:\Users\a\Documents\Game.lnk",
+             "size_mb": 0.01, "age_days": 5},
+            {"name": "Site.url",
+             "path": r"C:\Users\a\Documents\Site.url",
+             "size_mb": 0.01, "age_days": 5},
+            {"name": "desktop.ini",
+             "path": r"C:\Users\a\Documents\desktop.ini",
+             "size_mb": 0.0, "age_days": 5},
+            {"name": "cv.pdf",
+             "path": r"C:\Users\a\Documents\cv.pdf",
+             "size_mb": 0.5, "age_days": 5},
+        ])
+        plan = documents_plan(inv, today=TODAY)
+        planned = [m["from"] for m in plan["moves"]]
+        self.assertEqual(len(planned), 1)
+        self.assertTrue(planned[0].endswith("cv.pdf"))
+        skipped = {x["name"]: x["reason"] for x in plan["skipped"]}
+        self.assertEqual(skipped["Game.lnk"],
+                         "shortcut -- left in place")
+        self.assertEqual(skipped["Site.url"],
+                         "shortcut -- left in place")
+        self.assertIn("desktop.ini", skipped)
+        analysis = analyse_documents(inv)
+        self.assertEqual(
+            {x["name"] for x in analysis["skipped_files"]},
+            {"Game.lnk", "Site.url", "desktop.ini"})
+        self.assertEqual(organiser_skip_reason("a.LNK"),
+                         "shortcut -- left in place")
+        self.assertIsNone(organiser_skip_reason("a.pdf"))
+
     def test_app_folders_skipped_even_when_named(self):
         plan = documents_plan(inventory(),
                               include_subfolder="My Games",
@@ -125,8 +162,10 @@ class TestDocumentsStaticGuards(unittest.TestCase):
         self.assertNotIn("Remove-Item", ps)
         for fn in ("Get-WTDocumentsInventory", "Get-WTDocumentsPlan",
                    "Export-WTDocumentsPlan", "Test-WTAppManagedFolder",
-                   "Get-WTDocumentCategory"):
+                   "Get-WTDocumentCategory",
+                   "Get-WTOrganiserSkipReason"):
             self.assertIn(f"function {fn}", ps)
+        self.assertIn("shortcut -- left in place", ps)
         collector = (ROOT / "collect-documents.ps1").read_text()
         self.assertIn("PRIVACY", collector)
         self.assertIn("nothing", collector.lower())

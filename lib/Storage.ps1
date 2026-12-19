@@ -521,6 +521,26 @@ function Invoke-WTStorage {
     $scan
 }
 
+
+function Get-WTOrganiserSkipReason {
+    <# .SYNOPSIS Reason a loose file must never be organised, or
+       $null. Shortcuts (.lnk/.url) are excluded entirely: a folder
+       being organised may be the actual Desktop, and moving a
+       shortcut breaks the icon it provides. System files such as
+       desktop.ini likewise stay exactly where Windows put them. #>
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Name)
+    $lower = $Name.ToLowerInvariant()
+    if ($lower -match '\.(lnk|url)$') {
+        return 'shortcut -- left in place'
+    }
+    if ($lower -in @('desktop.ini', 'thumbs.db', '.ds_store',
+                      'pagefile.sys', 'hiberfil.sys',
+                      'swapfile.sys')) {
+        return 'system file -- left in place'
+    }
+    return $null
+}
+
 # ---------------------------------------------------------------------------
 # Organisation / quarantine (the ONLY mutation surface; dry-run default)
 # ---------------------------------------------------------------------------
@@ -559,6 +579,8 @@ function Get-WTStoragePlan {
     foreach ($file in @(Get-WTOpt $Scan 'large_files' @())) {
         $from = [string](Get-WTOpt $file 'path' '')
         if (-not $from) { continue }
+        $largeName = @((ConvertTo-WTStorageNormalPath $from) -split '\\')[-1]
+        if (Get-WTOrganiserSkipReason $largeName) { continue }
         if (-not (Test-WTPathAllowedForMove $from `
                 -UserProfileRoot $UserProfileRoot)) { continue }
         $key = $from.ToLowerInvariant()
@@ -1192,6 +1214,7 @@ function Get-WTDocumentsInventory {
                         category = $category; extension = $ext
                         age_days = $ageDays
                         last_write_time = $item.LastWriteTime.ToString('o')
+                        skip_reason = Get-WTOrganiserSkipReason $item.Name
                     }
                 } elseif ($current.Top -and
                         $subfolderStats.ContainsKey($current.Top)) {
@@ -1267,6 +1290,10 @@ function Get-WTDocumentsInventory {
         total_mb = [math]::Round($totalBytes / 1MB, 1)
         truncated = $truncated
         loose_files = @($loose)
+        skipped_loose_files = @($loose | Where-Object {
+            $_.skip_reason } | ForEach-Object {
+            [ordered]@{ name = $_.name; path = $_.path
+                        reason = $_.skip_reason } })
         by_category = $categoryOut
         by_extension = $extensionOut
         age_bands = $ageBands
@@ -1321,8 +1348,13 @@ function Get-WTDocumentsPlan {
         if (-not $name -and $from) {
             $name = @((ConvertTo-WTStorageNormalPath $from) -split '\\')[-1]
         }
-        if (-not $from -or $name.ToLowerInvariant() -in
-                @('desktop.ini', 'thumbs.db', '.ds_store')) { continue }
+        if (-not $from) { continue }
+        $skipReason = Get-WTOrganiserSkipReason $name
+        if ($skipReason) {
+            $skipped += [ordered]@{ name = $name
+                reason = $skipReason }
+            continue
+        }
         if ($from -match '\\Organised\\') { continue }
         if (-not (Test-WTPathAllowedForMove $from)) {
             $skipped += [ordered]@{ name = $name
@@ -1613,6 +1645,7 @@ function Get-WTDriveInventory {
                 age_days = $ageDays
                 last_write_time = $item.LastWriteTime.ToString('o')
                 read_only = [bool]$item.IsReadOnly
+                skip_reason = Get-WTOrganiserSkipReason $item.Name
             }
         } catch { continue }
     }
@@ -1637,6 +1670,7 @@ function Get-WTDriveInventory {
                 age_days = [int]($now - $item.LastWriteTime).TotalDays
                 last_write_time = $item.LastWriteTime.ToString('o')
                 read_only = [bool]$item.IsReadOnly
+                skip_reason = Get-WTOrganiserSkipReason $item.Name
             }
         }
         $subfolderFiles[$folder.name] = @($files)
@@ -1644,6 +1678,10 @@ function Get-WTDriveInventory {
     [pscustomobject][ordered]@{
         root = $normalRoot
         loose_files = @($loose)
+        skipped_loose_files = @($loose | Where-Object {
+            $_.skip_reason } | ForEach-Object {
+            [ordered]@{ name = $_.name; path = $_.path
+                        reason = $_.skip_reason } })
         loose_count = @($loose).Count
         by_category = $byCategory
         age_bands = $ageBands
@@ -1698,9 +1736,11 @@ function Get-WTDrivePlan {
         if (-not $name -and $from) {
             $name = @((ConvertTo-WTStorageNormalPath $from) -split '\\')[-1]
         }
-        if (-not $from -or $name.ToLowerInvariant() -in
-                @('desktop.ini', 'thumbs.db', '.ds_store',
-                  'pagefile.sys', 'hiberfil.sys', 'swapfile.sys')) {
+        if (-not $from) { continue }
+        $skipReason = Get-WTOrganiserSkipReason $name
+        if ($skipReason) {
+            $skipped += [ordered]@{ name = $name
+                reason = $skipReason }
             continue
         }
         if ($from -match '\\Organised\\') { continue }

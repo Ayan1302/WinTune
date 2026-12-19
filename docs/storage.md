@@ -134,8 +134,12 @@ in the root. The organiser tidies **only the loose root files** into
 Spreadsheets, Presentations, Images, Videos, Audio, Archives, Code,
 Installers, Other). Subfolders are inventoried and left alone;
 app-managed ones (My Games, save/config contents, and friends) are
-explicitly skipped and listed. Collisions get `-1`/`-2` suffixes —
-nothing is ever overwritten.
+explicitly skipped and listed. Shortcut files (`.lnk`, `.url`) and
+system files such as `desktop.ini` are never planned either —
+listed as skipped and left in place, because the folder being
+organised may be your actual Desktop and moving a shortcut breaks
+its icon. Collisions get `-1`/`-2` suffixes — nothing is ever
+overwritten.
 
 The workflow is review-first:
 
@@ -168,7 +172,9 @@ one named plain subfolder can be included with
 
 Same review-first workflow, generalised to a drive root. **Loose
 files in the root only** — subfolders are measured and listed, never
-entered by the plan. Game libraries (SteamLibrary, Epic), installed
+entered by the plan. Shortcuts (`.lnk`, `.url`) and system files
+such as `desktop.ini` in the root are likewise never planned —
+listed as skipped, left in place. Game libraries (SteamLibrary, Epic), installed
 apps (launcher `.exe` + data folders) and system folders
 (`$RECYCLE.BIN`, System Volume Information, Recovery) are flagged
 and refused, even if you name them explicitly.

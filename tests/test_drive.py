@@ -68,6 +68,40 @@ class DrivePlanTests(unittest.TestCase):
             self.assertTrue(
                 move["to"].startswith("D:\\Organised\\"), move["to"])
 
+
+    def test_shortcuts_and_system_files_never_planned(self):
+        # v1.4.3: D:\\Desktop may be the actual desktop; moving
+        # .lnk/.url shortcuts would break desktop icons.
+        inv = {
+            "root": "D:\\Desktop",
+            "loose_files": [
+                {"name": "Game.lnk", "path": "D:\\Desktop\\Game.lnk",
+                 "size_mb": 0.01, "age_days": 5},
+                {"name": "Site.url", "path": "D:\\Desktop\\Site.url",
+                 "size_mb": 0.01, "age_days": 5},
+                {"name": "desktop.ini",
+                 "path": "D:\\Desktop\\desktop.ini",
+                 "size_mb": 0.0, "age_days": 5},
+                {"name": "report.pdf",
+                 "path": "D:\\Desktop\\report.pdf",
+                 "size_mb": 1.0, "age_days": 5},
+            ],
+            "folders": [],
+        }
+        plan = drive_plan(inv, today=date(2026, 12, 19))
+        planned = [m["from"] for m in plan["plan"]]
+        self.assertEqual(planned, ["D:\\Desktop\\report.pdf"])
+        skipped = {x["name"]: x["reason"] for x in plan["skipped"]}
+        self.assertEqual(skipped["Game.lnk"],
+                         "shortcut -- left in place")
+        self.assertEqual(skipped["Site.url"],
+                         "shortcut -- left in place")
+        self.assertIn("desktop.ini", skipped)
+        analysis = analyse_drive(inv)
+        self.assertEqual(
+            {x["name"] for x in analysis["skipped_files"]},
+            {"Game.lnk", "Site.url", "desktop.ini"})
+
     def test_collision_suffixes_never_overwrites(self):
         plan = drive_plan(INVENTORY, today=date(2026, 12, 19))
         dests = [m["to"] for m in plan["plan"]
@@ -123,6 +157,9 @@ class DrivePowerShellStaticTests(unittest.TestCase):
                        "steamlibrary", "$recycle.bin",
                        "system volume information",
                        "AllowedSourceRoots",
+                       "Get-WTOrganiserSkipReason",
+                       "shortcut -- left in place",
+                       "skipped_loose_files",
                        "not a loose root file"):
             self.assertIn(needle, self.storage)
 

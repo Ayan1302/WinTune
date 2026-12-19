@@ -495,6 +495,40 @@ _CATEGORIES = {
 }
 
 
+_SHORTCUT_EXTENSIONS = {".lnk", ".url"}
+_SYSTEM_FILE_NAMES = {"desktop.ini", "thumbs.db", ".ds_store",
+                      "pagefile.sys", "hiberfil.sys", "swapfile.sys"}
+
+
+def organiser_skip_reason(name: str) -> str | None:
+    """Why a loose file must never be organised, or None.
+
+    Shortcuts (.lnk/.url) are excluded entirely: a folder being
+    organised may be the actual Desktop, and moving a shortcut
+    breaks the icon it provides. System files such as desktop.ini
+    likewise stay exactly where Windows put them.
+    """
+    lower = str(name or "").lower()
+    if PureWindowsPath(lower).suffix in _SHORTCUT_EXTENSIONS:
+        return "shortcut -- left in place"
+    if lower in _SYSTEM_FILE_NAMES:
+        return "system file -- left in place"
+    return None
+
+
+def _skipped_loose_files(loose: list[dict]) -> list[dict]:
+    skipped = []
+    for f in loose:
+        name = str(f.get("name") or
+                   PureWindowsPath(str(f.get("path", ""))).name)
+        reason = organiser_skip_reason(name)
+        if reason:
+            skipped.append({"name": name,
+                            "path": str(f.get("path", "")),
+                            "reason": reason})
+    return skipped
+
+
 def _category(path: str) -> str:
     ext = PureWindowsPath(path).suffix.lower()
     for name, exts in _CATEGORIES.items():
@@ -534,6 +568,8 @@ def _plan_moves(items, make_dest) -> list[dict]:
             continue
         if is_system_path(source):
             continue  # never plan system paths, full stop
+        if organiser_skip_reason(PureWindowsPath(source).name):
+            continue  # shortcuts/system files stay in place
         seen_sources.add(source.lower())
         dest, action, reason = make_dest(item, source)
         if dest.lower() == source.lower():
@@ -698,7 +734,7 @@ _APP_MANAGED_NAME_PATTERNS = [
     r"windowspowershell", r"visual studio", r"\badobe\b",
     r"organised$", r"organized$",
 ]
-_SKIP_FILE_NAMES = {"desktop.ini", "thumbs.db", ".ds_store"}
+_SKIP_FILE_NAMES = _SYSTEM_FILE_NAMES
 
 
 def document_category(path: str) -> str:
@@ -775,6 +811,7 @@ def analyse_documents(inventory: dict) -> dict:
         "age_bands": inventory.get("age_bands") or {},
         "largest_subfolders": subfolders[:10],
         "skipped_folders": skipped,
+        "skipped_files": _skipped_loose_files(loose),
         "duplicates": inventory.get("duplicates") or [],
         "privacy_note": "Inventory and plan contain file names "
                         "and paths. Review before sharing.",
@@ -817,7 +854,11 @@ def documents_plan(inventory: dict,
         source = str(f.get("path", ""))
         name = PureWindowsPath(source).name if source else \
             str(f.get("name", ""))
-        if not source or name.lower() in _SKIP_FILE_NAMES:
+        if not source:
+            continue
+        skip_reason = organiser_skip_reason(name)
+        if skip_reason:
+            skipped.append({"name": name, "reason": skip_reason})
             continue
         if is_system_path(source):
             skipped.append({"name": name,
@@ -897,6 +938,9 @@ def format_documents_report(analysis: dict, plan: dict | None = None) -> str:
         if plan.get("count", 0) > 20:
             lines.append(f"  ... and {plan['count'] - 20} more "
                          "(full plan in the exported file)")
+        for skip in plan.get("skipped", []):
+            lines.append(f"  skipped {skip['name']}: "
+                         f"{skip['reason']}")
     lines.append(f"\nPrivacy: {analysis.get('privacy_note', '')}")
     return "\n".join(lines)
 
@@ -975,6 +1019,7 @@ def analyse_drive(inventory: dict) -> dict:
         "by_category": dict(sorted(
             by_category.items(), key=lambda kv: -kv[1]["size_mb"])),
         "age_bands": inventory.get("age_bands") or {},
+        "skipped_files": _skipped_loose_files(loose),
         "folders": folders,
         "privacy_note": "Inventory and plan contain file names "
                         "and paths. Review before sharing.",
@@ -1021,9 +1066,11 @@ def drive_plan(inventory: dict,
         source = str(f.get("path", ""))
         name = PureWindowsPath(source).name if source else \
             str(f.get("name", ""))
-        if not source or name.lower() in _SKIP_FILE_NAMES or \
-                name.lower() in ("pagefile.sys", "hiberfil.sys",
-                                 "swapfile.sys"):
+        if not source:
+            continue
+        skip_reason = organiser_skip_reason(name)
+        if skip_reason:
+            skipped.append({"name": name, "reason": skip_reason})
             continue
         parent = str(PureWindowsPath(source).parent).lower()
         if parent not in allowed_parents:
