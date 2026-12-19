@@ -1,6 +1,46 @@
+# --- Python ---
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+
+# --- PowerShell ---
+*.ps1xml.bak
+TestResults.xml
+
+# --- WinTune runtime state (machine-local, never commit) ---
 data/
 backups/
+journals/
+*.journal.json
+*-journal.json
+wintune.log
 *.log
+
+# --- Video binaries: kept out of the repo, ship as release assets ---
+# Scripts and narration text under video/ ARE tracked; renders are not.
+video/*.mp4
+video/*.mov
+video/*.mp3
+video/*.wav
+video/*.png
+video/*.jpg
+video/*.jpeg
+
+# --- Editors / OS ---
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
