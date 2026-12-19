@@ -5,7 +5,7 @@
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.1.3** · **MIT licence** · **191 Python tests** · **CI green**
+> **v1.2.0** · **MIT licence** · **198 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account

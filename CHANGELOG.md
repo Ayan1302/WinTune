@@ -5,6 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.2.0] - 2026-12-19
+
+### Added
+
+- **Documents organiser**: `Get-WTDocumentsInventory` (recursive
+  counts/size by category, extension and age band, loose root
+  files vs subfolders, largest subfolders, duplicates within
+  Documents) and `Get-WTDocumentsPlan` -- loose Documents-root
+  files only, into `Documents\Organised\<Category>\<Year>\`
+  (PDFs/Documents/Spreadsheets/Presentations/Images/Videos/Audio/
+  Archives/Code/Installers/Other). App-managed subfolders (game
+  saves, save/config contents, app data patterns) are detected,
+  skipped and listed; one named plain subfolder may opt in.
+  Collisions suffix `-1`/`-2`, never overwrite. Apply reuses
+  `Invoke-WTStoragePlan` journal-first moves with verified undo.
+- `collect-documents.ps1` beginner script: inventory + exported
+  review plan (`data\documents-plan.txt`/`.csv`, inventory JSON)
+  with privacy warnings; moves nothing. Workflow is send-plan-
+  for-review before applying.
+- Python mirror: `analyse_documents` / `documents_plan` /
+  `format_documents_report` + `documents-analyze` /
+  `documents-plan` CLI.
+
 ## [1.1.3] - 2026-12-19
 
 Analyser polish from the first real memory/storage/process laptop

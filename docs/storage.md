@@ -125,6 +125,45 @@ the same job with buttons, if you prefer.) Nothing here is automated,
 because uninstalling the wrong thing is the one storage mistake that's
 genuinely annoying to reverse.
 
+## Organise Documents (loose files only)
+
+Documents tends to accumulate thousands of files across app-managed
+subfolders (game saves, app data) plus a layer of loose files dumped
+in the root. The organiser tidies **only the loose root files** into
+`Documents\Organised\<Category>\<Year>\` (PDFs, Documents,
+Spreadsheets, Presentations, Images, Videos, Audio, Archives, Code,
+Installers, Other). Subfolders are inventoried and left alone;
+app-managed ones (My Games, save/config contents, and friends) are
+explicitly skipped and listed. Collisions get `-1`/`-2` suffixes —
+nothing is ever overwritten.
+
+The workflow is review-first:
+
+```powershell
+git pull
+Set-ExecutionPolicy -Scope Process Bypass
+.\collect-documents.ps1        # inventory + plan, moves NOTHING
+```
+
+That writes `data\documents-plan.txt` / `.csv` and
+`data\documents-inventory.json`. **Privacy:** they contain your
+file names and paths — read them before sharing. Send the plan for
+review, then apply only when happy:
+
+```powershell
+. .\lib\Storage.ps1
+$inventory = Get-WTDocumentsInventory
+$planResult = Get-WTDocumentsPlan -Inventory $inventory
+Invoke-WTStoragePlan -Plan $planResult.plan          # dry-run
+Invoke-WTStoragePlan -Plan $planResult.plan -Apply   # journal + move
+Undo-WTStoragePlan -JournalPath '<path printed by apply>'
+```
+
+Undo restores every file to its exact original place. Optionally,
+one named plain subfolder can be included with
+`Get-WTDocumentsPlan -Inventory $inventory -IncludeSubfolder Projects`
+— app-managed folders are refused even when named.
+
 ## Myths, debunked
 
 - **"Registry cleaners / PC cleaner suites."** The registry is not why

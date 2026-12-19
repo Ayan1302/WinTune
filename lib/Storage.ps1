@@ -837,3 +837,395 @@ function Get-WTUninstallCommands {
     }
     @($commands)
 }
+
+# ---------------------------------------------------------------------------
+# Documents organiser (v1.2.0): loose files in Documents root only.
+# App-managed subfolders (game saves, app data) are never touched;
+# when unsure, skip and list as skipped. Plan is pure/dry-run; apply
+# goes through Invoke-WTStoragePlan (journal-first, verified undo).
+# ---------------------------------------------------------------------------
+
+function Get-WTDocumentCategory {
+    <# .SYNOPSIS Fine category for Documents organisation:
+       PDFs / Documents / Spreadsheets / Presentations / Images /
+       Videos / Audio / Archives / Code / Installers / Other. #>
+    param([Parameter(Mandatory)][string]$Path)
+    $extension = $Path.Trim().TrimStart('.')
+    if ($extension -match '\.') {
+        $extension = ($extension -split '\.')[-1]
+    }
+    switch ($extension.ToLowerInvariant()) {
+        'pdf' { return 'PDFs' }
+        { $_ -in @('doc', 'docx', 'txt', 'md', 'rtf', 'odt', 'tex',
+                   'epub') } { return 'Documents' }
+        { $_ -in @('xls', 'xlsx', 'csv', 'ods', 'tsv') } {
+            return 'Spreadsheets' }
+        { $_ -in @('ppt', 'pptx', 'odp', 'key') } {
+            return 'Presentations' }
+        { $_ -in @('jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg',
+                   'heic', 'tif', 'tiff') } { return 'Images' }
+        { $_ -in @('mp4', 'mkv', 'avi', 'mov', 'webm', 'wmv') } {
+            return 'Videos' }
+        { $_ -in @('mp3', 'flac', 'wav', 'm4a', 'ogg', 'aac') } {
+            return 'Audio' }
+        { $_ -in @('zip', '7z', 'rar', 'tar', 'gz', 'bz2', 'xz',
+                   'iso') } { return 'Archives' }
+        { $_ -in @('py', 'js', 'ts', 'ps1', 'bat', 'cmd', 'sh', 'c',
+                   'cpp', 'h', 'java', 'cs', 'go', 'rs', 'html',
+                   'css', 'json', 'xml', 'yml', 'yaml', 'ipynb',
+                   'sql') } { return 'Code' }
+        { $_ -in @('exe', 'msi', 'msix', 'appx') } {
+            return 'Installers' }
+        default { return 'Other' }
+    }
+}
+
+function Test-WTAppManagedFolder {
+    <# .SYNOPSIS Reason string when a Documents subfolder looks
+       app-managed (game saves, app data, config) and must be left
+       alone; $null when it looks like plain user files. When in
+       doubt this returns a reason: skipping is always safe. #>
+    param(
+        [Parameter(Mandatory)][string]$Name,
+        [string[]]$SampleContents = @(),
+        [string[]]$SubfolderNames = @()
+    )
+    $patterns = @('my games', 'saved games', '\bsaves?\b',
+                  'save ?data', '\bconfig\b', 'appdata', '\.git$',
+                  'node_modules', 'windowspowershell',
+                  'visual studio', '\badobe\b', '^organised$',
+                  '^organized$')
+    foreach ($pattern in $patterns) {
+        if ($Name -match $pattern) {
+            return "name matches app-managed pattern ($pattern)"
+        }
+    }
+    foreach ($item in @($SampleContents)) {
+        if ($item -match '\.(sav|save|dat|cfg|ini|profile)$') {
+            return "contains save/config-like file ($item)"
+        }
+    }
+    foreach ($sub in @($SubfolderNames)) {
+        if ($sub.ToLowerInvariant() -in @('saves', 'savegames',
+                'config', 'settings', 'profiles')) {
+            return "contains $sub subfolder"
+        }
+    }
+    return $null
+}
+
+function Get-WTDocumentsInventory {
+    <# .SYNOPSIS Read-only recursive inventory of Documents:
+       totals, loose root files, category/extension/age breakdowns,
+       largest subfolders with app-managed flags, duplicates within
+       Documents (same-size groups hashed; report only). Contains
+       file names -- review before sharing. #>
+    param(
+        [string]$Path = [Environment]::GetFolderPath('MyDocuments'),
+        [int]$MaxFiles = 100000
+    )
+    if (-not $Path -or -not (Test-Path -LiteralPath $Path `
+            -PathType Container)) {
+        throw "Documents folder not found: $Path"
+    }
+    $now = Get-Date
+    $loose = @(); $byCategory = @{}; $byExtension = @{}
+    $ageBands = [ordered]@{ 'under_30d' = 0; '30_180d' = 0
+                            '180_365d' = 0; 'over_365d' = 0 }
+    $subfolderStats = @{}; $sizeGroups = @{}
+    $totalFiles = 0; $totalBytes = 0.0; $truncated = $false
+    $stack = New-Object System.Collections.ArrayList
+    [void]$stack.Add([pscustomobject]@{ Path = $Path; Depth = 0
+                                        Top = $null })
+    while ($stack.Count -gt 0) {
+        $current = $stack[$stack.Count - 1]
+        $stack.RemoveAt($stack.Count - 1)
+        $items = @(Get-ChildItem -LiteralPath $current.Path -Force `
+                       -ErrorAction SilentlyContinue)
+        foreach ($item in $items) {
+            try {
+                if ($item.Attributes -band
+                        [System.IO.FileAttributes]::ReparsePoint) {
+                    continue
+                }
+                if ($item.PSIsContainer) {
+                    $top = if ($current.Depth -eq 0) { $item.Name }
+                           else { $current.Top }
+                    if ($current.Depth -eq 0 -and
+                            -not $subfolderStats.ContainsKey($item.Name)) {
+                        $subfolderStats[$item.Name] = [ordered]@{
+                            name = $item.Name; path = $item.FullName
+                            files = 0; bytes = 0.0
+                            sample_contents = @()
+                            subfolder_names = @()
+                        }
+                    } elseif ($current.Depth -eq 1 -and $current.Top) {
+                        $subfolderStats[$current.Top].subfolder_names +=
+                            $item.Name
+                    }
+                    if ($current.Depth -lt 12) {
+                        [void]$stack.Add([pscustomobject]@{
+                            Path = $item.FullName
+                            Depth = $current.Depth + 1; Top = $top })
+                    }
+                    continue
+                }
+                $totalFiles++; $totalBytes += $item.Length
+                if ($totalFiles -ge $MaxFiles) {
+                    $truncated = $true; break
+                }
+                $ageDays = [int]($now - $item.LastWriteTime).TotalDays
+                if ($ageDays -lt 30) { $ageBands['under_30d']++ }
+                elseif ($ageDays -lt 180) { $ageBands['30_180d']++ }
+                elseif ($ageDays -lt 365) { $ageBands['180_365d']++ }
+                else { $ageBands['over_365d']++ }
+                $ext = $item.Extension.ToLowerInvariant()
+                if (-not $byExtension.ContainsKey($ext)) {
+                    $byExtension[$ext] = [ordered]@{ files = 0
+                                                     bytes = 0.0 }
+                }
+                $byExtension[$ext].files++
+                $byExtension[$ext].bytes += $item.Length
+                if ($item.Length -gt 0) {
+                    $key = [string]$item.Length
+                    if (-not $sizeGroups.ContainsKey($key)) {
+                        $sizeGroups[$key] = @()
+                    }
+                    $sizeGroups[$key] += $item.FullName
+                }
+                if ($current.Depth -eq 0) {
+                    $category = Get-WTDocumentCategory $item.Name
+                    if (-not $byCategory.ContainsKey($category)) {
+                        $byCategory[$category] = [ordered]@{
+                            files = 0; bytes = 0.0 }
+                    }
+                    $byCategory[$category].files++
+                    $byCategory[$category].bytes += $item.Length
+                    $loose += [ordered]@{
+                        name = $item.Name; path = $item.FullName
+                        size_mb = [math]::Round($item.Length / 1MB, 2)
+                        category = $category; extension = $ext
+                        age_days = $ageDays
+                        last_write_time = $item.LastWriteTime.ToString('o')
+                    }
+                } elseif ($current.Top -and
+                        $subfolderStats.ContainsKey($current.Top)) {
+                    $stat = $subfolderStats[$current.Top]
+                    $stat.files++; $stat.bytes += $item.Length
+                    if ($stat.sample_contents.Count -lt 20) {
+                        $stat.sample_contents += $item.Name
+                    }
+                }
+            } catch { continue }
+        }
+        if ($truncated) { break }
+    }
+    $subfolders = @()
+    foreach ($stat in $subfolderStats.Values) {
+        $reason = Test-WTAppManagedFolder -Name $stat.name `
+            -SampleContents @($stat.sample_contents) `
+            -SubfolderNames @($stat.subfolder_names)
+        $subfolders += [ordered]@{
+            name = $stat.name; path = $stat.path
+            files = $stat.files
+            size_mb = [math]::Round($stat.bytes / 1MB, 1)
+            app_managed = [bool]$reason; skip_reason = $reason
+            sample_contents = @($stat.sample_contents)
+            subfolder_names = @($stat.subfolder_names)
+        }
+    }
+    $subfolders = @($subfolders | Sort-Object { $_.size_mb } -Descending)
+    # Duplicates within Documents: hash same-size groups only.
+    $duplicates = @()
+    foreach ($key in $sizeGroups.Keys) {
+        $paths = @($sizeGroups[$key])
+        if ($paths.Count -lt 2) { continue }
+        $byHash = @{}
+        foreach ($candidate in $paths) {
+            try {
+                $hash = (Get-FileHash -LiteralPath $candidate `
+                             -Algorithm SHA256 -ErrorAction Stop).Hash
+            } catch { continue }
+            if (-not $byHash.ContainsKey($hash)) {
+                $byHash[$hash] = @()
+            }
+            $byHash[$hash] += $candidate
+        }
+        foreach ($hash in $byHash.Keys) {
+            if (@($byHash[$hash]).Count -ge 2) {
+                $duplicates += [ordered]@{
+                    hash = $hash
+                    size_mb = [math]::Round([double]$key / 1MB, 2)
+                    paths = @($byHash[$hash])
+                }
+            }
+        }
+    }
+    $categoryOut = [ordered]@{}
+    foreach ($cat in $byCategory.Keys) {
+        $categoryOut[$cat] = [ordered]@{
+            files = $byCategory[$cat].files
+            size_mb = [math]::Round($byCategory[$cat].bytes / 1MB, 1)
+        }
+    }
+    $extensionOut = [ordered]@{}
+    foreach ($ext in ($byExtension.Keys |
+            Sort-Object { $byExtension[$_].bytes } -Descending |
+            Select-Object -First 20)) {
+        $extensionOut[$ext] = [ordered]@{
+            files = $byExtension[$ext].files
+            size_mb = [math]::Round($byExtension[$ext].bytes / 1MB, 1)
+        }
+    }
+    [ordered]@{
+        root = $Path; total_files = $totalFiles
+        total_mb = [math]::Round($totalBytes / 1MB, 1)
+        truncated = $truncated
+        loose_files = @($loose)
+        by_category = $categoryOut
+        by_extension = $extensionOut
+        age_bands = $ageBands
+        subfolders = @($subfolders)
+        largest_subfolders = @($subfolders | Select-Object -First 10)
+        skipped_folders = @($subfolders |
+            Where-Object { $_.app_managed })
+        duplicates = @($duplicates)
+        privacy_note = 'Inventory contains file names and paths. Review before sharing.'
+    }
+}
+
+function Get-WTDocumentsPlan {
+    <# .SYNOPSIS Pure plan: loose Documents-root files (plus,
+       optionally, loose files in ONE named non-app-managed
+       subfolder) -> Documents\Organised\<Category>\<Year>\.
+       Never overwrites (collisions get -1/-2), never touches
+       app-managed folders, system files or the Organised tree.
+       Apply with Invoke-WTStoragePlan (journal-first, undoable). #>
+    param(
+        [Parameter(Mandatory)]$Inventory,
+        [string]$IncludeSubfolder,
+        [string]$OrganisedRoot
+    )
+    $root = [string](Get-WTOpt $Inventory 'root' '')
+    if (-not $OrganisedRoot) {
+        $OrganisedRoot = Join-Path $root 'Organised'
+    }
+    $files = @(@(Get-WTOpt $Inventory 'loose_files' @()))
+    $skipped = @()
+    if ($IncludeSubfolder) {
+        $folder = @(Get-WTOpt $Inventory 'subfolders' @() |
+            Where-Object { $_.name -eq $IncludeSubfolder } |
+            Select-Object -First 1)
+        if (-not $folder) {
+            $skipped += [ordered]@{ name = $IncludeSubfolder
+                reason = 'subfolder not in inventory' }
+        } elseif ($folder.app_managed) {
+            $skipped += [ordered]@{ name = $IncludeSubfolder
+                reason = [string]$folder.skip_reason }
+        } else {
+            $subFiles = Get-WTOpt $Inventory 'subfolder_files' $null
+            if ($subFiles) {
+                $files += @(Get-WTOpt $subFiles $IncludeSubfolder @())
+            }
+        }
+    }
+    $plan = @(); $used = @{}
+    foreach ($file in $files) {
+        $from = [string](Get-WTOpt $file 'path' '')
+        $name = [string](Get-WTOpt $file 'name' '')
+        if (-not $name -and $from) {
+            $name = @((ConvertTo-WTStorageNormalPath $from) -split '\\')[-1]
+        }
+        if (-not $from -or $name.ToLowerInvariant() -in
+                @('desktop.ini', 'thumbs.db', '.ds_store')) { continue }
+        if ($from -match '\\Organised\\') { continue }
+        if (-not (Test-WTPathAllowedForMove $from)) {
+            $skipped += [ordered]@{ name = $name
+                reason = 'outside user profile or system path' }
+            continue
+        }
+        $category = [string](Get-WTOpt $file 'category' '')
+        if (-not $category) {
+            $category = Get-WTDocumentCategory $name
+        }
+        $year = (Get-Date).Year
+        $lastWrite = Get-WTOpt $file 'last_write_time' $null
+        $ageDays = Get-WTOpt $file 'age_days' $null
+        if ($lastWrite) {
+            try { $year = ([datetime]$lastWrite).Year } catch { }
+        } elseif ($null -ne $ageDays) {
+            $year = (Get-Date).AddDays(-[double]$ageDays).Year
+        }
+        $destDir = Join-Path (Join-Path $OrganisedRoot $category) `
+            ([string]$year)
+        $dest = Join-Path $destDir $name
+        if ($used.ContainsKey($dest.ToLowerInvariant()) -or
+                (Test-Path -LiteralPath $dest)) {
+            $base = [System.IO.Path]::GetFileNameWithoutExtension($name)
+            $ext = [System.IO.Path]::GetExtension($name)
+            for ($i = 1; $i -lt 1000; $i++) {
+                $candidate = Join-Path $destDir ("{0}-{1}{2}" -f `
+                    $base, $i, $ext)
+                if (-not $used.ContainsKey(
+                        $candidate.ToLowerInvariant()) -and
+                        -not (Test-Path -LiteralPath $candidate)) {
+                    $dest = $candidate; break
+                }
+            }
+        }
+        $used[$dest.ToLowerInvariant()] = $true
+        $plan += [pscustomobject][ordered]@{
+            action = 'move'; from = $from; to = $dest
+            size_mb = Get-WTOpt $file 'size_mb' $null
+            reason = "loose file in Documents root; filed under $category/$year"
+        }
+    }
+    [pscustomobject]@{
+        plan = @($plan); skipped = @($skipped)
+        count = @($plan).Count
+    }
+}
+
+function Export-WTDocumentsPlan {
+    <# .SYNOPSIS Write inventory + plan to readable review files
+       (CSV + TXT + JSON) so a human can review BEFORE applying.
+       Contains file names: review before sharing. #>
+    param(
+        [Parameter(Mandatory)]$Inventory,
+        [Parameter(Mandatory)]$PlanResult,
+        [string]$OutDir = (Join-Path (Get-WTPath 'data') '')
+    )
+    if (-not (Test-Path $OutDir)) {
+        New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
+    }
+    $plan = @($PlanResult.plan)
+    $csvPath = Join-Path $OutDir 'documents-plan.csv'
+    $txtPath = Join-Path $OutDir 'documents-plan.txt'
+    $jsonPath = Join-Path $OutDir 'documents-inventory.json'
+    $plan | Select-Object action, from, to, size_mb, reason |
+        Export-Csv -LiteralPath $csvPath -NoTypeInformation `
+            -Encoding UTF8
+    $lines = @(
+        'Documents organisation plan (DRY-RUN -- nothing moved yet)',
+        'Contains file names: review before sharing.',
+        ("{0} loose file(s) would move into Organised\<Category>\<Year>\" -f $plan.Count),
+        ''
+    )
+    foreach ($entry in $plan) {
+        $lines += ("{0}  ->  {1}  ({2} MB)" -f $entry.from,
+                   $entry.to, $entry.size_mb)
+    }
+    if (@($PlanResult.skipped).Count -gt 0) {
+        $lines += ''; $lines += 'Skipped (left alone):'
+        foreach ($skip in @($PlanResult.skipped)) {
+            $lines += ("  {0}: {1}" -f $skip.name, $skip.reason)
+        }
+    }
+    $lines += ''
+    $lines += 'Apply only after review: Invoke-WTStoragePlan -Plan $planResult.plan -Apply'
+    $lines += 'Undo afterwards with the journal path it prints.'
+    $lines | Set-Content -LiteralPath $txtPath -Encoding UTF8
+    $Inventory | ConvertTo-Json -Depth 8 |
+        Set-Content -LiteralPath $jsonPath -Encoding UTF8
+    [pscustomobject]@{ csv = $csvPath; txt = $txtPath; json = $jsonPath }
+}

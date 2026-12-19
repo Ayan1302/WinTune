@@ -67,9 +67,10 @@ from .memory_audit import (MEMORY_MYTHS,
                            format_memory_report)
 from .processes import (PROCESS_MYTHS, analyse_processes,
                         format_process_report)
-from .storage import (STORAGE_MYTHS, analyse_storage,
-                      format_storage_report, organisation_plan,
-                      quarantine_plan)
+from .storage import (STORAGE_MYTHS, analyse_documents,
+                      analyse_storage, documents_plan,
+                      format_documents_report, format_storage_report,
+                      organisation_plan, quarantine_plan)
 from .network_dashboard import render_network_dashboard
 from .vision_demo import run_vision_demo
 from .recommend import recommend
@@ -350,6 +351,20 @@ def _cmd_memory_storage(args) -> int:
             _write_json(args.json_out, result)
             print(f"\nJSON written to {args.json_out}")
         return 0
+    if args.cmd in ("documents-analyze", "documents-plan"):
+        inventory = _read_json_dict(args.inventory)
+        if inventory is None:
+            return 2
+        analysis = analyse_documents(inventory)
+        plan = documents_plan(
+            inventory, include_subfolder=args.include_subfolder)
+        print(format_documents_report(
+            analysis, plan if args.cmd == "documents-plan" else None))
+        if args.json_out:
+            _write_json(args.json_out,
+                        {"analysis": analysis, "plan": plan})
+            print(f"\nJSON written to {args.json_out}")
+        return 0
     # storage-analyze / storage-plan share the scan input.
     scan = _read_json_dict(args.scan)
     if scan is None:
@@ -493,6 +508,18 @@ def main(argv: list[str] | None = None) -> int:
                                   "(default: print to stdout)")
     sp.add_argument("--root", default="Organised",
                     help="destination root for organised files")
+    sp = sub.add_parser("documents-analyze",
+                        help="Documents inventory summary from "
+                             "inventory JSON")
+    sp.add_argument("--inventory", required=True)
+    sp.add_argument("--include-subfolder")
+    sp.add_argument("--json-out")
+    sp = sub.add_parser("documents-plan",
+                        help="preview Documents organisation plan "
+                             "(plan only, moves nothing)")
+    sp.add_argument("--inventory", required=True)
+    sp.add_argument("--include-subfolder")
+    sp.add_argument("--json-out")
     sp = sub.add_parser("memory-myths",
                         help="RAM cleaner/pagefile myths, debunked")
     sp = sub.add_parser("storage-myths",
@@ -516,6 +543,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "evidence":
         return _cmd_evidence(args)
     if args.cmd in ("memory-audit", "storage-analyze", "storage-plan",
+                    "documents-analyze", "documents-plan",
                     "memory-myths", "storage-myths",
                     "process-audit", "process-myths"):
         return _cmd_memory_storage(args)

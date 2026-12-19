@@ -664,3 +664,238 @@ def format_storage_report(result: dict) -> str:
                  "commands for human review. See `storage-myths` "
                  "for why.")
     return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Documents organiser (v1.2.0): loose files in Documents root only.
+# App-managed subfolders (game saves, app data) are never touched;
+# when unsure, skip and say so. Moves are journalled/undoable via
+# Invoke-WTStoragePlan; this Python side is analysis + plan preview.
+# ---------------------------------------------------------------------------
+
+DOCUMENT_CATEGORIES = {
+    "PDFs": {".pdf"},
+    "Documents": {".doc", ".docx", ".txt", ".md", ".rtf", ".odt",
+                  ".tex", ".epub"},
+    "Spreadsheets": {".xls", ".xlsx", ".csv", ".ods", ".tsv"},
+    "Presentations": {".ppt", ".pptx", ".odp", ".key"},
+    "Images": {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp",
+               ".svg", ".heic", ".tif", ".tiff"},
+    "Videos": {".mp4", ".mkv", ".avi", ".mov", ".webm", ".wmv"},
+    "Audio": {".mp3", ".flac", ".wav", ".m4a", ".ogg", ".aac"},
+    "Archives": {".zip", ".7z", ".rar", ".tar", ".gz", ".bz2",
+                 ".xz", ".iso"},
+    "Code": {".py", ".js", ".ts", ".ps1", ".bat", ".cmd", ".sh",
+             ".c", ".cpp", ".h", ".java", ".cs", ".go", ".rs",
+             ".html", ".css", ".json", ".xml", ".yml", ".yaml",
+             ".ipynb", ".sql"},
+    "Installers": {".exe", ".msi", ".msix", ".appx"},
+}
+
+_APP_MANAGED_NAME_PATTERNS = [
+    r"my games", r"saved games", r"\bsaves?\b", r"save ?data",
+    r"\bconfig\b", r"appdata", r"\.git$", r"node_modules",
+    r"windowspowershell", r"visual studio", r"\badobe\b",
+    r"organised$", r"organized$",
+]
+_SKIP_FILE_NAMES = {"desktop.ini", "thumbs.db", ".ds_store"}
+
+
+def document_category(path: str) -> str:
+    ext = PureWindowsPath(str(path or "")).suffix.lower()
+    for name, exts in DOCUMENT_CATEGORIES.items():
+        if ext in exts:
+            return name
+    return "Other"
+
+
+def app_managed_reason(folder: dict) -> str | None:
+    """Why a Documents subfolder must be left alone, or None."""
+    name = str(folder.get("name", ""))
+    for pattern in _APP_MANAGED_NAME_PATTERNS:
+        if re.search(pattern, name, re.IGNORECASE):
+            return f"name matches app-managed pattern ({pattern})"
+    if folder.get("app_managed"):
+        return str(folder.get("skip_reason")
+                   or "collector flagged it app-managed")
+    contents = [str(c).lower()
+                for c in folder.get("sample_contents") or []]
+    save_like = [c for c in contents
+                 if c.endswith((".sav", ".save", ".dat", ".cfg",
+                                ".ini", ".profile"))]
+    if save_like:
+        return ("contains save/config-like files "
+                f"({', '.join(save_like[:3])})")
+    sub_names = [str(s).lower()
+                 for s in folder.get("subfolder_names") or []]
+    if any(s in ("saves", "savegames", "config", "settings",
+                 "profiles") for s in sub_names):
+        return "contains saves/config/settings subfolder"
+    return None
+
+
+def analyse_documents(inventory: dict) -> dict:
+    """Summarise a Documents inventory (from Get-WTDocumentsInventory)."""
+    inventory = inventory or {}
+    loose = inventory.get("loose_files") or []
+    by_category: dict[str, dict] = {}
+    for f in loose:
+        cat = f.get("category") or document_category(
+            str(f.get("path") or f.get("name", "")))
+        bucket = by_category.setdefault(
+            cat, {"files": 0, "size_mb": 0.0})
+        bucket["files"] += 1
+        bucket["size_mb"] += _num(f.get("size_mb"))
+    for bucket in by_category.values():
+        bucket["size_mb"] = round(bucket["size_mb"], 1)
+        bucket["size_gb"] = _gb(bucket["size_mb"])
+    subfolders = []
+    skipped = []
+    for folder in inventory.get("subfolders") or []:
+        reason = app_managed_reason(folder)
+        entry = {"name": str(folder.get("name", "")),
+                 "files": int(_num(folder.get("files"))),
+                 "size_mb": round(_num(folder.get("size_mb")), 1),
+                 "app_managed": bool(reason),
+                 "skip_reason": reason}
+        subfolders.append(entry)
+        if reason:
+            skipped.append(entry)
+    subfolders.sort(key=lambda s: -s["size_mb"])
+    return {
+        "root": inventory.get("root"),
+        "total_files": int(_num(inventory.get("total_files"))),
+        "total_mb": round(_num(inventory.get("total_mb")), 1),
+        "total_gb": _gb(_num(inventory.get("total_mb"))),
+        "loose_files": len(loose),
+        "loose_mb": round(sum(_num(f.get("size_mb")) for f in loose), 1),
+        "by_category": dict(sorted(
+            by_category.items(), key=lambda kv: -kv[1]["size_mb"])),
+        "by_extension": inventory.get("by_extension") or {},
+        "age_bands": inventory.get("age_bands") or {},
+        "largest_subfolders": subfolders[:10],
+        "skipped_folders": skipped,
+        "duplicates": inventory.get("duplicates") or [],
+        "privacy_note": "Inventory and plan contain file names "
+                        "and paths. Review before sharing.",
+    }
+
+
+def documents_plan(inventory: dict,
+                   include_subfolder: str | None = None,
+                   today: date | None = None) -> dict:
+    """Preview plan: loose root files -> Organised/<Category>/<Year>/.
+
+    Never overwrites (collisions get -1/-2), never plans system
+    paths or app-managed subfolders, nothing is moved by planning.
+    """
+    inventory = inventory or {}
+    today = today or date.today()
+    root = str(inventory.get("root") or "Documents").rstrip("\\/")
+    organised = _join(root, "Organised")
+    files = list(inventory.get("loose_files") or [])
+    skipped = []
+    if include_subfolder:
+        folder = next(
+            (f for f in inventory.get("subfolders") or []
+             if str(f.get("name", "")).lower()
+             == include_subfolder.lower()), None)
+        if folder is None:
+            skipped.append({"name": include_subfolder,
+                            "reason": "subfolder not in inventory"})
+        elif app_managed_reason(folder):
+            skipped.append({"name": include_subfolder,
+                            "reason": app_managed_reason(folder)})
+        else:
+            files.extend(
+                (inventory.get("subfolder_files") or {})
+                .get(include_subfolder) or
+                (inventory.get("subfolder_files") or {})
+                .get(str(folder.get("name"))) or [])
+    moves, used = [], set()
+    for f in files:
+        source = str(f.get("path", ""))
+        name = PureWindowsPath(source).name if source else \
+            str(f.get("name", ""))
+        if not source or name.lower() in _SKIP_FILE_NAMES:
+            continue
+        if is_system_path(source):
+            skipped.append({"name": name,
+                            "reason": "system path, never planned"})
+            continue
+        if "\\organised\\" in source.lower().replace("/", "\\"):
+            continue
+        category = f.get("category") or document_category(source)
+        year = today.year
+        if f.get("last_write_time"):
+            try:
+                year = date.fromisoformat(
+                    str(f["last_write_time"])[:10]).year
+            except ValueError:
+                pass
+        elif f.get("age_days") is not None:
+            year = (today - timedelta(
+                days=int(_num(f.get("age_days"))))).year
+        dest = _join(organised, category, str(year), name)
+        # Collision: suffix -1/-2 (never overwrite).
+        if dest.lower() in used:
+            stem = PureWindowsPath(dest).stem
+            suffix = PureWindowsPath(dest).suffix
+            parent = str(PureWindowsPath(dest).parent)
+            n = 1
+            while True:
+                candidate = f"{parent}\\{stem}-{n}{suffix}"
+                if candidate.lower() not in used:
+                    dest = candidate
+                    break
+                n += 1
+        used.add(dest.lower())
+        moves.append({
+            "action": "move", "from": source, "to": dest,
+            "category": category, "year": year,
+            "size_mb": round(_num(f.get("size_mb")), 2),
+            "reason": f"loose file in Documents root; "
+                      f"filed under {category}/{year}",
+            "reversible": True,
+        })
+    return {"moves": moves, "skipped": skipped,
+            "count": len(moves),
+            "total_mb": round(sum(m["size_mb"] for m in moves), 1),
+            "safety": "Plan only: nothing moved. Apply journals "
+                      "first and undo restores exactly; collisions "
+                      "are suffixed, never overwritten; app-managed "
+                      "folders are skipped."}
+
+
+def format_documents_report(analysis: dict, plan: dict | None = None) -> str:
+    lines = ["Documents inventory", "==================="]
+    lines.append(f"{analysis.get('total_files', 0)} files, "
+                 f"{analysis.get('total_gb', 0)} GB total; "
+                 f"{analysis.get('loose_files', 0)} loose files in "
+                 f"the root ({analysis.get('loose_mb', 0)} MB) are "
+                 "what the organiser would tidy.")
+    if analysis.get("by_category"):
+        lines.append("\nLoose files by category:")
+        lines.append(f"  {'Category':<16} {'Files':>6} {'Size':>10}")
+        for cat, bucket in analysis["by_category"].items():
+            lines.append(f"  {cat:<16} {bucket['files']:>6} "
+                         f"{bucket['size_gb']:>8} GB")
+    if analysis.get("largest_subfolders"):
+        lines.append("\nLargest subfolders (left alone; only loose "
+                     "root files are planned):")
+        for folder in analysis["largest_subfolders"]:
+            note = (f" [skipped: {folder['skip_reason']}]"
+                    if folder.get("app_managed") else "")
+            lines.append(f"  {folder['name']}: {folder['files']} "
+                         f"files, {folder['size_mb']} MB{note}")
+    if plan is not None:
+        lines.append(f"\nPlan preview: {plan.get('count', 0)} moves, "
+                     f"{plan.get('total_mb', 0)} MB. "
+                     f"{plan.get('safety', '')}")
+        for move in plan.get("moves", [])[:20]:
+            lines.append(f"  {move['from']} -> {move['to']}")
+        if plan.get("count", 0) > 20:
+            lines.append(f"  ... and {plan['count'] - 20} more "
+                         "(full plan in the exported file)")
+    lines.append(f"\nPrivacy: {analysis.get('privacy_note', '')}")
+    return "\n".join(lines)
