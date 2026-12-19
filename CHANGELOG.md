@@ -5,6 +5,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.4.1] - 2026-12-19
+
+### Fixed
+
+- **Duplicate scan found almost nothing on its first laptop run**
+  (1 group, despite many same-size `(1)` pairs in the organised
+  tree). The managed-folder check judged every segment of the
+  whole path, so ancestor segments could refuse the very tree
+  the scan was pointed at. `Test-WTDuplicateManagedPath` now
+  takes `-Root` and judges only segments below the named scan
+  root; a game/system folder below the root, or a root that is
+  itself one, still refuses. The scan also reports per-root
+  seen/candidate/managed-skip counts (console + plan header) and
+  the plan now lists skipped managed folders, so a refusal can
+  never again hide silently.
+- **Plan header shipped literal `{0}`/`{1}`/`{2}`**: in
+  PowerShell `("a {0}" + "b {1}" -f x, y)` formats only the
+  second literal. Concatenations are now parenthesised before
+  `-f` (header and two console messages). Regression tests in
+  Pester (planted pair inside `Organised\PDFs\2023` with
+  overlapping roots, header substitution, game-folder refusal)
+  plus Python static guards.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

@@ -222,6 +222,26 @@ class PowerShellStaticTests(unittest.TestCase):
         self.assertRegex(text, r"(?m)^\. \(Join-Path \$repoRoot "
                                r"'lib\\Duplicates\.ps1'\)")
 
+    def test_scan_is_root_relative_and_reports_stats(self):
+        # v1.4.1: whole-path managed check could refuse the
+        # organised tree the scan was pointed at (first laptop
+        # run found 1 group). Scan must judge below-root
+        # segments and report per-root counts.
+        text = (ROOT / "lib/Duplicates.ps1").read_text(
+            encoding="utf-8")
+        self.assertIn("-Root $root", text)
+        self.assertIn("root_stats", text)
+        self.assertIn("candidate_files", text)
+
+    def test_format_strings_parenthesised_before_f(self):
+        # ("a {0}" + "b {1}" -f x, y) formats only the second
+        # literal in PowerShell; concatenation must be
+        # parenthesised first. Header shipped literal {0} once.
+        text = (ROOT / "lib/Duplicates.ps1").read_text(
+            encoding="utf-8")
+        self.assertIn('(("Scanned {0}', text)
+        self.assertNotRegex(text, r"(?<!\()\(\"Scanned \{0\}")
+
     def test_storage_allow_organised_switch(self):
         text = (ROOT / "lib/Storage.ps1").read_text(encoding="utf-8")
         self.assertIn("[switch]$AllowOrganisedSources", text)

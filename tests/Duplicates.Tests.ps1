@@ -1,4 +1,4 @@
-# Pester 5 tests for lib/Duplicates.ps1 (v1.4.0).
+# Pester 5 tests for lib/Duplicates.ps1 (v1.4.1).
 # Run on Windows:  Invoke-Pester .\tests\Duplicates.Tests.ps1
 # Planted files live in $TestDrive only; nothing real is moved
 # outside it, and the apply/undo test restores everything.
@@ -152,5 +152,52 @@ Describe 'Get-WTDuplicateScan + plan on planted files' {
             -AllowedDestinationRoots `
                 @((Join-Path $TestDrive 'quarantine')) } |
             Should -Throw '*Refusing to move*'
+    }
+}
+
+Describe 'v1.4.1 regression: Organised tree actually scanned' {
+    BeforeAll {
+        $script:Downloads = Join-Path $TestDrive 'Downloads'
+        $script:Organised = Join-Path $script:Downloads 'Organised'
+        New-TestFile (Join-Path $script:Organised `
+            'PDFs\2023\lecture.pdf') (2MB) 65
+        New-TestFile (Join-Path $script:Organised `
+            'PDFs\2023\lecture (1).pdf') (2MB) 65
+        New-TestFile (Join-Path $script:Downloads `
+            'SteamLibrary\steamapps\common\game\data.pak') `
+            (2MB) 65
+        # Overlapping roots, exactly like the real default.
+        $script:Scan2 = Get-WTDuplicateScan `
+            -Roots @($script:Organised, $script:Downloads) -Quiet
+    }
+    It 'finds the planted pair inside Organised\PDFs\2023' {
+        @($script:Scan2.groups).Count | Should -Be 1
+        @($script:Scan2.groups[0].files).Count | Should -Be 2
+        foreach ($file in @($script:Scan2.groups[0].files)) {
+            $file.path | Should -Match 'Organised'
+        }
+    }
+    It 'reports per-root stats; game folder still refused' {
+        @($script:Scan2.root_stats).Count | Should -Be 2
+        $script:Scan2.root_stats[0].candidate_files |
+            Should -BeGreaterThan 0
+        Test-WTDuplicateManagedPath `
+            (Join-Path $script:Downloads `
+                'SteamLibrary\steamapps\common\game\data.pak') `
+            -Root $script:Downloads | Should -BeTrue
+        Test-WTDuplicateManagedPath `
+            (Join-Path $script:Organised 'PDFs\2023\lecture.pdf') `
+            -Root $script:Organised | Should -BeFalse
+    }
+    It 'export header values are substituted, not literal {0}' {
+        $planResult = Get-WTDuplicatePlan -Scan $script:Scan2 `
+            -QuarantineRoot (Join-Path $TestDrive 'quarantine2')
+        $out = Export-WTDuplicatePlan -Scan $script:Scan2 `
+            -PlanResult $planResult `
+            -OutDir (Join-Path $TestDrive 'dup-out')
+        $text = Get-Content -LiteralPath $out.txt -Raw
+        $text | Should -Not -Match '\{0\}'
+        $text | Should -Match 'Scanned \d+ file\(s\); floor 1 MB; verified groups: 1'
+        $text | Should -Match 'candidate\(s\)'
     }
 }

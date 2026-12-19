@@ -46,8 +46,57 @@ function Test-WTDuplicateManagedPath {
     <# .SYNOPSIS $true inside app/game/system folders, where
        duplicates are never planned. The Organised tree is allowed:
        it is the primary scan target (v1.4.0), unlike the drive
-       organiser which must not re-organise its own output. #>
-    param([Parameter(Mandatory)][string]$Path)
+       organiser which must not re-organise its own output.
+
+       With -Root, only segments BELOW the named scan root are
+       judged (v1.4.1): the root was explicitly named by the user,
+       so ancestor segments (profile container, Downloads, the
+       Organised tree itself) must never refuse its contents --
+       the first laptop run found almost nothing because the
+       whole-path check could refuse the organised tree the scan
+       was pointed at. A game/system folder below the root, or a
+       root that is itself a game/system folder, still refuses. #>
+    param(
+        [Parameter(Mandatory)][string]$Path,
+        [string]$Root
+    )
+    if ($Root) {
+        $normalRoot = (ConvertTo-WTStorageNormalPath $Root).
+            TrimEnd('\')
+        $normalPath = ConvertTo-WTStorageNormalPath $Path
+        if (Test-WTPathUnderRoot $normalPath $normalRoot) {
+            $relative = $normalPath.Substring(
+                $normalRoot.Length).TrimStart('\')
+            # Judge below-root folder segments only; last segment
+            # is the file (or placeholder) name.
+            $segments = @($relative -split '\\' |
+                Where-Object { $_ })
+            if ($segments.Count -gt 1) {
+                foreach ($segment in
+                        $segments[0..($segments.Count - 2)]) {
+                    if ($segment.ToLowerInvariant() -in
+                            @('organised', 'organized')) { continue }
+                    if (Test-WTSystemOrAppFolderName $segment) {
+                        return $true
+                    }
+                }
+            }
+            return $false
+        }
+        # Path is the root itself or outside it: fall through to
+        # the whole-path check, but a named Organised/Downloads
+        # root is a legitimate target, not a managed folder.
+        if ($normalPath.ToLowerInvariant() -eq
+                $normalRoot.ToLowerInvariant()) {
+            $rootName = @($normalRoot -split '\\')[-1]
+            if ($rootName.ToLowerInvariant() -in
+                    @('organised', 'organized', 'downloads',
+                      'documents', 'desktop', 'pictures')) {
+                return $false
+            }
+            return [bool](Test-WTSystemOrAppFolderName $rootName)
+        }
+    }
     return (Test-WTPathInSystemOrAppFolder $Path -AllowOrganised)
 }
 
@@ -157,6 +206,7 @@ function Get-WTDuplicateScan {
     $errors = @()
     $scannedFiles = 0
     $scannedBytes = 0.0
+    $rootStats = @()
 
     foreach ($root in $Roots) {
         if (-not $root -or -not (Test-Path -LiteralPath $root `
@@ -168,6 +218,7 @@ function Get-WTDuplicateScan {
         if (-not $Quiet) {
             Write-Host "Scanning $root (read-only)..."
         }
+        $rootScanned = 0; $rootCandidates = 0; $rootSkipped = 0
         # Iterative walk so managed folders are pruned, not entered.
         $stack = New-Object System.Collections.Stack
         $stack.Push((Get-Item -LiteralPath $root))
@@ -192,7 +243,9 @@ function Get-WTDuplicateScan {
                             continue
                         }
                         if (Test-WTDuplicateManagedPath `
-                                ($item.FullName + '\placeholder')) {
+                                ($item.FullName + '\placeholder') `
+                                -Root $root) {
+                            $rootSkipped++
                             $skipped += [ordered]@{
                                 path = $item.FullName
                                 reason = 'app/game/system folder; ' +
@@ -202,10 +255,12 @@ function Get-WTDuplicateScan {
                         $stack.Push($item)
                         continue
                     }
-                    $scannedFiles++
+                    $scannedFiles++; $rootScanned++
                     $scannedBytes += $item.Length
                     if ($item.Length -lt $minBytes) { continue }
-                    if (Test-WTDuplicateManagedPath $item.FullName) {
+                    if (Test-WTDuplicateManagedPath $item.FullName `
+                            -Root $root) {
+                        $rootSkipped++
                         $skipped += [ordered]@{
                             path = $item.FullName
                             reason = 'inside app/game/system ' +
@@ -223,12 +278,25 @@ function Get-WTDuplicateScan {
                         age_days = [int]($now -
                             $item.LastWriteTime).TotalDays
                     }
+                    $rootCandidates++
                 } catch {
                     $errors += [ordered]@{
                         path = [string]$item.FullName
                         error = $_.Exception.Message }
                 }
             }
+        }
+        $rootStats += [ordered]@{
+            root = [string]$root
+            scanned_files = $rootScanned
+            candidate_files = $rootCandidates
+            skipped_managed = $rootSkipped
+        }
+        if (-not $Quiet) {
+            Write-Host (("  {0}: {1} file(s) seen, {2} candidate(s) " +
+                ">= {3} MB, {4} managed skip(s).") -f $root,
+                $rootScanned, $rootCandidates, $MinSizeMB,
+                $rootSkipped)
         }
     }
 
@@ -256,10 +324,10 @@ function Get-WTDuplicateScan {
     $hashBytes = 0.0
     foreach ($file in $toHash) { $hashBytes += $file.size_bytes }
     if (-not $Quiet) {
-        Write-Host ("{0} file(s) >= {1} MB; {2} share a size with " +
+        Write-Host (("{0} file(s) >= {1} MB; {2} share a size with " +
             "another file ({3} GB) and will be hashed. Large files " +
             "are sample-hashed first, so this is usually much " +
-            "faster than reading every byte." -f $candidates.Count,
+            "faster than reading every byte.") -f $candidates.Count,
             $MinSizeMB, $toHash.Count,
             [math]::Round($hashBytes / 1GB, 2))
     }
@@ -304,8 +372,8 @@ function Get-WTDuplicateScan {
         $members = @($bySample[$key])
         if ($members.Count -lt 2) { continue }
         if (-not $Quiet) {
-            Write-Host ("  sample match: full-hashing {0} file(s) " +
-                "of {1} MB..." -f $members.Count,
+            Write-Host (("  sample match: full-hashing {0} file(s) " +
+                "of {1} MB...") -f $members.Count,
                 $members[0].size_mb)
         }
         foreach ($file in $members) {
@@ -354,6 +422,7 @@ function Get-WTDuplicateScan {
         scanned_files = $scannedFiles
         scanned_mb = [math]::Round($scannedBytes / 1MB, 1)
         candidate_files = $candidates.Count
+        root_stats = $rootStats
         hashed_files = $toHash.Count
         groups = $groups
         skipped = @($skipped | Select-Object -First 200)
@@ -474,8 +543,8 @@ function Export-WTDuplicatePlan {
         'Duplicate finder plan (DRY-RUN -- nothing moved or deleted)',
         "Roots: $(@(Get-WTOpt $Scan 'roots' @()) -join ', ')",
         'Contains file names: review before sharing.',
-        ("Scanned {0} file(s); floor {1} MB; verified groups: {2}; " +
-            "extra copies: {3}; reclaimable by quarantine: {4} GB" -f `
+        (("Scanned {0} file(s); floor {1} MB; verified groups: {2}; " +
+            "extra copies: {3}; reclaimable by quarantine: {4} GB") -f `
             (Get-WTOpt $Scan 'scanned_files' 0),
             (Get-WTOpt $Scan 'min_size_mb' 1),
             @($PlanResult.groups).Count, $PlanResult.count,
@@ -484,6 +553,20 @@ function Export-WTDuplicatePlan {
         'and reasoning are shown per group; disagree before applying.',
         ''
     )
+    foreach ($stat in @(Get-WTOpt $Scan 'root_stats' @())) {
+        $lines += (("Root {0}: {1} file(s) seen, {2} candidate(s), " +
+            "{3} managed skip(s)") -f $stat.root, $stat.scanned_files,
+            $stat.candidate_files, $stat.skipped_managed)
+    }
+    $skippedFolders = @(Get-WTOpt $Scan 'skipped' @())
+    if ($skippedFolders.Count -gt 0) {
+        $lines += "Skipped (managed/quarantine, not scanned): $($skippedFolders.Count)"
+        foreach ($skip in @($skippedFolders |
+                Select-Object -First 50)) {
+            $lines += "  $($skip.path): $($skip.reason)"
+        }
+    }
+    $lines += ''
     foreach ($group in @($PlanResult.groups)) {
         $lines += ("{0} MB x{1} (reclaim {2} MB)" -f $group.size_mb,
             $group.copies, $group.reclaimable_mb)
