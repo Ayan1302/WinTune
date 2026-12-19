@@ -209,6 +209,21 @@ Describe 'Invoke-WTStoragePlan dry-run and refusal' {
         $result.count | Should -Be 1
         $result.journal_path | Should -BeNullOrEmpty
     }
+    It 'profile paths are not system folders (Users container)' {
+        # v1.3.1 regression: 'users' is blocklisted as a top-level
+        # drive folder, but C:\Users\<name>\... is the standard
+        # profile shape and must remain plannable.
+        Test-WTPathInSystemOrAppFolder `
+            'C:\Users\testuser\Downloads\setup.exe' `
+            -UserProfileRoot $script:Profile | Should -BeFalse
+        Test-WTPathInSystemOrAppFolder `
+            'C:\Users\testuser\Documents\a.pdf' | Should -BeFalse
+        Test-WTPathInSystemOrAppFolder `
+            'C:\Users\testuser\SteamLibrary\game.exe' `
+            -UserProfileRoot $script:Profile | Should -BeTrue
+        Test-WTPathInSystemOrAppFolder 'D:\Users\file.txt' |
+            Should -BeTrue
+    }
     It 'refuses a plan touching a system path' {
         $plan = @([pscustomobject]@{
             action = 'move'

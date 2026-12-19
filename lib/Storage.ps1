@@ -777,7 +777,8 @@ function Invoke-WTStoragePlan {
             -AllowedRoots $AllowedSourceRoots)
         # Explicit drive roots never override system/game-folder refusal.
         if ($sourceAllowed -and
-                (Test-WTPathInSystemOrAppFolder $from)) {
+                (Test-WTPathInSystemOrAppFolder $from `
+                    -UserProfileRoot $UserProfileRoot)) {
             $sourceAllowed = $false
         }
         if (-not $sourceAllowed) {
@@ -1449,11 +1450,34 @@ function Test-WTSystemOrAppFolderName {
 
 function Test-WTPathInSystemOrAppFolder {
     <# .SYNOPSIS $true when any path segment is a system/app/game
-       folder. Used as a hard refusal even for explicit drive roots. #>
-    param([string]$Path)
+       folder. Used as a hard refusal even for explicit drive roots.
+       The standard profile container (C:\Users\<name>\...) is NOT a
+       system folder for this check: 'users' is in the folder-name
+       blocklist for top-level drive folders, but every profile path
+       contains it, so the profile prefix is stripped first (v1.3.1
+       CI fix -- without this, every profile source was refused). #>
+    param(
+        [string]$Path,
+        [string]$UserProfileRoot = $env:USERPROFILE
+    )
     if (-not $Path) { return $true }
-    $segments = @((ConvertTo-WTStorageNormalPath $Path) -split '\\' |
+    $normal = ConvertTo-WTStorageNormalPath $Path
+    if ($UserProfileRoot -and
+            (Test-WTPathUnderRoot $normal $UserProfileRoot)) {
+        $profileNormal = (ConvertTo-WTStorageNormalPath `
+            $UserProfileRoot).TrimEnd('\')
+        $normal = $normal.Substring($profileNormal.Length).TrimStart('\')
+    }
+    $segments = @($normal -split '\\' |
         Where-Object { $_ -and $_ -notmatch '^[A-Za-z]:$' })
+    # Fallback when no profile root is known (tests, other machines):
+    # <drive>:\Users\<name>\<...> is the standard profile shape, so
+    # skip the container + account segments. A bare D:\Users\file
+    # (no account segment) is still refused.
+    if ($segments.Count -ge 3 -and
+            $segments[0].ToLowerInvariant() -eq 'users') {
+        $segments = @($segments[2..($segments.Count - 1)])
+    }
     # Last segment is the file name; check folder segments only.
     if ($segments.Count -gt 1) {
         foreach ($segment in $segments[0..($segments.Count - 2)]) {
@@ -1681,7 +1705,8 @@ function Get-WTDrivePlan {
                 reason = 'not a loose root file; subfolders are never planned' }
             continue
         }
-        if (Test-WTPathInSystemOrAppFolder $from) {
+        if (Test-WTPathInSystemOrAppFolder $from `
+                -UserProfileRoot $root) {
             $skipped += [ordered]@{ name = $name
                 reason = 'inside system/app/game folder; refused' }
             continue

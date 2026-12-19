@@ -5,6 +5,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.3.1] - 2026-12-19
+
+### Fixed
+
+- **Profile paths refused by the drive organiser's safety check**
+  (CI: Pester 114/115, dry-run test). v1.3.0 blocklisted `users` as
+  a top-level system/app folder name, then applied that check to
+  every path segment -- so `C:\Users\<name>\Downloads\setup.exe`
+  was refused for containing the standard profile container.
+  `Test-WTPathInSystemOrAppFolder` now strips the profile prefix
+  first (and recognises the `<drive>:\Users\<name>\...` shape when
+  no profile root is known), while game/system folders inside the
+  profile and a bare `D:\Users\` folder remain refused. Regression
+  tests in Pester + a Python static guard.
+
 ## [1.3.0] - 2026-12-19
 
 ### Added

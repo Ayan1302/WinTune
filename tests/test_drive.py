@@ -126,6 +126,18 @@ class DrivePowerShellStaticTests(unittest.TestCase):
                        "not a loose root file"):
             self.assertIn(needle, self.storage)
 
+    def test_profile_users_container_not_refused(self):
+        # v1.3.1 regression guard: the system/app segment check must
+        # strip the profile prefix (and recognise the standard
+        # <drive>:\\Users\\<name> shape), otherwise every profile
+        # source is refused because 'users' is blocklisted.
+        self.assertIn("UserProfileRoot", self.storage)
+        fn = self.storage.split(
+            "function Test-WTPathInSystemOrAppFolder", 1)[1]
+        fn = fn.split("function Test-WTDriveFolderManaged", 1)[0]
+        self.assertIn("Test-WTPathUnderRoot $normal $UserProfileRoot", fn)
+        self.assertIn("'users'", fn)
+
     def test_no_delete_in_drive_path(self):
         self.assertNotIn("Remove-Item", self.storage)
         self.assertNotIn("Remove-Item", self.collect)
