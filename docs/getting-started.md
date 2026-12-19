@@ -4,6 +4,30 @@ WinTune Next has two layers: a Python analytics/planning core that runs
 anywhere, and PowerShell modules for Windows. Start with the demo — it's
 synthetic data, read-only, and shows the whole idea in two minutes.
 
+## 0. On your Windows laptop, no git needed (5 minutes)
+
+1. On GitHub, click the green **Code** button -> **Download ZIP**, and
+   unzip it somewhere simple (e.g. `C:\WinTune2`).
+2. Open **Windows PowerShell** inside that folder and run:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\collect-results.ps1
+   ```
+
+3. It runs the Python tests, a read-only network audit, an idle latency
+   probe, the bufferbloat test (type `skip` to skip it) and the Python
+   analysis of your real probes, writing everything to `results.txt`.
+   Read-only: nothing is applied or changed. Requires Python 3.10+
+   from python.org ("Add python.exe to PATH" ticked). Send
+   `results.txt` back for assessment; `data\network-audit.json`
+   contains your Wi-Fi network name and process names, so only share
+   that if you are happy to.
+
+The PowerShell modules are standalone: dot-sourcing any one of them
+(e.g. `. .\lib\Network.ps1`) auto-loads `lib\Common.ps1` and any
+sibling modules it needs.
+
 ## 1. Run the demo (any OS)
 
 Requires Python 3.10+. No third-party dependencies.
@@ -119,6 +143,6 @@ Invoke-WTBootstrap -BundlePath .\bundle.json -Apply     # execute (admin)
 
 The Python core is fully unit-tested. The PowerShell modules have Pester
 suites but need their first full run on real Windows hardware — run
-`Invoke-Pester .\tests\Next.Tests.ps1, .\tests\Network.Tests.ps1` and
+`Invoke-Pester .\tests\Common.Tests.ps1, .\tests\Next.Tests.ps1, .\tests\Network.Tests.ps1, .\tests\Safety.Tests.ps1` and
 dry-run every apply path before using `-Apply`. See
 [safety](safety.md) and the README's "Honest limitations".

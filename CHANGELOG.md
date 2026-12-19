@@ -5,6 +5,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.0.1] - 2026-12-19
+
+First real-hardware run found a real bug — exactly what it's for.
+
+### Fixed
+
+- **PowerShell modules now work standalone.** v1.0.0's `lib/*.ps1`
+  modules called helper functions (`Get-WTMedian`, `Get-WTPath`,
+  `Get-WTOpt`, `Get-WTConfig`, `Write-WTLog`, `Get-WTStartupEntries`)
+  that lived in the original WinTune's `Common.ps1` and were never
+  shipped, so dot-sourcing `lib\Network.ps1` on a clean machine failed
+  with "Get-WTMedian is not recognized". New `lib/Common.ps1` provides
+  the helpers (median, repo-relative paths, config discovery in
+  `wintune.json` / `config\wintune.json`, logging, read-only startup
+  inventory from Run keys + Startup folders), and every module
+  auto-loads its dependencies when they are not already present — so
+  `. .\lib\Network.ps1` alone just works. Inside the original WinTune,
+  its own helpers still win.
+
+### Added
+
+- **`collect-results.ps1`** at the repo root: the beginner one-command
+  laptop check (no git assumed). Download ZIP -> unzip -> run it ->
+  send `results.txt`. Runs the Python tests, the read-only network
+  audit, an idle latency probe, the bufferbloat test (skippable), and
+  the Python analysis of the real probes. Read-only; applies nothing.
+- **Standalone regression guard**: a Python static test scans
+  `lib/*.ps1` and asserts every called `WT-*` function is defined in
+  `lib/`, so this class of bug cannot ship again; plus
+  `tests/Common.Tests.ps1` Pester coverage for the helpers.
+
 ## [1.0.0] - 2026-12-19
 
 First full release. Phases 1–5 of the roadmap in [IDEAS.md](IDEAS.md) are

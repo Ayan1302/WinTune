@@ -31,6 +31,15 @@
 #                                 must throw on failure; $Exists=$false
 #                                 means delete/remove the value.
 
+# Standalone: auto-load dependencies when they are not already loaded
+# (inside the original WinTune, its own helpers win). See lib/Common.ps1.
+if (-not (Get-Command Get-WTPath -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Common.ps1')
+}
+if (-not (Get-Command Assert-WTApplyGate -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'ApplyGate.ps1')
+}
+
 $script:WTJournalProtectedPatterns = @(
     '*defender*', '*firewall*', '*windowsupdate*', '*windows update*',
     '*wuauserv*', '*services.*.startmode*', '*services.*.disabled*',

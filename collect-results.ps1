@@ -1,0 +1,113 @@
+# WinTune Next laptop check -- one script, one results file.
+#
+# HOW TO USE (no git needed)
+#   1. Download the ZIP from GitHub (green Code button -> Download ZIP),
+#      unzip it, and open PowerShell inside the unzipped folder.
+#   2. Run:
+#        Set-ExecutionPolicy -Scope Process Bypass
+#        .\collect-results.ps1
+#   3. Send results.txt back for assessment. Optionally also send
+#      data\network-probes.csv. data\network-audit.json contains your
+#      Wi-Fi network name and running-process names -- only share it if
+#      you are happy to.
+#
+# READ-ONLY: this measures and writes result files only. It changes no
+# settings, applies nothing, and never touches Defender/firewall/Update.
+
+$ErrorActionPreference = 'Continue'
+
+$root = $PSScriptRoot
+if (-not $root) { $root = (Get-Location).Path }
+if (-not (Test-Path (Join-Path $root 'lib\Network.ps1'))) {
+    Write-Host "I can't find lib\Network.ps1 next to this script." -ForegroundColor Red
+    Write-Host "Put collect-results.ps1 inside the unzipped WinTune folder and run it again."
+    return
+}
+Set-Location $root
+
+# --- Python: prefer the py launcher, fall back to python on PATH ---
+$script:PyExe = $null; $script:PyArgs = @()
+if (Get-Command py -ErrorAction SilentlyContinue) {
+    $script:PyExe = 'py'; $script:PyArgs = @('-3')
+} elseif (Get-Command python -ErrorAction SilentlyContinue) {
+    $script:PyExe = 'python'
+}
+function Invoke-WTPython {
+    param([string[]]$PyCallArgs)
+    if (-not $script:PyExe) {
+        Write-Host "Python not found. Install it from python.org (tick 'Add python.exe to PATH'), then re-run."
+        return
+    }
+    & $script:PyExe @($script:PyArgs + $PyCallArgs)
+}
+
+function Invoke-Step {
+    param([string]$Title, [scriptblock]$Body)
+    Write-Host ""
+    Write-Host "===== $Title =====" -ForegroundColor Cyan
+    try { & $Body }
+    catch { Write-Host "STEP FAILED: $($_.Exception.Message)" -ForegroundColor Yellow }
+}
+
+$resultsPath = Join-Path $root 'results.txt'
+try { Start-Transcript -Path $resultsPath -Force | Out-Null } catch { }
+
+try {
+    Write-Host "WinTune Next laptop check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+    Write-Host "PowerShell $($PSVersionTable.PSVersion)"
+    Write-Host "Read-only measurement. Nothing will be applied or changed."
+
+    Invoke-Step 'Python version' { Invoke-WTPython @('--version') }
+    Invoke-Step 'WinTune version' { Invoke-WTPython @('-m', 'wintune_next', '--version') }
+    Invoke-Step 'Python test suite (expect: OK at the end)' {
+        Invoke-WTPython @('-m', 'unittest', 'discover', '-s', 'tests')
+    }
+
+    Invoke-Step 'Load PowerShell modules (standalone check)' {
+        . (Join-Path $root 'lib\Next.ps1')
+        . (Join-Path $root 'lib\Network.ps1')
+        Write-Host "Modules loaded OK."
+    }
+
+    Invoke-Step 'Network audit (read-only)' {
+        $audit = Invoke-WTNetwork -BenchmarkDns
+        $auditPath = Join-Path (Get-WTPath 'data') 'network-audit.json'
+        $audit | ConvertTo-Json -Depth 6 | Set-Content -Path $auditPath -Encoding UTF8
+        Write-Host "Audit JSON saved to data\network-audit.json"
+    }
+
+    Invoke-Step 'Latency probe, idle (100 rounds, ~1-2 min)' {
+        $null = Invoke-WTNetworkProbe -Count 100 -Load idle
+    }
+
+    Write-Host ""
+    $answer = Read-Host "Bufferbloat test next: it probes idle, then asks you to start a big upload (game update / cloud backup / speed test) and press Enter. Press Enter to run it, or type skip"
+    if ($answer -ne 'skip') {
+        Invoke-Step 'Bufferbloat test (idle vs loaded)' {
+            Invoke-WTBufferbloatTest -Count 60
+        }
+    } else {
+        Write-Host "Bufferbloat test skipped."
+    }
+
+    Invoke-Step 'Python network analysis of your real probes' {
+        $probes = Join-Path $root 'data\network-probes.csv'
+        $auditJson = Join-Path $root 'data\network-audit.json'
+        if ((Test-Path $probes) -and (Test-Path $auditJson)) {
+            Invoke-WTPython @('-m', 'wintune_next', 'network-analyze',
+                '--probes', $probes, '--audit', $auditJson,
+                '--out', (Join-Path $root 'data\network-report.json'),
+                '--html', (Join-Path $root 'data\network-dashboard.html'))
+        } else {
+            Write-Host "Probe/audit files missing, so there is nothing to analyse yet."
+        }
+    }
+
+    Write-Host ""
+    Write-Host "===== DONE =====" -ForegroundColor Green
+    Write-Host "Send results.txt back for assessment (plus data\network-probes.csv"
+    Write-Host "if you can; data\network-audit.json only if you're happy to share it)."
+}
+finally {
+    try { Stop-Transcript | Out-Null } catch { }
+}

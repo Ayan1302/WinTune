@@ -31,6 +31,7 @@ mutates the system.
 
 | Module | Responsibility |
 |---|---|
+| `Common.ps1` | Shared standalone helpers: median, repo-relative paths, config discovery, logging, read-only startup inventory. Every module auto-loads it (and siblings) when missing, so dot-sourcing any single module just works |
 | `stats.py` | Boot analytics: median/MAD robust z-scores, change-point detection, evidence-ranked culprit scoring |
 | `memory.py` | Per-app memory trend as MB/day (Theil–Sen slope over real time) |
 | `recommend.py` | Explainable recommendations: boot culprits × startup entries × memory trends, keep-list/protected filtering before scoring |
@@ -58,6 +59,7 @@ journal-first, and undoable from the journal.
 
 | Module | Responsibility |
 |---|---|
+| `Common.ps1` | Shared standalone helpers: median, repo-relative paths, config discovery, logging, read-only startup inventory. Every module auto-loads it (and siblings) when missing, so dot-sourcing any single module just works |
 | `Next.ps1` | Pure-PowerShell robust boot verdicts + config validation (zero new dependencies), startup-JSON export, wrapper to the Python core |
 | `Network.ps1` | Read-only network audit, interleaved probes, bufferbloat test, dry-run suggestions, journal-first apply/undo for three safe changes |
 | `Declarative.ps1` | Plan/journal/verify/undo contract around a caller-supplied setter that maps state paths onto real Windows mutations |

@@ -9,6 +9,15 @@
 # No secrets, no personal files, no debloat, no service disabling.
 # Checklist version for humans: see VISION.md / README reproducibility.
 
+# Standalone: auto-load dependencies when they are not already loaded
+# (inside the original WinTune, its own helpers win). See lib/Common.ps1.
+if (-not (Get-Command Get-WTPath -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Common.ps1')
+}
+if (-not (Get-Command Get-WTDeclarativePlan -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Declarative.ps1')
+}
+
 function Test-WTBundle {
     <# .SYNOPSIS Validate a bundle object; returns problems ([] = OK).
        Mirrors bundle.py: schema, winget id shape, secret-key ban. #>

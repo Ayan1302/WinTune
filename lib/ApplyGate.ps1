@@ -14,6 +14,12 @@
 # as the schema check; otherwise the built-in mirror runs. Keep the
 # schema below in sync with wintune_next/config.py / lib/Next.ps1.
 
+# Standalone: auto-load dependencies when they are not already loaded
+# (inside the original WinTune, its own helpers win). See lib/Common.ps1.
+if (-not (Get-Command Get-WTConfig -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Common.ps1')
+}
+
 $script:WTGateProtectedPatterns = @(
     '*defender*', '*firewall*', '*windowsupdate*', '*windows update*',
     '*wuauserv*', '*services.*.startmode*', '*services.*.disabled*',

@@ -19,6 +19,18 @@
 # in config gameMode.closeApps, touches no services, no Defender,
 # no firewall, and promises no FPS.
 
+# Standalone: auto-load dependencies when they are not already loaded
+# (inside the original WinTune, its own helpers win). See lib/Common.ps1.
+if (-not (Get-Command Get-WTPath -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Common.ps1')
+}
+if (-not (Get-Command Assert-WTApplyGate -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'ApplyGate.ps1')
+}
+if (-not (Get-Command Write-WTJournal -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Journal.ps1')
+}
+
 $script:WTProtectedProcesses = @(
     'system', 'idle', 'registry', 'smss', 'csrss', 'wininit',
     'winlogon', 'services', 'lsass', 'svchost', 'dwm', 'explorer',

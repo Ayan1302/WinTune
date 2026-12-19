@@ -10,7 +10,7 @@ Windows install so clean, transparent and reproducible that people start
 comparing it to Linux — and the comparison survives scrutiny, because every
 claim is a measurement, not a vibe.
 
-> **Version 1.0.0** · MIT licence · Python 3.10+ analytics core (any OS) +
+> **Version 1.0.1** · MIT licence · Python 3.10+ analytics core (any OS) +
 > PowerShell modules for Windows · No telemetry, no cloud, no account
 
 ## What it is / what it isn't
@@ -56,6 +56,23 @@ that's enforced in code and covered by tests. See
 [docs/safety.md](docs/safety.md).
 
 ## Quickstart
+
+### 0. On your Windows laptop, no git needed (5 minutes)
+
+1. On GitHub, click the green **Code** button -> **Download ZIP**, and
+   unzip it somewhere simple (e.g. `C:\WinTune2`).
+2. Open **Windows PowerShell** inside that folder and run:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process Bypass
+   .\collect-results.ps1
+   ```
+
+3. It runs the tests, a read-only network audit, a latency probe and
+   the bufferbloat test (type `skip` if you don't want that one), then
+   writes everything to `results.txt`. Read-only: nothing is applied
+   or changed. (Requires Python 3.10+ from python.org, with
+   "Add python.exe to PATH" ticked.)
 
 ### 1. Python analytics demo (any OS, 2 minutes)
 
@@ -288,9 +305,10 @@ abstraction, and real-hardware validation of the PowerShell modules.
 
 - **PowerShell needs testing on Windows.** The Python core is fully
   unit-tested (Linux + any OS). `lib/*.ps1` modules have Pester
-  suites (`tests/Next.Tests.ps1`, `tests/Network.Tests.ps1`) but were
+  suites (`tests/Common.Tests.ps1`, `tests/Next.Tests.ps1`,
+  `tests/Network.Tests.ps1`, `tests/Safety.Tests.ps1`) but were
   developed without a Windows host available — run
-  `Invoke-Pester .\tests\Next.Tests.ps1, .\tests\Network.Tests.ps1` on
+  `Invoke-Pester .\tests\Common.Tests.ps1, .\tests\Next.Tests.ps1, .\tests\Network.Tests.ps1, .\tests\Safety.Tests.ps1` on
   Windows first, and dry-run every apply path before using `-Apply`.
 - **CI workflow must be added manually.** The GitHub App used to push this
   repo lacks the `workflows` permission, so `.github/workflows/ci.yml`

@@ -19,6 +19,15 @@
 #   5. locked/in-use files are skipped and reported, never forced.
 # Requires lib/Journal.ps1 for -Apply (refuses unjournalled deletion).
 
+# Standalone: auto-load dependencies when they are not already loaded
+# (inside the original WinTune, its own helpers win). See lib/Common.ps1.
+if (-not (Get-Command Assert-WTApplyGate -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'ApplyGate.ps1')
+}
+if (-not (Get-Command Write-WTJournal -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Journal.ps1')
+}
+
 $script:WTMaintainProtectedRoots = @(
     'c:\windows\system32', 'c:\windows\syswow64', 'c:\windows\winsxs',
     'c:\windows\servicing', 'c:\windows\installer',

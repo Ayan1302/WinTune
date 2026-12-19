@@ -10,6 +10,12 @@
 # recommendations, redacted reports and dashboard v2, and is where the
 # logic is unit-tested cross-platform. If they ever disagree, Python wins.
 
+# Standalone: auto-load dependencies when they are not already loaded
+# (inside the original WinTune, its own helpers win). See lib/Common.ps1.
+if (-not (Get-Command Get-WTMedian -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Common.ps1')
+}
+
 function Get-WTMad {
     # Median absolute deviation: spread that one freak boot cannot poison.
     param([double[]]$Values)
@@ -34,8 +40,8 @@ function Get-WTBootVerdict {
     .SYNOPSIS
       Judge one boot against the boots before it.
     .DESCRIPTION
-      Replacement for the fixed regressionPercent/regressionMinSec rule in
-      Invoke-WTBootTrack. A boot is a regression only when it is both
+      Replacement for a fixed regressionPercent/regressionMinSec rule.
+      A boot is a regression only when it is both
       statistically unusual for this machine (robust z) and practically
       meaningful (seconds). Returns Label/Reason/Baseline/Z.
     #>
@@ -70,7 +76,7 @@ function Get-WTBootVerdict {
 function Test-WTConfig {
     <#
     .SYNOPSIS
-      Validate config\wintune.json; returns a list of problems (empty = OK).
+      Validate wintune.json; returns a list of problems (empty = OK).
     .DESCRIPTION
       Today a typo'd key is silently ignored and an unknown power plan is
       handed to powercfg as if it were a GUID. This makes config mistakes
@@ -153,12 +159,17 @@ function Invoke-WTNext {
         return
     }
     $data = Get-WTPath 'data'
+    $configPath = Get-WTConfigPath
+    if (-not $configPath) {
+        Write-WTLog 'No wintune.json yet: Copy-Item .\examples\balanced.json .\wintune.json' 'WARN'
+        return
+    }
     $startupJson = Export-WTStartupJson
     $cliArgs = @('-m', 'wintune_next', $Action,
                  '--boots', (Join-Path $data 'boots.csv'),
                  '--memory', (Join-Path $data 'memory.csv'),
                  '--startup', $startupJson,
-                 '--config', (Join-Path $script:WTRoot 'config\wintune.json'))
+                 '--config', $configPath)
     if ($Action -eq 'dashboard') {
         $cliArgs += @('--out', (Join-Path $data 'dashboard-v2.html'))
     }
@@ -167,11 +178,10 @@ function Invoke-WTNext {
         if ($Redact) { $cliArgs += '--redact' }
     }
     if ($Action -eq 'validate') {
-        $cliArgs = @('-m', 'wintune_next', 'validate', '--config',
-                     (Join-Path $script:WTRoot 'config\wintune.json'))
+        $cliArgs = @('-m', 'wintune_next', 'validate', '--config', $configPath)
     }
     # The package must be importable: run from the WinTune root, where
     # wintune_next\ would live after integration.
-    Push-Location $script:WTRoot
+    Push-Location (Get-WTRoot)
     try { & $python.Source @cliArgs } finally { Pop-Location }
 }

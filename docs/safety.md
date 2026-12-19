@@ -81,7 +81,7 @@ profile and NIC power saving — each under the same contract.
 
 - The Python core is fully unit-tested. The PowerShell modules
   have Pester suites but still need a first full run on real Windows
-  hardware — run `Invoke-Pester .\tests\Next.Tests.ps1, .\tests\Network.Tests.ps1`
+  hardware — run `Invoke-Pester .\tests\Common.Tests.ps1, .\tests\Next.Tests.ps1, .\tests\Network.Tests.ps1, .\tests\Safety.Tests.ps1`
   and dry-run every apply path before `-Apply`.
 - ICMP probes proxy UDP game traffic; comparisons are trustworthy,
   absolute values approximate.

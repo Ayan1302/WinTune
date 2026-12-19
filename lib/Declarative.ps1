@@ -3,10 +3,19 @@
 # plan (diff) -> journal-first apply -> verify -> undo. Dry-run default.
 # PS 5.1 + PS 7 compatible. Read-only until -Apply is explicit.
 #
-# Desired state is the existing config\wintune.json (+ profiles/bundle).
+# Desired state is the user's wintune.json (+ profiles/bundle).
 # Current state is read via existing WinTune getters + Network audit.
 # Protected paths (Defender/firewall/Update/services/placebo registry
 # hacks) are refused at plan time: desired state cannot express them.
+
+# Standalone: auto-load dependencies when they are not already loaded
+# (inside the original WinTune, its own helpers win). See lib/Common.ps1.
+if (-not (Get-Command Get-WTPath -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Common.ps1')
+}
+if (-not (Get-Command Assert-WTApplyGate -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'ApplyGate.ps1')
+}
 
 $script:WTProtectedPatterns = @(
     '*defender*', '*firewall*', '*windowsupdate*', '*wuauserv*',

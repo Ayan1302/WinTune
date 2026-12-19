@@ -20,6 +20,12 @@
 # Pure helpers (unit-tested in tests/Network.Tests.ps1)
 # ---------------------------------------------------------------------------
 
+# Standalone: auto-load dependencies when they are not already loaded
+# (inside the original WinTune, its own helpers win). See lib/Common.ps1.
+if (-not (Get-Command Get-WTMedian -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Common.ps1')
+}
+
 function Get-WTPercentile {
     param([double[]]$Values, [double]$Percentile = 95)
     if (-not $Values -or $Values.Count -eq 0) { return $null }
