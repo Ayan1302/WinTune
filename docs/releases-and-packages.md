@@ -41,7 +41,7 @@ A release page typically has:
    and click the latest version.
 2. Under **Assets**, download the ZIP — either an attached asset or
    GitHub's automatic "Source code (zip)".
-3. Unzip it somewhere simple, e.g. `C:\WinTune2`.
+3. Unzip it somewhere simple, e.g. `C:\WinTune`.
 4. Open PowerShell in that folder and follow the
    [Quickstart](../README.md#quickstart-beginners-windows) —
    `.\collect-results.ps1` for the network check,
@@ -54,7 +54,7 @@ you a *named, tested version* whose notes tell you exactly what you're
 getting. When in doubt, prefer the release.
 
 > Note: this repo is public, so anyone can download its releases
-> from `Ayan1302/WinTune2` — no GitHub account needed.
+> from `Ayan1302/WinTune` — no GitHub account needed.
 
 ## Packages: a shop shelf for developers (empty here — fine!)
 

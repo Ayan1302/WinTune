@@ -7,7 +7,7 @@ synthetic data, read-only, and shows the whole idea in two minutes.
 ## 0. On your Windows laptop, no git needed (5 minutes)
 
 1. On GitHub, click the green **Code** button -> **Download ZIP**, and
-   unzip it somewhere simple (e.g. `C:\WinTune2`).
+   unzip it somewhere simple (e.g. `C:\WinTune`).
 2. Open **Windows PowerShell** inside that folder and run:
 
    ```powershell
@@ -33,7 +33,7 @@ sibling modules it needs.
 Requires Python 3.10+. No third-party dependencies.
 
 ```bash
-git clone https://github.com/Ayan1302/WinTune2.git wintune-next
+git clone https://github.com/Ayan1302/WinTune.git wintune-next
 cd wintune-next
 
 python -m wintune_next demo --dir demo          # boot/memory story + dashboard

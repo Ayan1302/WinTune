@@ -7,7 +7,7 @@ logon apps are convenience rather than necessity?
 ## Quick start (beginner)
 
 ```powershell
-cd C:\tools\WinTune2
+cd C:\tools\WinTune
 git pull
 Set-ExecutionPolicy -Scope Process Bypass
 .\collect-boot.ps1

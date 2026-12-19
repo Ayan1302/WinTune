@@ -1,6 +1,6 @@
 # WinTune Next
 
-[![CI](https://github.com/Ayan1302/WinTune2/actions/workflows/ci.yml/badge.svg)](https://github.com/Ayan1302/WinTune2/actions/workflows/ci.yml)
+[![CI](https://github.com/Ayan1302/WinTune/actions/workflows/ci.yml/badge.svg)](https://github.com/Ayan1302/WinTune/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
 ![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
@@ -13,8 +13,12 @@ with a preview, a journal, and a verified undo.**
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
 >
-> The repo (`Ayan1302/WinTune2`) is **public** — download the latest
+> The repo (`Ayan1302/WinTune`) is **public** — download the latest
 > release ZIP or clone it below; no account needed.
+>
+> Formerly developed as **WinTune2**; the original prototype is
+> archived as
+> [WinTune-legacy](https://github.com/Ayan1302/WinTune-legacy).
 
 ## Who it's for — the 30-second pitch
 
@@ -66,8 +70,8 @@ You need: Windows, Python 3.10+ from
 *"Add python.exe to PATH"* during install). No git required.
 
 **Step 1 — get the code.** On GitHub, green **Code** button →
-**Download ZIP**, unzip somewhere simple like `C:\WinTune2`.
-(Prefer git? `git clone https://github.com/Ayan1302/WinTune2.git`)
+**Download ZIP**, unzip somewhere simple like `C:\WinTune`.
+(Prefer git? `git clone https://github.com/Ayan1302/WinTune.git`)
 
 **Step 2 — network check (read-only, ~5 minutes).** Open
 **Windows PowerShell** inside the unzipped folder:

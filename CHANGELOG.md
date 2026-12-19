@@ -23,6 +23,9 @@ The version's single source of truth is `wintune_next/__init__.py`.
   demo/test fixtures, README now describes the public repo with CI
   and licence badges, and `RELEASE_NOTES.md` carries the v1.6.1
   release notes for GitHub.
+- Repository renamed from `WinTune2` to `WinTune` for launch; the
+  original prototype was renamed `WinTune-legacy` and archived.
+  All links, badges and clone URLs updated accordingly.
 
 ## [1.6.0] - 2026-12-19
 

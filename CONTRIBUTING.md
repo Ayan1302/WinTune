@@ -48,7 +48,7 @@ well-written it is.
 Python core (any OS, Python 3.10+, standard library only — keep it that way):
 
 ```bash
-git clone https://github.com/Ayan1302/WinTune2.git wintune-next
+git clone https://github.com/Ayan1302/WinTune.git wintune-next
 cd wintune-next
 python -m unittest discover -s tests -v     # must stay green
 python -m wintune_next demo --dir demo      # regenerate demo outputs

@@ -24,7 +24,7 @@ auto-uninstalled.
 ## Quickstart
 
 1. Download `WinTune-v1.6.1.zip` from the release assets and unzip it
-   (or `git clone https://github.com/Ayan1302/WinTune2.git`).
+   (or `git clone https://github.com/Ayan1302/WinTune.git`).
 2. Open PowerShell in the folder:
 
    ```powershell
