@@ -372,5 +372,55 @@ class PingParserMatchesClobberTests(unittest.TestCase):
         self.assertIn("[regex]::Match($line, 'time([=<])", network)
 
 
+class ControlledFolderAccessTests(unittest.TestCase):
+    """v1.2.1: first real Documents apply blocked by Defender
+    Controlled Folder Access (access denied, journal safe)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.storage = (LIB / "Storage.ps1").read_text(
+            encoding="utf-8", errors="replace")
+        cls.collect = (LIB.parent / "collect-documents.ps1").read_text(
+            encoding="utf-8", errors="replace")
+        cls.docs = (LIB.parent / "docs" / "storage.md").read_text(
+            encoding="utf-8", errors="replace")
+
+    def test_cfa_preflight_present(self):
+        self.assertIn("function Get-WTControlledFolderAccessStatus",
+                      self.storage)
+        self.assertIn("Get-MpPreference -ErrorAction SilentlyContinue",
+                      self.storage)
+        self.assertIn("EnableControlledFolderAccess", self.storage)
+        self.assertIn(
+            "ControlledFolderAccessAllowedApplications", self.storage)
+        self.assertIn("function Get-WTStoragePlanPreflight",
+                      self.storage)
+        self.assertIn("STOPPED before journal/moves", self.storage)
+
+    def test_guidance_allows_app_never_disables_protection(self):
+        for text in (self.storage, self.docs):
+            self.assertIn("Allow an app through Controlled folder access",
+                          text)
+        for text in (self.storage, self.collect, self.docs):
+            self.assertIn("powershell.exe", text)
+        self.assertIn("Allow an app", self.collect)
+        self.assertIn("through Controlled folder access", self.collect)
+        self.assertIn("do NOT turn it or Defender off", self.storage)
+        self.assertIn("do not turn Controlled Folder Access or",
+                      self.docs)
+        # No instruction to disable CFA/Defender anywhere in the fix.
+        for bad in ("DisableControlledFolderAccess",
+                    "Set-MpPreference -EnableControlledFolderAccess 0",
+                    "DisableRealtimeMonitoring"):
+            self.assertNotIn(bad, self.storage)
+            self.assertNotIn(bad, self.collect)
+
+    def test_readonly_and_access_denied_guidance(self):
+        self.assertIn("read_only_files", self.storage)
+        self.assertIn("IsReadOnly", self.storage)
+        self.assertIn("UnauthorizedAccessException", self.storage)
+        self.assertIn("already moved", self.storage)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,6 +5,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.2.1] - 2026-12-19
+
+### Fixed
+
+- **Controlled Folder Access handling**: first real Documents apply
+  was blocked with "Access to the path is denied" (journal safe,
+  0 moves landed -- failure handling worked). `Invoke-WTStoragePlan`
+  now preflights Defender Controlled Folder Access
+  (`Get-MpPreference`, read-only) when a plan touches protected
+  folders (Documents/Desktop/Pictures): dry-run warns, `-Apply`
+  stops before journal/moves with beginner steps to allow
+  `powershell.exe` through CFA. Never suggests turning CFA or
+  Defender off. Read-only source files are reported in preflight,
+  and mid-plan access-denied failures explain likely causes
+  (CFA / locked / read-only) plus safe resume (regenerate plan;
+  already-moved files excluded) and undo. `collect-documents.ps1`
+  warns up front while staying read-only.
+
 ## [1.2.0] - 2026-12-19
 
 ### Added

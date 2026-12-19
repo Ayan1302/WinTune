@@ -33,11 +33,25 @@ Set-Location $root
 . (Join-Path $root 'lib\Storage.ps1')
 foreach ($cmd in @('Get-WTDocumentsInventory', 'Get-WTDocumentsPlan',
                    'Export-WTDocumentsPlan', 'Invoke-WTStoragePlan',
-                   'Undo-WTStoragePlan')) {
+                   'Undo-WTStoragePlan',
+                   'Get-WTControlledFolderAccessStatus')) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
         Write-Host "Missing command $cmd -- update with 'git pull' and re-run." -ForegroundColor Red
         return
     }
+}
+
+$cfa = Get-WTControlledFolderAccessStatus
+if ($cfa.enabled -and -not $cfa.current_process_allowed) {
+    Write-Host 'NOTE: Controlled Folder Access is ON and PowerShell is'
+    Write-Host 'not in its allowed-apps list. This inventory/plan is'
+    Write-Host 'read-only and will work, but -Apply would be blocked'
+    Write-Host 'until you allow powershell.exe through Controlled'
+    Write-Host 'folder access (Windows Security > Virus & threat'
+    Write-Host 'protection > Ransomware protection > Allow an app'
+    Write-Host 'through Controlled folder access). Do NOT turn CFA'
+    Write-Host 'or Defender off.'
+    Write-Host ''
 }
 
 Write-Host '=== Documents inventory (read-only) ==='

@@ -164,6 +164,36 @@ one named plain subfolder can be included with
 `Get-WTDocumentsPlan -Inventory $inventory -IncludeSubfolder Projects`
 — app-managed folders are refused even when named.
 
+## Troubleshooting: "Access to the path is denied"
+
+If applying a plan fails on the first move with *Access to the path
+is denied* (journal safe, 0 moves landed), the usual cause is
+**Controlled Folder Access** — Defender's ransomware protection. It
+guards Documents/Desktop/Pictures and blocks apps it does not trust,
+including PowerShell, from modifying files there. That is the
+protection doing its job: **do not turn Controlled Folder Access or
+Defender off.**
+
+Instead, allow PowerShell through it:
+
+1. Open **Windows Security**
+2. **Virus & threat protection**
+3. **Ransomware protection** (under Virus & threat protection
+   settings / Manage settings)
+4. **Allow an app through Controlled folder access**
+5. **Add an allowed app → Browse**, and choose
+   `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`
+
+Then regenerate the plan and apply again — files that already moved
+are excluded from a fresh plan, so resuming never double-moves
+anything. WinTune preflights this: dry-run warns, and `-Apply` stops
+before the journal with these steps if CFA would block it.
+
+Other causes of the same error: the file is open/locked in another
+app (close it), or the file/folder is read-only (preflight lists
+read-only sources). Undo from the printed journal path always
+restores whatever did land.
+
 ## Myths, debunked
 
 - **"Registry cleaners / PC cleaner suites."** The registry is not why

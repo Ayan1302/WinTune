@@ -594,6 +594,143 @@ function Write-WTStorageJournal {
         Set-Content -LiteralPath $Path -Encoding UTF8
 }
 
+# ---------------------------------------------------------------------------
+# Controlled Folder Access (Defender ransomware protection) preflight.
+# CFA protects Documents/Desktop/Pictures by default and blocks apps it
+# does not trust -- including powershell.exe -- from modifying files
+# there. The fix is to ALLOW PowerShell through CFA, never to turn CFA
+# or Defender off: the protection is doing its job.
+# ---------------------------------------------------------------------------
+
+function Get-WTProtectedFolderRoots {
+    <# .SYNOPSIS Folders Controlled Folder Access protects by default. #>
+    param([string]$UserProfileRoot = $env:USERPROFILE)
+    $roots = @()
+    foreach ($special in @('MyDocuments', 'Desktop', 'MyPictures')) {
+        try {
+            $path = [Environment]::GetFolderPath($special)
+            if ($path) { $roots += $path }
+        } catch { }
+    }
+    if ($UserProfileRoot) {
+        foreach ($name in @('Documents', 'Desktop', 'Pictures')) {
+            $roots += (Join-Path $UserProfileRoot $name)
+        }
+    }
+    @($roots | ForEach-Object {
+        ConvertTo-WTStorageNormalPath $_ } | Select-Object -Unique)
+}
+
+function Test-WTPathInProtectedFolder {
+    param([string]$Path, [string]$UserProfileRoot = $env:USERPROFILE)
+    if (-not $Path) { return $false }
+    $normal = ConvertTo-WTStorageNormalPath $Path
+    foreach ($root in (Get-WTProtectedFolderRoots `
+            -UserProfileRoot $UserProfileRoot)) {
+        if ($normal.ToLowerInvariant() -eq $root.ToLowerInvariant()) {
+            return $true
+        }
+        if (Test-WTPathUnderRoot $normal $root) { return $true }
+    }
+    return $false
+}
+
+function Get-WTControlledFolderAccessStatus {
+    <# .SYNOPSIS Read-only CFA status. enabled=$true only in block mode
+       (1/Enabled); audit mode (2) does not block. Unknown when the
+       Defender cmdlets are unavailable -- never guessed. #>
+    $status = [pscustomobject][ordered]@{
+        known = $false; enabled = $false; audit_mode = $false
+        allowed_applications = @(); current_process = $null
+        current_process_allowed = $false
+    }
+    try { $status.current_process = (Get-Process -Id $PID).Path }
+    catch { }
+    $pref = $null
+    try {
+        $pref = Get-MpPreference -ErrorAction SilentlyContinue
+    } catch { }
+    if (-not $pref) { return $status }
+    $status.known = $true
+    $value = "$($pref.EnableControlledFolderAccess)"
+    $status.enabled = ($value -in @('1', 'Enabled'))
+    $status.audit_mode = ($value -in @('2', 'AuditMode'))
+    $allowed = @($pref.ControlledFolderAccessAllowedApplications |
+        Where-Object { $_ })
+    $status.allowed_applications = $allowed
+    if ($status.current_process) {
+        foreach ($app in $allowed) {
+            if ((ConvertTo-WTStorageNormalPath $app).ToLowerInvariant() -eq
+                (ConvertTo-WTStorageNormalPath `
+                    $status.current_process).ToLowerInvariant()) {
+                $status.current_process_allowed = $true
+            }
+        }
+    }
+    return $status
+}
+
+function Write-WTCfaGuidance {
+    <# .SYNOPSIS Beginner steps to allow PowerShell through CFA.
+       Deliberately never suggests turning CFA or Defender off. #>
+    param([string]$ProcessPath)
+    if (-not $ProcessPath) {
+        $ProcessPath = 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+    }
+    Write-Host 'Controlled Folder Access (Defender ransomware protection)'
+    Write-Host 'is likely blocking PowerShell from modifying protected'
+    Write-Host 'folders such as Documents/Desktop/Pictures. That is the'
+    Write-Host 'protection doing its job -- do NOT turn it or Defender off.'
+    Write-Host 'Instead, allow PowerShell through it:'
+    Write-Host '  1. Open Windows Security'
+    Write-Host '  2. Virus & threat protection'
+    Write-Host '  3. Ransomware protection (under Virus & threat'
+    Write-Host '     protection settings / Manage settings)'
+    Write-Host '  4. Allow an app through Controlled folder access'
+    Write-Host '  5. Add an allowed app -> Browse, and choose:'
+    Write-Host "       $ProcessPath"
+    Write-Host 'Then re-run the plan. Already-moved files are excluded'
+    Write-Host 'when you regenerate the plan, so resuming is safe.'
+}
+
+function Get-WTStoragePlanPreflight {
+    <# .SYNOPSIS Checks that predict an apply failure BEFORE the journal:
+       CFA blocking this process in protected folders, and read-only
+       source files. Pure reporting; changes nothing. #>
+    param(
+        [Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Plan,
+        [string]$UserProfileRoot = $env:USERPROFILE
+    )
+    $touchesProtected = $false
+    $readOnly = @()
+    foreach ($entry in $Plan) {
+        foreach ($path in @([string](Get-WTOpt $entry 'from' ''),
+                            [string](Get-WTOpt $entry 'to' ''))) {
+            if (Test-WTPathInProtectedFolder $path `
+                    -UserProfileRoot $UserProfileRoot) {
+                $touchesProtected = $true
+            }
+        }
+        $from = [string](Get-WTOpt $entry 'from' '')
+        if ($from -and (Test-Path -LiteralPath $from -PathType Leaf)) {
+            try {
+                $item = Get-Item -LiteralPath $from -Force `
+                    -ErrorAction SilentlyContinue
+                if ($item -and $item.IsReadOnly) { $readOnly += $from }
+            } catch { }
+        }
+    }
+    $cfa = Get-WTControlledFolderAccessStatus
+    $blocking = ($touchesProtected -and $cfa.enabled -and
+                 -not $cfa.current_process_allowed)
+    [pscustomobject][ordered]@{
+        touches_protected_folder = $touchesProtected
+        cfa = $cfa
+        cfa_blocking = [bool]$blocking
+        read_only_files = @($readOnly)
+    }
+}
+
 function Invoke-WTStoragePlan {
     <# .SYNOPSIS Apply an organisation plan, journal-first.
        Dry-run by default: prints every proposed move and changes
@@ -654,6 +791,28 @@ function Invoke-WTStoragePlan {
         }
         $seenFrom[$from.ToLowerInvariant()] = $true
         $seenTo[$to.ToLowerInvariant()] = $true
+    }
+
+    $preflight = Get-WTStoragePlanPreflight -Plan $Plan `
+        -UserProfileRoot $UserProfileRoot
+    foreach ($readOnlyFile in @($preflight.read_only_files)) {
+        Write-Host ("[preflight] Read-only file (move may still work, " +
+            "but check it is not locked/open): $readOnlyFile")
+    }
+    if ($preflight.cfa_blocking -and -not $Apply) {
+        Write-Host '[preflight] WARNING: Controlled Folder Access is on'
+        Write-Host 'and PowerShell is not in its allowed-apps list, while'
+        Write-Host 'this plan touches a protected folder. Dry-run is fine;'
+        Write-Host '-Apply would be blocked. Fix before applying:'
+        Write-WTCfaGuidance -ProcessPath $preflight.cfa.current_process
+    }
+    if ($preflight.cfa_blocking -and $Apply) {
+        Write-Host 'STOPPED before journal/moves: Controlled Folder'
+        Write-Host 'Access would block this apply. Nothing moved.'
+        Write-WTCfaGuidance -ProcessPath $preflight.cfa.current_process
+        throw ('Controlled Folder Access is blocking PowerShell in a ' +
+            'protected folder. Allow powershell.exe through Controlled ' +
+            'folder access (steps above), then re-run. Nothing moved.')
     }
 
     $totalMB = 0.0
@@ -732,6 +891,19 @@ function Invoke-WTStoragePlan {
         Write-WTStorageJournal -Journal $journal -Path $journalPath
         Write-Host "FAILED mid-plan: $($_.Exception.Message)"
         Write-Host "Journal is safe at $journalPath ($appliedCount move(s) landed)."
+        if ($_.Exception -is [System.UnauthorizedAccessException] -or
+                $_.Exception.Message -match 'Access to the path is denied') {
+            Write-Host 'Access denied usually means one of:'
+            Write-Host '  * Controlled Folder Access blocking PowerShell'
+            Write-Host '    in Documents/Desktop/Pictures (most likely)'
+            Write-Host '  * the file is open/locked in another app'
+            Write-Host '  * the file or folder is read-only'
+            Write-WTCfaGuidance
+            Write-Host 'Close any app using the file, then regenerate'
+            Write-Host 'the plan and re-apply: files that already moved'
+            Write-Host 'are excluded from a fresh plan, so resuming does'
+            Write-Host 'not double-move anything.'
+        }
         if ($appliedCount -gt 0) {
             Write-Host "Undo the landed moves with:"
             Write-Host "  Undo-WTStoragePlan -JournalPath '$journalPath'"
