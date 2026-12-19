@@ -119,6 +119,11 @@ function Invoke-WTDeclarativeApply {
         Write-Host '[dry-run] Re-run with -Apply to journal + apply.'
         return
     }
+    # Apply gate (lib/ApplyGate.ps1): protected-path changes refuse
+    # before journaling or any mutation, not just at plan time.
+    if (Get-Command Assert-WTApplyGate -ErrorAction SilentlyContinue) {
+        Assert-WTApplyGate -Plan $Plan | Out-Null
+    }
     $journalDir = Join-Path (Get-WTPath 'backups') 'declarative'
     if (-not (Test-Path $journalDir)) {
         New-Item -ItemType Directory -Path $journalDir -Force | Out-Null }
