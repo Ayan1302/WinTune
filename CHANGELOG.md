@@ -5,6 +5,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.0.2] - 2026-12-19
+
+Second real-hardware run, second real bug found — the process works.
+
+### Fixed
+
+- **`collect-results.ps1` scope bug.** The script dot-sourced
+  `lib\Next.ps1` and `lib\Network.ps1` inside an `Invoke-Step`
+  scriptblock, so the functions were defined in that child scope and
+  vanished when the step returned: "Modules loaded OK", immediately
+  followed by `Invoke-WTNetwork` / `Invoke-WTNetworkProbe` /
+  `Invoke-WTBufferbloatTest` "not recognized", and no
+  `data\network-probes.csv` was ever created. The modules now load at
+  the script's top level, and the script verifies with `Get-Command`
+  that the functions it needs exist — stopping with a clear message
+  (and a `results.txt` showing what happened) if they don't. The
+  `lib/*.ps1` auto-load headers were audited for the same trap: they
+  dot-source inside a top-level `if` guard, which creates no scope in
+  PowerShell, so helpers correctly land in the caller's scope.
+
+### Added
+
+- **Scope regression guard**: static tests assert
+  `collect-results.ps1` dot-sources lib modules at top level (brace
+  depth 0) with `Get-Command` verification, and that no `lib/*.ps1`
+  auto-load is nested inside a function/scriptblock scope.
+
 ## [1.0.1] - 2026-12-19
 
 First real-hardware run found a real bug — exactly what it's for.

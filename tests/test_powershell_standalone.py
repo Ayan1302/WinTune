@@ -1,12 +1,23 @@
 """Static guard: every WT-* function called in lib/*.ps1 must be defined
-somewhere in lib/.
+somewhere in lib/, and modules must be dot-sourced in a scope where
+their functions survive.
 
-Regression test for the v1.0.0 standalone bug: the PowerShell modules
-called Get-WTMedian / Get-WTPath / Get-WTOpt / Get-WTConfig / Write-WTLog
-/ Get-WTStartupEntries, which lived in the original WinTune's Common.ps1
-and were never shipped -- so the first real-hardware run failed with
-"not recognized". PowerShell cannot run in cross-platform CI, but this
-scan can, and it makes that whole class of bug unshippable.
+Regression tests for two real-hardware finds:
+- v1.0.0 standalone bug: the PowerShell modules called Get-WTMedian /
+  Get-WTPath / Get-WTOpt / Get-WTConfig / Write-WTLog /
+  Get-WTStartupEntries, which lived in the original WinTune's
+  Common.ps1 and were never shipped -- so the first real-hardware run
+  failed with "not recognized".
+- v1.0.1 scope bug: collect-results.ps1 dot-sourced lib/Next.ps1 and
+  lib/Network.ps1 inside an Invoke-Step scriptblock, so the functions
+  were defined in that child scope and vanished when the step
+  returned ("Modules loaded OK", then Invoke-WTNetwork "not
+  recognized"). Dot-sourcing must happen at script top level (an
+  `if` guard at top level is fine -- `if` creates no scope in
+  PowerShell; functions and scriptblocks do).
+
+PowerShell cannot run in cross-platform CI, but this scan can, and it
+makes both classes of bug unshippable.
 """
 
 import re
@@ -97,6 +108,108 @@ class TestPowerShellStandalone(unittest.TestCase):
         self.assertIn("results.txt", text)
         self.assertNotIn("-Apply", text,
                          "collect-results must stay read-only")
+
+    @staticmethod
+    def _clean_ps_lines(text):
+        """Strip comments and string contents line by line.
+
+        A small state machine (single/double quotes, '' and backtick
+        escapes, # comments outside strings) -- regex stripping breaks
+        on strings containing quotes or $(...) subexpressions.
+        """
+        cleaned = []
+        for raw in text.splitlines():
+            out = []
+            i = 0
+            quote = None
+            while i < len(raw):
+                ch = raw[i]
+                if quote == "'":
+                    if ch == "'" and raw[i + 1:i + 2] == "'":
+                        i += 2
+                        continue
+                    if ch == "'":
+                        quote = None
+                        out.append("'")
+                    i += 1
+                    continue
+                if quote == '"':
+                    if ch == "`":
+                        i += 2
+                        continue
+                    if ch == '"':
+                        quote = None
+                        out.append('"')
+                    i += 1
+                    continue
+                if ch == "#":
+                    break
+                if ch in "'\"":
+                    quote = ch
+                    out.append(ch)
+                    i += 1
+                    continue
+                out.append(ch)
+                i += 1
+            cleaned.append("".join(out))
+        return cleaned
+
+    @classmethod
+    def dot_source_depths(cls, text):
+        """(line, brace_depth) for each dot-source statement.
+
+        Depth is the {} nesting at the start of the line, computed on
+        comment/string-stripped code. Top level = 0; inside a top-level
+        `if` guard = 1; inside a function/scriptblock = >= 1 with a
+        function/scriptblock ancestor (collect-results must be 0).
+        """
+        results = []
+        depth = 0
+        for line in cls._clean_ps_lines(text):
+            if re.match(r"\s*\.\s+\(?\s*Join-Path\b", line) or \
+                    re.match(r"\s*\.\s+['\"].*\.ps1", line):
+                results.append((line.strip(), depth))
+            depth += line.count("{") - line.count("}")
+        return results
+
+    def test_collect_results_dot_sources_at_top_level(self):
+        # v1.0.1 scope bug: dot-sourcing inside Invoke-Step's
+        # scriptblock defined the functions in a child scope that
+        # vanished on return. They must load at script top level.
+        text = (ROOT / "collect-results.ps1").read_text(
+            encoding="utf-8", errors="replace")
+        loads = self.dot_source_depths(text)
+        self.assertTrue(loads, "collect-results must dot-source lib modules")
+        for line, depth in loads:
+            self.assertEqual(
+                depth, 0,
+                f"collect-results dot-source must be at top level, "
+                f"not nested (depth {depth}): {line}")
+        for module in ("Next.ps1", "Network.ps1"):
+            self.assertIn(module, text,
+                          f"collect-results must load lib/{module}")
+
+    def test_collect_results_verifies_loaded_functions(self):
+        text = (ROOT / "collect-results.ps1").read_text(
+            encoding="utf-8", errors="replace")
+        self.assertIn("Get-Command", text,
+                      "collect-results must verify modules loaded")
+        for fn in ("Invoke-WTNetwork", "Invoke-WTNetworkProbe",
+                   "Invoke-WTBufferbloatTest", "Export-WTNetworkAudit"):
+            self.assertIn(fn, text,
+                          f"collect-results must check for {fn}")
+
+    def test_lib_autoload_dot_sources_not_in_functions(self):
+        # Auto-load headers sit in a top-level `if` guard (depth 1),
+        # which creates no scope, so helpers land in the caller's
+        # scope. Anything deeper risks a function/scriptblock scope
+        # where the definitions would vanish.
+        for name, text in self.sources.items():
+            for line, depth in self.dot_source_depths(text):
+                self.assertLessEqual(
+                    depth, 1,
+                    f"{name}: auto-load dot-source nested too deep "
+                    f"(depth {depth}): {line}")
 
 
 if __name__ == "__main__":

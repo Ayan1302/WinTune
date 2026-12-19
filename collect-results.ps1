@@ -52,21 +52,44 @@ function Invoke-Step {
 $resultsPath = Join-Path $root 'results.txt'
 try { Start-Transcript -Path $resultsPath -Force | Out-Null } catch { }
 
-try {
-    Write-Host "WinTune Next laptop check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
-    Write-Host "PowerShell $($PSVersionTable.PSVersion)"
-    Write-Host "Read-only measurement. Nothing will be applied or changed."
+Write-Host "WinTune Next laptop check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+Write-Host "PowerShell $($PSVersionTable.PSVersion)"
+Write-Host "Read-only measurement. Nothing will be applied or changed."
 
+# Load the PowerShell modules HERE, at the top level of this script.
+# Do NOT move these dot-source lines into Invoke-Step, a function, or
+# any other scriptblock: dot-sourcing inside a child scope defines the
+# functions in that scope only, and they vanish when it returns --
+# which is exactly the v1.0.1 bug ("Invoke-WTNetwork is not
+# recognized" right after "Modules loaded OK").
+. (Join-Path $root 'lib\Next.ps1')
+. (Join-Path $root 'lib\Network.ps1')
+
+# Verify the functions the steps below need actually exist now.
+$requiredFunctions = @(
+    'Invoke-WTNetwork', 'Invoke-WTNetworkProbe',
+    'Invoke-WTBufferbloatTest', 'Export-WTNetworkAudit', 'Get-WTPath'
+)
+$missingFunctions = @($requiredFunctions | Where-Object {
+    -not (Get-Command $_ -ErrorAction SilentlyContinue)
+})
+if ($missingFunctions.Count -gt 0) {
+    Write-Host ""
+    Write-Host "The PowerShell modules did not load properly." -ForegroundColor Red
+    Write-Host "Missing functions: $($missingFunctions -join ', ')"
+    Write-Host "Make sure collect-results.ps1 is inside the unzipped WinTune"
+    Write-Host "folder (next to the lib folder), then run it again."
+    Write-Host "Send results.txt back either way -- it shows what happened."
+    try { Stop-Transcript | Out-Null } catch { }
+    return
+}
+Write-Host "Modules loaded OK (verified: $($requiredFunctions -join ', '))."
+
+try {
     Invoke-Step 'Python version' { Invoke-WTPython @('--version') }
     Invoke-Step 'WinTune version' { Invoke-WTPython @('-m', 'wintune_next', '--version') }
     Invoke-Step 'Python test suite (expect: OK at the end)' {
         Invoke-WTPython @('-m', 'unittest', 'discover', '-s', 'tests')
-    }
-
-    Invoke-Step 'Load PowerShell modules (standalone check)' {
-        . (Join-Path $root 'lib\Next.ps1')
-        . (Join-Path $root 'lib\Network.ps1')
-        Write-Host "Modules loaded OK."
     }
 
     Invoke-Step 'Network audit (read-only)' {
