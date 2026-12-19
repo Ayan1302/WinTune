@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.1.2] - 2026-12-19
+
+### Changed
+
+- README overhauled for strangers: 30-second pitch, what-it-is-not
+  table, beginner quickstart, worked examples with real analyser
+  output (network grades, memory pressure, storage reclaim,
+  process census), module map with honest status, safety promises
+  and limitations. New `docs/releases-and-packages.md` explaining
+  GitHub Releases vs Packages in beginner terms.
+
 ## [1.1.1] - 2026-12-19
 
 Process census and safe reduction, answering "230-270 processes --
