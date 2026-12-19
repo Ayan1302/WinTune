@@ -308,5 +308,46 @@ class TestNicEnumAndUndoValidation(unittest.TestCase):
                         undo.index('Write-Host "Restored'))
 
 
+
+class TestNicAdapterResetAndAuditMessaging(unittest.TestCase):
+    """v1.0.5 guards: NIC power change resets the adapter (Wi-Fi
+    dropped on real hardware); audit called no-connection
+    "good for gaming" and printed DNS failures with no gateway."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.network = (LIB / "Network.ps1").read_text(
+            encoding="utf-8", errors="replace")
+
+    def test_nic_plan_warns_about_adapter_reset(self):
+        self.assertIn("briefly disconnect/reset the adapter",
+                      self.network)
+        self.assertIn("manual reconnect", self.network)
+
+    def test_reconnect_poll_after_nic_apply_and_undo(self):
+        self.assertIn("function Wait-WTAdapterReconnect", self.network)
+        self.assertIn("TimeoutSeconds = 15", self.network)
+        self.assertIn("IPv4DefaultGateway", self.network)
+        self.assertIn(
+            "Wait-WTAdapterReconnect -Name $active.Name", self.network)
+        self.assertIn(
+            "Wait-WTAdapterReconnect -Name $iface", self.network)
+        self.assertIn("has not reconnected yet", self.network)
+        self.assertIn("Reconnect Wi-Fi manually", self.network)
+
+    def test_audit_distinguishes_wired_from_no_connection(self):
+        self.assertIn("Ethernet is up (wired) -- good for gaming",
+                      self.network)
+        self.assertIn("No active connection -- check Wi-Fi/Ethernet",
+                      self.network)
+        self.assertNotIn(
+            "not connected (wired or no adapter) -- good for gaming",
+            self.network)
+
+    def test_dns_benchmark_skipped_without_gateway(self):
+        self.assertIn("skipped (no active connection", self.network)
+        self.assertIn("benchmark_note", self.network)
+
+
 if __name__ == "__main__":
     unittest.main()

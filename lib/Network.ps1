@@ -369,8 +369,12 @@ function Get-WTNetworkAudit {
         $hags = ($gd -and $gd.HwSchMode -eq 2)
     } catch { $hags = $false }
 
-    $dnsMedian = $null; $dnsBench = @()
-    if ($BenchmarkDns) {
+    $dnsMedian = $null; $dnsBench = @(); $dnsBenchNote = $null
+    if ($BenchmarkDns -and -not $gateway) {
+        # No default gateway = no active connection; a benchmark
+        # would just report failures and imply a DNS problem.
+        $dnsBenchNote = 'skipped (no active connection / no default gateway)'
+    } elseif ($BenchmarkDns) {
         $dnsBench = @(Get-WTDnsBenchmark)
         $current = $dnsBench | Where-Object { $dnsServers -contains $_.Server } |
                    Select-Object -First 1
@@ -382,7 +386,8 @@ function Get-WTNetworkAudit {
         wifi = $wifi
         dns = [ordered]@{ servers = $dnsServers
                           median_resolution_ms = $dnsMedian
-                          benchmark = $dnsBench }
+                          benchmark = $dnsBench
+                          benchmark_note = $dnsBenchNote }
         mtu = $mtu
         ipv6 = [ordered]@{ enabled = $true; has_global_address = $ipv6Global }
         network_profile = $profile
@@ -552,6 +557,29 @@ function Get-WTNetworkSuggestions {
         -not (Test-WTForbiddenNetworkSuggestion ($_.Title + '. ' + $_.Evidence)) })
 }
 
+
+function Wait-WTAdapterReconnect {
+    <# .SYNOPSIS Poll briefly for an adapter to come back after a
+       power-management change reset it. Changing NIC power settings
+       can bounce the adapter: Wi-Fi drops and may take seconds to
+       reconnect (or need a manual reconnect). Returns $true only
+       when the adapter is Up AND a default gateway is present --
+       connectivity is never claimed on the setting change alone. #>
+    param([Parameter(Mandatory)][string]$Name,
+          [int]$TimeoutSeconds = 15)
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        $adapter = Get-NetAdapter -Name $Name -ErrorAction SilentlyContinue
+        if ($adapter -and $adapter.Status -eq 'Up') {
+            $cfg = Get-NetIPConfiguration -InterfaceAlias $Name `
+                       -ErrorAction SilentlyContinue
+            if ($cfg -and $cfg.IPv4DefaultGateway) { return $true }
+        }
+        Start-Sleep -Seconds 1
+    }
+    return $false
+}
+
 function Invoke-WTNetworkApply {
     <# .SYNOPSIS Apply ONE reversible network change, journal-first.
     .DESCRIPTION
@@ -587,7 +615,7 @@ function Invoke-WTNetworkApply {
     $plan = switch ($Change) {
         'DnsServers'            { "Set DNS on $($active.Name) to $($DnsServers -join ', ') (was: $($audit.dns.servers -join ', ')). Affects resolution speed/privacy/filtering only; in-game ping unchanged." }
         'NetworkProfilePrivate' { "Set $($active.Name) profile Public -> Private. Home network only." }
-        'NicPowerSavingOff'     { "Untick 'allow computer to turn off this device' on $($active.Name). A/B test it; undo if within noise." }
+        'NicPowerSavingOff'     { "Untick 'allow computer to turn off this device' on $($active.Name). WARNING: changing NIC power management can briefly disconnect/reset the adapter -- Wi-Fi may drop and need a moment (or a manual reconnect) before it returns. A/B test it; undo if within noise." }
     }
     if (-not $Apply) {
         Write-Host "[dry-run] $plan"
@@ -628,6 +656,16 @@ function Invoke-WTNetworkApply {
         $journal | ConvertTo-Json -Depth 5 |
             Set-Content -Path $journalPath -Encoding UTF8
         Write-Host "Applied. Journal: $journalPath"
+        if ($Change -eq 'NicPowerSavingOff') {
+            # The setting change verified above, but the adapter may
+            # have reset: check connectivity separately, never assume.
+            Write-Host "Waiting up to 15s for $($active.Name) to reconnect after the adapter reset..."
+            if (Wait-WTAdapterReconnect -Name $active.Name -TimeoutSeconds 15) {
+                Write-Host "Reconnected: $($active.Name) is Up with a default gateway."
+            } else {
+                Write-Host "Setting applied and verified, but $($active.Name) has not reconnected yet. Reconnect Wi-Fi manually (taskbar network icon -> your network -> Connect), then re-run Invoke-WTNetwork to confirm."
+            }
+        }
         Write-Host 'Verify with probes, A/B the change, undo if within noise:'
         Write-Host "  Undo-WTNetworkApply -JournalPath '$journalPath'"
     } catch {
@@ -690,7 +728,14 @@ function Undo-WTNetworkApply {
             if ($null -eq $allow) {
                 throw "Journal before.allow_turn_off '$($journal.before.allow_turn_off)' is not a recognised state -- nothing restored."
             }
+            Write-Host "WARNING: restoring NIC power management can briefly disconnect/reset $iface -- Wi-Fi may drop and need a moment (or a manual reconnect)."
             Set-WTNicAllowTurnOff -Name $iface -Allow $allow
+            Write-Host "Waiting up to 15s for $iface to reconnect after the adapter reset..."
+            if (Wait-WTAdapterReconnect -Name $iface -TimeoutSeconds 15) {
+                Write-Host "Reconnected: $iface is Up with a default gateway."
+            } else {
+                Write-Host "Setting restored and verified, but $iface has not reconnected yet. Reconnect Wi-Fi manually (taskbar network icon -> your network -> Connect), then re-run Invoke-WTNetwork to confirm."
+            }
         }
         default {
             throw "Unknown change '$($journal.change)' -- nothing restored."
@@ -710,11 +755,19 @@ function Invoke-WTNetwork {
         Write-Host ("Adapter: {0} [{1}] {2}, link {3} Mbps" -f `
             $a.name, $a.media_type, $a.status, $a.link_speed_mbps)
     }
+    $upAdapters = @($audit.adapters | Where-Object {
+        $_.status -eq 'Up' -and $_.name -notmatch 'Bluetooth' })
+    $wiredUp = @($upAdapters | Where-Object {
+        $_.media_type -notmatch '802\.11' }).Count -gt 0
     if ($audit.wifi.connected) {
         Write-Host ("Wi-Fi: {0}, channel {1}, signal {2}% -- Ethernet still wins for ranked" -f `
             $audit.wifi.band, $audit.wifi.channel, $audit.wifi.signal_pct)
+    } elseif ($wiredUp) {
+        Write-Host 'Wi-Fi: not connected; Ethernet is up (wired) -- good for gaming'
+    } elseif ($upAdapters.Count -eq 0) {
+        Write-Host 'WARNING: No active connection -- check Wi-Fi/Ethernet. (An adapter reset, e.g. after a NIC power change, can leave Wi-Fi disconnected until it reconnects.)'
     } else {
-        Write-Host 'Wi-Fi: not connected (wired or no adapter) -- good for gaming'
+        Write-Host 'Wi-Fi: not connected'
     }
     Write-Host "Gateway: $($audit.gateway)  DNS: $($audit.dns.servers -join ', ')  MTU: $($audit.mtu)  Profile: $($audit.network_profile)"
     Write-Host "Game Mode: $($audit.game_mode)  HAGS: $($audit.hags)  (see also: gaming)"
@@ -724,7 +777,9 @@ function Invoke-WTNetwork {
         $audit.delivery_optimisation.peer_sharing
     } else { $audit.delivery_optimisation.note }
     Write-Host "Delivery Optimisation peer sharing: $doText"
-    if ($audit.dns.benchmark -and @($audit.dns.benchmark).Count -gt 0) {
+    if ($BenchmarkDns -and $audit.dns.benchmark_note) {
+        Write-Host "DNS benchmark $($audit.dns.benchmark_note)."
+    } elseif ($audit.dns.benchmark -and @($audit.dns.benchmark).Count -gt 0) {
         Write-Host 'DNS benchmark (menus/logins/browsing speed, NOT in-game ping):'
         foreach ($b in $audit.dns.benchmark) {
             $ms = if ($null -ne $b.MedianMs) { "$($b.MedianMs) ms" } else { 'no reply' }

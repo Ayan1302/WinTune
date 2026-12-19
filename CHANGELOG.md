@@ -5,6 +5,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.0.5] - 2026-12-19
+
+NIC power-saving fix verified on real hardware: applied, re-read and
+confirmed False. The audit run seconds later found Wi-Fi still
+disconnected -- changing NIC power management resets the adapter --
+and misleadingly called that "good for gaming". This release handles
+and documents that behaviour.
+
+### Fixed
+
+- **Adapter-reset warning and reconnect check.** The
+  `NicPowerSavingOff` dry-run plan and apply output now warn that the
+  adapter may briefly disconnect/reset and Wi-Fi may need a moment or
+  a manual reconnect. After apply (and undo), WinTune polls up to 15s
+  for the adapter to be Up with a default gateway, reports
+  reconnected, or gives clear manual-reconnect instructions. The
+  setting change and connectivity are verified separately; success
+  is never claimed for a connection that is not there.
+- **Audit connection messaging.** Ethernet up with Wi-Fi down is
+  reported as wired/good for gaming; nothing up is now a clear
+  "No active connection -- check Wi-Fi/Ethernet" warning instead of
+  the old misleading line. The DNS benchmark is skipped with an
+  explicit note when there is no default gateway, rather than
+  printing a table of failures that implies a DNS problem.
+
 ## [1.0.4] - 2026-12-19
 
 First real applies on real hardware: network profile Public -> Private
