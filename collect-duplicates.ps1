@@ -1,4 +1,4 @@
-# WinTune Next duplicate finder -- scan + quarantine plan for review.
+# WinTune duplicate finder -- scan + quarantine plan for review.
 #
 # HOW TO USE
 #   git pull   (or download a fresh ZIP from GitHub)

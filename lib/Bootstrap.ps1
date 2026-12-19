@@ -1,4 +1,4 @@
-# WinTune Next (prototype): fresh-install bootstrap from a bundle.
+# WinTune: fresh-install bootstrap from a bundle.
 # One command on clean Windows -> known-good state. DRY-RUN BY DEFAULT:
 # prints the full plan and changes nothing. -Apply journals first,
 # installs missing winget apps, applies config via the declarative

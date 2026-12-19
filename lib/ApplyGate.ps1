@@ -1,4 +1,4 @@
-# WinTune Next: apply gate (Phase 1 safety). PS 5.1 + PS 7 compatible.
+# WinTune: apply gate (Phase 1 safety). PS 5.1 + PS 7 compatible.
 #
 # IDEAS.md critique #5: config was trusted blindly -- typo'd keys
 # silently ignored, an unknown power.plan handed to powercfg as if it

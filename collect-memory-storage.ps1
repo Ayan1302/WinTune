@@ -1,4 +1,4 @@
-# WinTune Next memory + storage + processes check -- one script, one
+# WinTune memory + storage + processes check -- one script, one
 # results file. (The script name stays collect-memory-storage.ps1.)
 #
 # HOW TO USE
@@ -95,7 +95,7 @@ function Invoke-WTPythonAnalysis {
 $resultsPath = Join-Path $root 'memory-storage-results.txt'
 try { Start-Transcript -Path $resultsPath -Force | Out-Null } catch { }
 
-Write-Host "WinTune Next memory + storage + processes check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+Write-Host "WinTune memory + storage + processes check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 Write-Host "Read-only measurement. Nothing will be applied, changed, moved or deleted."
 Write-Host ""

@@ -1,4 +1,4 @@
-# Contributing to WinTune Next
+# Contributing to WinTune
 
 Thanks for helping. WinTune's whole value is trust: it optimises Windows
 without breaking it, and proves every claim with measurement. Contributions

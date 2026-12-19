@@ -1,4 +1,4 @@
-# WinTune Next laptop check -- one script, one results file.
+# WinTune laptop check -- one script, one results file.
 #
 # HOW TO USE (no git needed)
 #   1. Download the ZIP from GitHub (green Code button -> Download ZIP),
@@ -52,7 +52,7 @@ function Invoke-Step {
 $resultsPath = Join-Path $root 'results.txt'
 try { Start-Transcript -Path $resultsPath -Force | Out-Null } catch { }
 
-Write-Host "WinTune Next laptop check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+Write-Host "WinTune laptop check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 Write-Host "Read-only measurement. Nothing will be applied or changed."
 

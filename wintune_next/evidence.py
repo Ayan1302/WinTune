@@ -531,7 +531,7 @@ def render_evidence_markdown(pack: dict) -> str:
               *[f"- {m}" for m in pack["methodology"]],
               "", "## Next measurement step", "",
               *[f"- {c}" for c in pack["collect_next"]],
-              "", f"_Generated {pack['generated']} by WinTune Next "
+              "", f"_Generated {pack['generated']} by WinTune "
                   f"(local file; nothing was sent anywhere)._", ""]
     return "\n".join(lines)
 

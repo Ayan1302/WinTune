@@ -1,6 +1,6 @@
 # Getting started
 
-WinTune Next has two layers: a Python analytics/planning core that runs
+WinTune has two layers: a Python analytics/planning core that runs
 anywhere, and PowerShell modules for Windows. Start with the demo — it's
 synthetic data, read-only, and shows the whole idea in two minutes.
 

@@ -1,7 +1,7 @@
 # WinTune: critique + prioritised ideas
 
 > **Status (v1.0.0, 2026-12-19):** Phases 1–5 of the roadmap below are
-> implemented in WinTune Next v1.0 — safety/correctness (journal-first
+> implemented in WinTune v1.0 — safety/correctness (journal-first
 > apply, verified undo, config validation, dry-run defaults), measurement
 > & analytics (boot/memory/network, idle audit, budgets, A/B framework),
 > the declarative engine (plan/diff/idempotent apply, profiles, drift

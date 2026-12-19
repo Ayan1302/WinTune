@@ -1,4 +1,4 @@
-# WinTune Next: shared helpers (standalone). PS 5.1 + PS 7 compatible.
+# WinTune: shared helpers (standalone). PS 5.1 + PS 7 compatible.
 #
 # Every other lib\*.ps1 module dot-sources this file automatically when
 # the helpers are not already loaded, so a fresh download works with no
@@ -9,7 +9,7 @@
 # Get-WTMedian / Get-WTPath / Get-WTOpt / Get-WTConfig / Write-WTLog /
 # Get-WTStartupEntries -- so on a clean machine the first real-hardware
 # run failed with "Get-WTMedian is not recognized". v1.0.1 fixes that:
-# WinTune Next is standalone and depends on nothing outside this repo.
+# WinTune is standalone and depends on nothing outside this repo.
 # If you DO load these modules inside the original WinTune, its helpers
 # win: each module only loads this file when the helpers are missing.
 #
@@ -28,7 +28,7 @@ if ($PSScriptRoot) {
 }
 
 function Get-WTRoot {
-    # Absolute path of the WinTune Next folder (parent of lib\).
+    # Absolute path of the WinTune folder (parent of lib\).
     if ($script:WTRoot) { return $script:WTRoot }
     if ($PSScriptRoot) { return (Split-Path $PSScriptRoot -Parent) }
     (Get-Location).Path

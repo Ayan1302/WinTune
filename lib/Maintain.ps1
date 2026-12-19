@@ -1,4 +1,4 @@
-# WinTune Next: maintenance with dry-run default (Phase 1 safety).
+# WinTune: maintenance with dry-run default (Phase 1 safety).
 # PS 5.1 + PS 7 compatible.
 #
 # IDEAS.md critique #4: `maintain` was the only destructive command

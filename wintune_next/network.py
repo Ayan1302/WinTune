@@ -1,6 +1,6 @@
 """Network / internet analytics for gaming (CS2, Valorant).
 
-Same philosophy as the rest of WinTune Next: measure -> decide -> apply
+Same philosophy as the rest of WinTune: measure -> decide -> apply
 with undo -> watch drift. This module only measures and recommends; it
 never changes a setting, and its recommendation engine is hard-filtered
 against the placebo "latency fix" genre (see MYTHS and

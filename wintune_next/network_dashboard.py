@@ -81,7 +81,7 @@ def render_network_dashboard(analysis: dict, samples: list[dict],
     return f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WinTune Next - network diagnosis</title>
+<title>WinTune - network diagnosis</title>
 <style>
  body{{font-family:system-ui,sans-serif;margin:2rem auto;max-width:920px;
    padding:0 1rem;line-height:1.5;color:#1a1a1a;background:#fff}}

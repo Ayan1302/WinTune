@@ -171,7 +171,7 @@ def run_vision_demo(out_dir: str | Path) -> dict:
     (out / "bundle.json").write_text(
         json.dumps(bundle, indent=2), encoding="utf-8")
     summary = [
-        "# WinTune Next vision demo (synthetic)",
+        "# WinTune vision demo (synthetic)",
         "",
         "## Declarative plan", "```", the_plan.render(), "```",
         f"Verify after apply: {verify_problems or 'clean'}; "

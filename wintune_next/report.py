@@ -698,7 +698,7 @@ def render_health_dashboard(report: dict) -> str:
 <title>WinTune health report</title><style>{_CSS}</style></head><body>
 <header><h1>WinTune health report</h1>
 <div class="muted">Generated {_esc(report["generated"])} &middot;
-source {_esc(report["source"])} &middot; WinTune Next
+source {_esc(report["source"])} &middot; WinTune
 {_esc(report["tool_version"])} &middot; offline file, redacted,
 nothing applied</div>
 <p class="verdict"><span class="pill {_esc(v["status"])}">

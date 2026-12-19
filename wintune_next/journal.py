@@ -1,4 +1,4 @@
-"""Journal-first apply primitives: the safety core of WinTune Next.
+"""Journal-first apply primitives: the safety core of WinTune.
 
 IDEAS.md critique #1/#3: the original apply wrote its backup *after*
 making changes, and undo never verified. This module is the contract

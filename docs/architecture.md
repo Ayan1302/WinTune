@@ -1,6 +1,6 @@
 # Architecture
 
-WinTune Next is a loop, not a pile of tweaks:
+WinTune is a loop, not a pile of tweaks:
 
 ```
 desired state (code)          measurement (continuous)

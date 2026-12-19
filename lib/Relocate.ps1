@@ -1,4 +1,4 @@
-# WinTune Next: safe whole-folder relocation (journal-first, undoable).
+# WinTune: safe whole-folder relocation (journal-first, undoable).
 # PS 5.1 + PS 7 compatible.
 #
 # Moving a heavy archive folder off the Desktop (or out of any

@@ -75,4 +75,4 @@ Evening: median 20 ms, p95 56.2 ms, jitter 19.4 ms, loss 0%, n=2240. Rest of day
 
 - Re-probe after any change with the same endpoints/hours and A/B the result before claiming it helped.
 
-_Generated 2026-12-19T04:56:32 by WinTune Next (local file; nothing was sent anywhere)._
+_Generated 2026-12-19T04:56:32 by WinTune (local file; nothing was sent anywhere)._

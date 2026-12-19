@@ -1,4 +1,4 @@
-# WinTune Next: memory audit (read-only). PS 5.1 + PS 7 compatible.
+# WinTune: memory audit (read-only). PS 5.1 + PS 7 compatible.
 #
 # Philosophy, same as the rest of WinTune: measure first, decide from
 # evidence, never apply placebo tweaks. There is NO mutation surface in

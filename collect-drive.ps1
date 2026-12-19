@@ -1,4 +1,4 @@
-# WinTune Next drive organiser -- inventory + plan for review.
+# WinTune drive organiser -- inventory + plan for review.
 #
 # HOW TO USE
 #   git pull   (or download a fresh ZIP from GitHub)

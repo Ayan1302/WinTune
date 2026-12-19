@@ -1,4 +1,4 @@
-# WinTune Next: process census + honest reduction plan.
+# WinTune: process census + honest reduction plan.
 # PS 5.1 + PS 7 compatible. Standalone: auto-loads lib/Common.ps1.
 #
 # Honest framing, because it matters more than any tweak here:

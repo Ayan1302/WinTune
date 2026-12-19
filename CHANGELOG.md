@@ -1,9 +1,17 @@
 # Changelog
 
-All notable changes to WinTune Next are documented here.
+All notable changes to WinTune are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
+
+## [Unreleased]
+
+### Changed
+
+- Docs polish after launch: remaining "WinTune Next" user-facing
+  wording renamed to WinTune (README, collectors, module headers,
+  demo output), and stale test counts updated to 259.
 
 ## [1.6.1] - 2026-12-19
 

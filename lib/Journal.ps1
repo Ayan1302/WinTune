@@ -1,4 +1,4 @@
-# WinTune Next: journal-first apply primitives (Phase 1 safety).
+# WinTune: journal-first apply primitives (Phase 1 safety).
 # Windows mirror of wintune_next/journal.py -- same journal schema v1,
 # same lifecycle, same guarantees. PS 5.1 + PS 7 compatible.
 #

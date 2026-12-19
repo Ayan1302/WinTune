@@ -1,4 +1,4 @@
-# WinTune Next (prototype): declarative desired-state engine, Windows side.
+# WinTune: declarative desired-state engine, Windows side.
 # Drop-in design matching wintune_next/declarative.py (the tested core):
 # plan (diff) -> journal-first apply -> verify -> undo. Dry-run default.
 # PS 5.1 + PS 7 compatible. Read-only until -Apply is explicit.

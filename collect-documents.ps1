@@ -1,4 +1,4 @@
-# WinTune Next Documents organiser -- inventory + plan for review.
+# WinTune Documents organiser -- inventory + plan for review.
 #
 # HOW TO USE
 #   git pull   (or download a fresh ZIP from GitHub)

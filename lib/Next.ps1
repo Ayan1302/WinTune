@@ -1,4 +1,4 @@
-# WinTune Next (prototype): robust boot statistics in pure PowerShell,
+# WinTune: robust boot statistics in pure PowerShell,
 # config validation, and a thin wrapper around the optional Python
 # analytics core (wintune_next/). Drop-in: copy to lib\Next.ps1 and add
 # 'Next' to the module list in wintune.ps1. Read-only: nothing here

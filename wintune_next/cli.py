@@ -1,4 +1,4 @@
-"""WinTune Next CLI. Read-only by design: it analyses and recommends,
+"""WinTune CLI. Read-only by design: it analyses and recommends,
 it never changes the system. Applying remains WinTune's `apply -DryRun`
 -> `apply` -> `undo` flow.
 

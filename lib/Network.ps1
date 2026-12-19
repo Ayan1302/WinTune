@@ -1,4 +1,4 @@
-# WinTune Next (prototype): network audit + latency probes for gaming
+# WinTune: network audit + latency probes for gaming
 # (CS2 / Valorant). Drop-in: copy to lib\Network.ps1, add 'Network' to the
 # module list in wintune.ps1, add a `network` command dispatching to
 # Invoke-WTNetwork. Compatible with Windows PowerShell 5.1 and PS 7.

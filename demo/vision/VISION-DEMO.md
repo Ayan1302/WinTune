@@ -1,4 +1,4 @@
-# WinTune Next vision demo (synthetic)
+# WinTune vision demo (synthetic)
 
 ## Declarative plan
 ```

@@ -1,4 +1,4 @@
-# WinTune 
+# WinTune
 
 [![CI](https://github.com/Ayan1302/WinTune/actions/workflows/ci.yml/badge.svg)](https://github.com/Ayan1302/WinTune/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
@@ -24,7 +24,7 @@ with a preview, a journal, and a verified undo.**
 
 Your Windows laptop feels slower than it should. The internet's answer is
 a debloater script, a registry pack, or a "gaming booster" that disables
-half the OS and promises FPS. WinTune Next is the opposite bet:
+half the OS and promises FPS. WinTune is the opposite bet:
 
 1. **Measure** — boot time, memory pressure, disk, processes, network
    latency/jitter/bufferbloat. Real numbers, with sample counts.
@@ -87,7 +87,7 @@ to `results.txt`. **Nothing is applied or changed.** You should see
 something like:
 
 ```text
-WinTune Next laptop check -- 2026-12-19 20:02:00
+WinTune laptop check -- 2026-12-19 20:02:00
 Read-only measurement. Nothing will be applied or changed.
 Modules loaded OK (verified: Invoke-WTNetwork, Invoke-WTNetworkProbe, ...).
 ===== Python test suite (expect: OK at the end) =====
@@ -123,7 +123,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 181 tests
+python -m unittest discover -s tests -v    # 259 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -298,7 +298,7 @@ Full text: [docs/safety.md](docs/safety.md).
 
 - **PowerShell validation is uneven.** The network module is
   hardware-verified on the author's laptop, and all modules run in CI
-  (PSScriptAnalyzer + Pester on Windows, 181 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 259 Python tests on Linux).
   But memory/storage/processes are new in 1.1.x and their **first real
   laptop run is still pending** — treat their first outing as a test
   flight: read-only collectors first, dry-run everything.

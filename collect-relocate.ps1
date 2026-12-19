@@ -1,4 +1,4 @@
-# WinTune Next folder relocation -- dry-run plan for review.
+# WinTune folder relocation -- dry-run plan for review.
 #
 # HOW TO USE
 #   git pull   (or download a fresh ZIP from GitHub)

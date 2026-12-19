@@ -1,4 +1,4 @@
-# WinTune Next boot + startup audit -- read-only measurement.
+# WinTune boot + startup audit -- read-only measurement.
 #
 # HOW TO USE
 #   git pull   (or download a fresh ZIP from GitHub)

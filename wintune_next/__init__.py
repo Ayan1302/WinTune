@@ -1,4 +1,4 @@
-"""WinTune Next: declarative, reproducible Windows optimisation.
+"""WinTune: declarative, reproducible Windows optimisation.
 
 Measure first, decide with evidence, apply journal-first with verified
 undo, then watch for drift. The Python package is the analytics and

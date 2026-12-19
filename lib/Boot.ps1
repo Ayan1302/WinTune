@@ -1,4 +1,4 @@
-# WinTune Next: boot + startup measurement. PS 5.1 + PS 7 compatible.
+# WinTune: boot + startup measurement. PS 5.1 + PS 7 compatible.
 # Standalone: auto-loads lib/Common.ps1 and lib/Processes.ps1.
 #
 # The last unmeasured pillar, measured honestly:

@@ -1,4 +1,4 @@
-# WinTune Next: duplicate finder + quarantine plan (never delete).
+# WinTune: duplicate finder + quarantine plan (never delete).
 # PS 5.1 + PS 7 compatible.
 #
 # Philosophy, same as the rest of WinTune: measure first, dry-run by

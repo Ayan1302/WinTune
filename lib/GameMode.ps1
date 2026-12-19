@@ -1,4 +1,4 @@
-# WinTune Next: state-first Game Mode (Phase 1 safety).
+# WinTune: state-first Game Mode (Phase 1 safety).
 # PS 5.1 + PS 7 compatible.
 #
 # IDEAS.md critique #2: the original Game Mode force-killed apps 3
