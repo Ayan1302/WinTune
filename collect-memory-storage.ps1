@@ -1,4 +1,5 @@
-# WinTune Next memory + storage check -- one script, one results file.
+# WinTune Next memory + storage + processes check -- one script, one
+# results file. (The script name stays collect-memory-storage.ps1.)
 #
 # HOW TO USE
 #   If you already have the folder and use git:
@@ -8,15 +9,17 @@
 #   folder and run:
 #        Set-ExecutionPolicy -Scope Process Bypass
 #        .\collect-memory-storage.ps1
-#   The storage scan can take a few minutes on a full drive -- let it
-#   finish, don't close the window.
+#   It measures memory, storage and running processes. The storage
+#   scan can take a few minutes on a full drive -- let it finish,
+#   don't close the window.
 #
 # PRIVACY -- READ THIS BEFORE SHARING ANYTHING
-#   The results include file names, folder paths and app/process
-#   names from your machine (that is the point: they show what is
-#   using your RAM and disk). Open memory-storage-results.txt and
-#   read it before sending it to anyone. Same for
-#   data\memory-audit.json and data\storage-scan.json.
+#   The results include file names, folder paths, app names and
+#   process names from your machine (that is the point: they show
+#   what is using your RAM, disk and CPU, and which processes are
+#   running). Open memory-storage-results.txt and read it before
+#   sending it to anyone. Same for data\memory-audit.json,
+#   data\storage-scan.json and data\process-census.json.
 #
 # READ-ONLY: this measures and writes result files only. It changes
 # no settings, applies nothing, deletes nothing, moves nothing, and
@@ -26,7 +29,7 @@ $ErrorActionPreference = 'Continue'
 
 $root = $PSScriptRoot
 if (-not $root) { $root = (Get-Location).Path }
-foreach ($module in @('lib\Memory.ps1', 'lib\Storage.ps1')) {
+foreach ($module in @('lib\Memory.ps1', 'lib\Storage.ps1', 'lib\Processes.ps1')) {
     if (-not (Test-Path (Join-Path $root $module))) {
         Write-Host "I can't find $module next to this script." -ForegroundColor Red
         Write-Host "Put collect-memory-storage.ps1 inside the WinTune folder"
@@ -92,12 +95,12 @@ function Invoke-WTPythonAnalysis {
 $resultsPath = Join-Path $root 'memory-storage-results.txt'
 try { Start-Transcript -Path $resultsPath -Force | Out-Null } catch { }
 
-Write-Host "WinTune Next memory + storage check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+Write-Host "WinTune Next memory + storage + processes check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
 Write-Host "Read-only measurement. Nothing will be applied, changed, moved or deleted."
 Write-Host ""
-Write-Host "PRIVACY: these results include file names, folder paths and" -ForegroundColor Yellow
-Write-Host "app/process names from this machine. Review" -ForegroundColor Yellow
+Write-Host "PRIVACY: these results include file names, folder paths, app" -ForegroundColor Yellow
+Write-Host "names and process names from this machine. Review" -ForegroundColor Yellow
 Write-Host "memory-storage-results.txt before sharing it with anyone." -ForegroundColor Yellow
 
 # Load the PowerShell modules HERE, at the top level of this script.
@@ -108,9 +111,10 @@ Write-Host "memory-storage-results.txt before sharing it with anyone." -Foregrou
 # recognized" right after "Modules loaded OK").
 . (Join-Path $root 'lib\Memory.ps1')
 . (Join-Path $root 'lib\Storage.ps1')
+. (Join-Path $root 'lib\Processes.ps1')
 
 # Verify the functions the steps below need actually exist now.
-$requiredFunctions = @('Invoke-WTMemory', 'Invoke-WTStorage', 'Get-WTPath')
+$requiredFunctions = @('Invoke-WTMemory', 'Invoke-WTStorage', 'Invoke-WTProcesses', 'Get-WTPath')
 $missingFunctions = @($requiredFunctions | Where-Object {
     -not (Get-Command $_ -ErrorAction SilentlyContinue)
 })
@@ -161,6 +165,28 @@ try {
         }
     }
 
+    Invoke-Step 'Process census (read-only)' {
+        Write-Host "Counting and categorising running processes. Nothing is"
+        Write-Host "closed, killed or changed -- this only looks."
+        $census = Invoke-WTProcesses
+        $censusPath = Join-Path (Get-WTPath 'data') 'process-census.json'
+        if ($null -ne $census) {
+            $census | ConvertTo-Json -Depth 10 | Set-Content -Path $censusPath -Encoding UTF8
+            Write-Host "Census JSON saved to data\process-census.json"
+        } elseif (Test-Path $censusPath) {
+            Write-Host "Census JSON saved to data\process-census.json"
+        } else {
+            Write-Host "The process census returned nothing to save -- the Python" -ForegroundColor Yellow
+            Write-Host "analysis below will be skipped. Send the results file back." -ForegroundColor Yellow
+        }
+    }
+
+    Invoke-Step 'Python process analysis of your census' {
+        $censusJson = Join-Path $root 'data\process-census.json'
+        Invoke-WTPythonAnalysis -InputPath $censusJson -AnalysisArgs @(
+            '-m', 'wintune_next', 'process-audit', '--census', $censusJson)
+    }
+
     Invoke-Step 'Python memory analysis of your audit' {
         $auditJson = Join-Path $root 'data\memory-audit.json'
         Invoke-WTPythonAnalysis -InputPath $auditJson -AnalysisArgs @(
@@ -180,10 +206,11 @@ try {
     Write-Host "  memory-storage-results.txt   (this transcript)"
     Write-Host "  data\memory-audit.json"
     Write-Host "  data\storage-scan.json"
+    Write-Host "  data\process-census.json"
     Write-Host ""
-    Write-Host "PRIVACY REMINDER: these files include file names, folder paths" -ForegroundColor Yellow
-    Write-Host "and app/process names. Open memory-storage-results.txt, read it" -ForegroundColor Yellow
-    Write-Host "through, and only then send it back for assessment." -ForegroundColor Yellow
+    Write-Host "PRIVACY REMINDER: these files include file names, folder paths," -ForegroundColor Yellow
+    Write-Host "app names and process names. Open memory-storage-results.txt," -ForegroundColor Yellow
+    Write-Host "read it through, and only then send it back for assessment." -ForegroundColor Yellow
 }
 finally {
     try { Stop-Transcript | Out-Null } catch { }

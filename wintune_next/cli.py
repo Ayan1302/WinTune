@@ -34,6 +34,8 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
         --out plan.json
     python -m wintune_next memory-myths
     python -m wintune_next storage-myths
+    python -m wintune_next process-audit --census process-census.json
+    python -m wintune_next process-myths
 """
 from __future__ import annotations
 
@@ -63,6 +65,8 @@ from .idle import audit_idle
 from .memory_audit import (MEMORY_MYTHS,
                            analyse_memory as analyse_memory_audit,
                            format_memory_report)
+from .processes import (PROCESS_MYTHS, analyse_processes,
+                        format_process_report)
 from .storage import (STORAGE_MYTHS, analyse_storage,
                       format_storage_report, organisation_plan,
                       quarantine_plan)
@@ -322,6 +326,20 @@ def _cmd_memory_storage(args) -> int:
         for m in STORAGE_MYTHS:
             print(f"- Myth: {m['myth']}\n  Truth: {m['truth']}\n")
         return 0
+    if args.cmd == "process-myths":
+        for m in PROCESS_MYTHS:
+            print(f"- Myth: {m['myth']}\n  Truth: {m['truth']}\n")
+        return 0
+    if args.cmd == "process-audit":
+        census = _read_json_dict(args.census)
+        if census is None:
+            return 2
+        result = analyse_processes(census)
+        print(format_process_report(result))
+        if args.json_out:
+            _write_json(args.json_out, result)
+            print(f"\nJSON written to {args.json_out}")
+        return 0
     if args.cmd == "memory-audit":
         audit = _read_json_dict(args.audit)
         if audit is None:
@@ -479,6 +497,13 @@ def main(argv: list[str] | None = None) -> int:
                         help="RAM cleaner/pagefile myths, debunked")
     sp = sub.add_parser("storage-myths",
                         help="registry/PC-cleaner myths, debunked")
+    sp = sub.add_parser("process-audit",
+                        help="process census audit from census JSON")
+    sp.add_argument("--census", required=True)
+    sp.add_argument("--json-out")
+    sp = sub.add_parser("process-myths",
+                        help="process-count/service-disabling myths, "
+                             "debunked")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
@@ -491,7 +516,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "evidence":
         return _cmd_evidence(args)
     if args.cmd in ("memory-audit", "storage-analyze", "storage-plan",
-                    "memory-myths", "storage-myths"):
+                    "memory-myths", "storage-myths",
+                    "process-audit", "process-myths"):
         return _cmd_memory_storage(args)
 
     if args.cmd == "network-myths":

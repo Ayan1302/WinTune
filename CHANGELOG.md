@@ -5,6 +5,38 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and the project uses [Semantic Versioning](https://semver.org/).
 The version's single source of truth is `wintune_next/__init__.py`.
 
+## [1.1.1] - 2026-12-19
+
+Process census and safe reduction, answering "230-270 processes --
+can't we keep only the necessary ones?" honestly: that count is
+normal on modern Windows (svchost splits per service, browsers and
+Electron apps are multi-process by design). Process count is not
+the metric; idle CPU/RAM and specific offenders are.
+
+### Added
+
+- **Process census** (`lib/Processes.ps1`, `process-audit` CLI):
+  total count, groups by name with instance counts and memory,
+  categorisation (essential / driver-hardware / user-chosen /
+  background-helper / bloat-candidate / unknown), svchost and
+  browser multi-process callouts, autostart linkage, and a realistic
+  target range computed from the categorisation -- never a fantasy
+  "50 processes" number.
+- **Safe reduction plan**: disable/delay specific autostart entries
+  (journal-first Run-key backup, verified undo), per-app settings
+  guidance (browser background mode, Discord/Spotify/Steam
+  autostart, updaters), Game Mode close-list. Protected processes
+  (~55-name list incl. Defender, svchost, dwm, explorer) are refused
+  in code even in hand-made plans; Windows services are never
+  disabled and nothing is ever killed -- no Stop-Process anywhere.
+- Myths debunked in code/docs: 50-process debloaters,
+  service-disabling lists, process killers, "svchost is bloat".
+- `collect-memory-storage.ps1` now also collects the process census
+  and analysis. Docs: `docs/processes.md`.
+- Tests: 16 new Python tests (181 total) incl. planted 256-process
+  census and adversarial forbidden-suggestion filters, plus Pester
+  pure-function suites.
+
 ## [1.1.0] - 2026-12-19
 
 Memory optimisation and storage organisation, built the WinTune way:
