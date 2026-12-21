@@ -1,0 +1,5 @@
+# Build-time only. WinTune itself has zero runtime dependencies
+# (Python standard library + PowerShell); this is solely for turning
+# packaging/wintune_launcher.py into WinTune.exe on Windows.
+# Pinned so release builds are reproducible; bump deliberately.
+pyinstaller==6.10.0

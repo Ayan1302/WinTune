@@ -22,6 +22,8 @@ TestResults.xml
 # examples/balanced.json on first run) and laptop-check output:
 # gitignored so `git pull` updates never conflict with them.
 wintune.json
+WinTune-results/
+WinTune-Results.html
 results.txt
 memory-storage-results.txt
 data/

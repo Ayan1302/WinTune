@@ -8,7 +8,7 @@
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.9.0** · **MIT licence** · **286 Python tests** · **CI green**
+> **v1.10.0** · **MIT licence** · **315 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
@@ -65,7 +65,20 @@ a plan and ask first, every time.
 
 ## Quickstart (beginners, Windows)
 
-You need: Windows, Python 3.10+ from
+**Easiest, once it's attached to a release: `WinTune.exe`.** From
+v1.10.0 the release workflow builds a one-file `WinTune.exe`
+(PyInstaller, built by GitHub from this source) and attaches it to
+the release with a SHA256 checksum: download, double-click, checks
+run, dashboard opens — no `.bat`, no Python install, no admin
+rights. It is unsigned for now, so SmartScreen will warn; read
+[docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) before
+clicking *More info → Run anyway*, and verify the checksum.
+**Honest status:** the exe only exists on a release once that
+release is published with it attached — if the latest release has
+no `WinTune.exe` under Assets, use the ZIP path below, which works
+today.
+
+**ZIP path (works today).** You need: Windows, Python 3.10+ from
 [python.org](https://www.python.org/downloads/) (tick
 *"Add python.exe to PATH"* during install). No git required.
 
@@ -124,7 +137,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 286 tests
+python -m unittest discover -s tests -v    # 315 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -266,6 +279,7 @@ mid-apply leaves a journal, not a mystery.
 | **Budgets** (`wintune_next/budgets.py`) | Performance SLOs (boot, idle RAM/CPU, jitter, bufferbloat…) with breach attribution | ✅ Implemented |
 | **Bundle / bootstrap** (`lib/Bootstrap.ps1`, `bundle.py`) | Reproducibility bundle (config + winget apps + settings); fresh-install bootstrap, dry-run default | ✅ Implemented |
 | **One-click launcher + Dashboard** (`WinTune.bat`, `dashboard.html`) | Double-click: read-only checks run, pre-loaded results dashboard opens itself. Manual drop-in still works; parsed entirely in your browser, offline, nothing uploaded | ✅ Calm issue cards in 1.9.0 (launcher 1.8.0, dashboard 1.7.0); demo data labelled synthetic |
+| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | 🆕 New in 1.10.0; downloadable from the first release published with it attached |
 
 Two layers, deliberately: a **Python core** (`wintune_next/`,
 stdlib-only, cross-platform, unit-tested) for statistics and planning,
@@ -299,7 +313,7 @@ Full text: [docs/safety.md](docs/safety.md).
 
 - **PowerShell validation is uneven.** The network module is
   hardware-verified on the author's laptop, and all modules run in CI
-  (PSScriptAnalyzer + Pester on Windows, 286 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 315 Python tests on Linux).
   But memory/storage/processes are new in 1.1.x and their **first real
   laptop run is still pending** — treat their first outing as a test
   flight: read-only collectors first, dry-run everything.

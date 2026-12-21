@@ -7,6 +7,33 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-22
+
+### Added
+
+- **WinTune.exe packaging** (`packaging/`): a one-file Windows exe
+  (PyInstaller, console, no UPX, no admin manifest) so beginners
+  need no `.bat`, no Python install and no PowerShell knowledge —
+  download, double-click, read-only checks run, pre-loaded dashboard
+  opens. `packaging/wintune_launcher.py` ports the WinTune.ps1 flow:
+  stages the bundled collectors/`lib/`/`dashboard.html` into
+  `WinTune-results` next to the exe (only WinTune's own files,
+  nothing deleted), runs the collectors via
+  `powershell.exe -ExecutionPolicy Bypass` continuing past failures,
+  builds and opens `WinTune-Results.html`. Collectors now prefer
+  `$env:WINTUNE_PYTHON` (the launcher points it at itself and answers
+  `-m wintune_next` calls in-process), so the ZIP + `.bat` path is
+  unchanged. The exe is built by GitHub Actions on a Windows runner
+  from the tagged source (`packaging/release-workflow-template.yml`,
+  ready to paste into `.github/workflows/release.yml`): tests →
+  tag/version check → build + `--self-test` smoke test → draft
+  release with exe, ZIP and SHA256 checksums. Unsigned for now:
+  SmartScreen warning, checksum verification and the code-signing
+  roadmap are documented honestly in `docs/exe-and-smartscreen.md`.
+  The exe is downloadable from the first release published with it
+  attached; until then ZIP + `WinTune.bat` remains the path.
+  315 Python tests.
+
 ## [1.9.0] - 2026-12-22
 
 ### Added

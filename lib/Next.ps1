@@ -158,9 +158,17 @@ function Invoke-WTNext {
         [string]$Action = 'recommend',
         [switch]$Redact
     )
-    $python = Get-Command python -ErrorAction SilentlyContinue
-    if (-not $python) { $python = Get-Command py -ErrorAction SilentlyContinue }
-    if (-not $python) {
+    # WINTUNE_PYTHON (set by WinTune.exe to itself) wins, so the
+    # bundled analytics core answers with no Python install.
+    $pythonExe = $null
+    if ($env:WINTUNE_PYTHON -and (Test-Path $env:WINTUNE_PYTHON)) {
+        $pythonExe = $env:WINTUNE_PYTHON
+    } else {
+        $python = Get-Command python -ErrorAction SilentlyContinue
+        if (-not $python) { $python = Get-Command py -ErrorAction SilentlyContinue }
+        if ($python) { $pythonExe = $python.Source }
+    }
+    if (-not $pythonExe) {
         Write-WTLog 'Python not found; install Python 3.10+ or use the pure-PowerShell verdicts (Get-WTBootVerdict).' 'WARN'
         return
     }
@@ -189,5 +197,5 @@ function Invoke-WTNext {
     # The package must be importable: run from the WinTune root, where
     # wintune_next\ would live after integration.
     Push-Location (Get-WTRoot)
-    try { & $python.Source @cliArgs } finally { Pop-Location }
+    try { & $pythonExe @cliArgs } finally { Pop-Location }
 }

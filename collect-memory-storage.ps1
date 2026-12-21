@@ -40,9 +40,13 @@ foreach ($module in @('lib\Memory.ps1', 'lib\Storage.ps1', 'lib\Processes.ps1'))
 }
 Set-Location $root
 
-# --- Python: prefer the py launcher, fall back to python on PATH ---
+# --- Python: WINTUNE_PYTHON (set by WinTune.exe to itself, so the
+# bundled analytics core answers -- no Python install needed), else
+# prefer the py launcher, fall back to python on PATH ---
 $script:PyExe = $null; $script:PyArgs = @()
-if (Get-Command py -ErrorAction SilentlyContinue) {
+if ($env:WINTUNE_PYTHON -and (Test-Path $env:WINTUNE_PYTHON)) {
+    $script:PyExe = $env:WINTUNE_PYTHON
+} elseif (Get-Command py -ErrorAction SilentlyContinue) {
     $script:PyExe = 'py'; $script:PyArgs = @('-3')
 } elseif (Get-Command python -ErrorAction SilentlyContinue) {
     $script:PyExe = 'python'

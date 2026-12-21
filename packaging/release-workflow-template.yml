@@ -1,0 +1,125 @@
+# WinTune CD: push a version tag (e.g. v1.10.0) and GitHub will
+# 1) run the full test suite (Python + PowerShell),
+# 2) check the tag matches the version in the code and RELEASE_NOTES.md,
+# 3) build WinTune.exe on a Windows runner (PyInstaller one-file,
+#    smoke-tested) plus WinTune-<tag>.zip, each with a SHA256 checksum,
+# 4) create a DRAFT GitHub Release with all four files attached.
+# Nothing goes public until you open the draft and click
+# "Publish release".
+#
+# MAINTAINER NOTE: this file is a TEMPLATE. It only takes effect when
+# copied to .github/workflows/release.yml (replacing the older
+# ZIP-only version). See packaging/README.md for the exact steps.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests (analytics core + exe launcher)
+        run: python -m unittest discover -s tests -v
+      - name: Demo smoke test
+        run: python -m wintune_next demo --dir /tmp/wintune-demo
+      - name: Launcher self-test from source
+        run: python packaging/wintune_launcher.py --self-test
+
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $issues = Invoke-ScriptAnalyzer -Path . -Recurse `
+            -Severity Error,Warning `
+            -ExcludeRule PSAvoidUsingWriteHost
+          $issues | Format-Table -AutoSize
+          if ($issues | Where-Object Severity -eq 'Error') { exit 1 }
+      - name: Pester
+        shell: pwsh
+        run: |
+          Install-Module Pester -Force -Scope CurrentUser -MinimumVersion 5.0
+          Invoke-Pester -Path .\tests -CI
+
+  build-exe:
+    needs: [python, powershell]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check tag matches code version and release notes
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $version = $tag.TrimStart('v')
+          $code = python -c "import re,pathlib; print(re.search(r'__version__ = \"([^\"]+)\"', pathlib.Path('wintune_next/__init__.py').read_text()).group(1))"
+          if ($version -ne $code) {
+            Write-Host "::error::Tag $tag does not match __version__ $code in wintune_next/__init__.py. Bump the version first, then re-tag."
+            exit 1
+          }
+          if (-not (Select-String -Path RELEASE_NOTES.md -SimpleMatch $tag -Quiet)) {
+            Write-Host "::error::RELEASE_NOTES.md does not mention $tag. Update the release notes first, then re-tag."
+            exit 1
+          }
+          Write-Host "Tag, code version and release notes all agree: $tag"
+      - name: Build and smoke-test WinTune.exe
+        shell: pwsh
+        run: .\packaging\build-windows.ps1
+      - name: Upload exe for the release job
+        uses: actions/upload-artifact@v4
+        with:
+          name: wintune-exe
+          path: |
+            dist/WinTune.exe
+            dist/WinTune.exe.sha256
+          if-no-files-found: error
+
+  release:
+    needs: [build-exe]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download WinTune.exe built on Windows
+        uses: actions/download-artifact@v4
+        with:
+          name: wintune-exe
+          path: dist
+      - name: Build release ZIP and checksum
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          git archive --format=zip --prefix="WinTune-${TAG}/" \
+            -o "WinTune-${TAG}.zip" HEAD -- . ":(exclude).github"
+          sha256sum "WinTune-${TAG}.zip" > "WinTune-${TAG}.zip.sha256"
+          unzip -l "WinTune-${TAG}.zip" | head -n 30
+          cat "WinTune-${TAG}.zip.sha256"
+          ls -l dist/
+          cat dist/WinTune.exe.sha256
+      - name: Create draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: WinTune ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          fail_on_unmatched_files: true
+          files: |
+            dist/WinTune.exe
+            dist/WinTune.exe.sha256
+            WinTune-${{ github.ref_name }}.zip
+            WinTune-${{ github.ref_name }}.zip.sha256

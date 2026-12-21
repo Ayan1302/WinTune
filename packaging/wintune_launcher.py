@@ -1,0 +1,444 @@
+"""WinTune.exe entry point -- double-click, checks run, dashboard opens.
+
+This is the Python port of the WinTune.bat / WinTune.ps1 flow, packaged
+with PyInstaller (see packaging/WinTune.spec) so a beginner needs no
+.bat, no Python install and no PowerShell knowledge:
+
+  1. The bundled read-only collectors + lib/ modules + dashboard.html
+     are copied next to the .exe into a ``WinTune-results`` folder
+     (only WinTune's own known files are written; nothing is deleted).
+  2. The collectors run via ``powershell.exe -ExecutionPolicy Bypass``
+     in order -- network, memory/storage/processes, boot/startup --
+     continuing past any single failure, exactly like WinTune.ps1.
+  3. ``WinTune-Results.html`` (dashboard with your data pre-loaded) is
+     built and opened in your browser.
+
+The collectors call back into Python for analysis
+(``python -u -m wintune_next ...``). Inside the .exe there is no system
+Python, so the launcher sets ``WINTUNE_PYTHON`` to itself and answers
+those calls itself (see ``dispatch_python_shim``): the bundled
+analytics core runs, nothing is downloaded or installed.
+
+READ-ONLY: this measures and writes result files only. It changes no
+settings, applies nothing, deletes nothing, installs nothing, needs
+no admin rights for the checks, and never touches Defender, the
+firewall, Windows Update or services. Applying a fix stays a
+separate, reviewed step with preview + journal + verified undo.
+No telemetry, no cloud, no account: everything stays on this PC.
+The results files describe your machine -- review before sharing.
+
+Advanced use:  WinTune.exe --skip-bufferbloat --no-open
+Maintainer check (no collectors run):  WinTune.exe --self-test
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import time
+import webbrowser
+from pathlib import Path
+
+# Files copied out of the bundle so the PowerShell collectors (which
+# expect lib\ next to them) and the dashboard work exactly as they do
+# in the ZIP. Relative paths, forward slashes; converted per-OS.
+PAYLOAD_FILES = (
+    "collect-results.ps1",
+    "collect-memory-storage.ps1",
+    "collect-boot.ps1",
+    "collect-documents.ps1",
+    "collect-drive.ps1",
+    "collect-duplicates.ps1",
+    "collect-relocate.ps1",
+    "dashboard.html",
+    "LICENSE",
+    "lib/ApplyGate.ps1",
+    "lib/Boot.ps1",
+    "lib/Bootstrap.ps1",
+    "lib/Common.ps1",
+    "lib/Declarative.ps1",
+    "lib/Duplicates.ps1",
+    "lib/GameMode.ps1",
+    "lib/Journal.ps1",
+    "lib/Maintain.ps1",
+    "lib/Memory.ps1",
+    "lib/Network.ps1",
+    "lib/Next.ps1",
+    "lib/Processes.ps1",
+    "lib/Relocate.ps1",
+    "lib/Storage.ps1",
+    "examples/balanced.json",
+    "examples/battery.json",
+    "examples/gaming.json",
+)
+
+# (display name, collector script, extra args, fresh-output marker)
+# Mirrors the step list in WinTune.ps1.
+COLLECTOR_STEPS = (
+    ("Network check (latency, jitter, bufferbloat)",
+     "collect-results.ps1", ("-SkipTests",), "results.txt"),
+    ("Memory, storage and processes check",
+     "collect-memory-storage.ps1", (), "memory-storage-results.txt"),
+    ("Boot and startup check",
+     "collect-boot.ps1", (), "data/boot-results.txt"),
+)
+
+# Result files embedded into the pre-loaded dashboard (same list as
+# WinTune.ps1). Missing ones are skipped.
+RESULT_FILES = (
+    "results.txt",
+    "memory-storage-results.txt",
+    "data/boot-results.txt",
+    "data/network-analysis.txt",
+    "data/network-audit.json",
+    "data/boot-audit.json",
+    "data/memory-audit.json",
+    "data/storage-scan.json",
+    "data/process-census.json",
+    "data/network-probes.csv",
+)
+
+RESULTS_DIR_NAME = "WinTune-results"
+
+
+def is_frozen() -> bool:
+    """True when running as the PyInstaller-built WinTune.exe."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def resource_root() -> Path:
+    """Where the bundled payload lives.
+
+    Frozen: PyInstaller's extraction dir (``sys._MEIPASS``).
+    From source: the repo root (parent of ``packaging/``).
+    """
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        return Path(meipass)
+    return Path(__file__).resolve().parent.parent
+
+
+def exe_dir() -> Path:
+    """Folder containing WinTune.exe (or this script, from source)."""
+    if is_frozen():
+        return Path(sys.executable).resolve().parent
+    return resource_root()
+
+
+def _writable(folder: Path) -> bool:
+    return folder.is_dir() and os.access(folder, os.W_OK)
+
+
+def choose_work_dir(explicit: str | None = None,
+                    frozen: bool | None = None,
+                    base: Path | None = None,
+                    home: Path | None = None) -> Path:
+    """Where collectors, results and the dashboard will live.
+
+    Explicit ``--work-dir`` wins. Frozen: ``WinTune-results`` next to
+    the .exe, falling back to the user's home folder when the .exe
+    sits somewhere unwritable (e.g. Program Files) -- the checks must
+    never need admin rights just to write their own results.
+    From source: the repo root itself, like WinTune.bat.
+    """
+    if explicit:
+        return Path(explicit).expanduser()
+    if frozen is None:
+        frozen = is_frozen()
+    if not frozen:
+        return resource_root()
+    base = base if base is not None else exe_dir()
+    if _writable(base):
+        return base / RESULTS_DIR_NAME
+    home = home if home is not None else Path.home()
+    return home / RESULTS_DIR_NAME
+
+
+def missing_payload(root: Path) -> list[str]:
+    return [rel for rel in PAYLOAD_FILES if not (root / rel).is_file()]
+
+
+def stage_payload(root: Path, work: Path) -> list[Path]:
+    """Copy the bundled collectors/lib/dashboard into ``work``.
+
+    Only WinTune's own known filenames are written (refreshed to the
+    bundled version, so an old folder can't mix versions); nothing
+    else in ``work`` is touched and nothing is ever deleted.
+    Returns the paths written.
+    """
+    missing = missing_payload(root)
+    if missing:
+        raise FileNotFoundError(
+            "WinTune bundle is incomplete; missing: " + ", ".join(missing))
+    written: list[Path] = []
+    for rel in PAYLOAD_FILES:
+        src = root / rel
+        dst = work / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if dst.exists() and src.resolve() == dst.resolve():
+            continue  # running from source in the repo root
+        shutil.copy2(src, dst)
+        written.append(dst)
+    return written
+
+
+def collector_command(script: Path, extra_args: tuple[str, ...] = (),
+                      skip_bufferbloat: bool = False) -> list[str]:
+    """The exact powershell.exe invocation for one collector.
+
+    ``-ExecutionPolicy Bypass`` applies to this one process only; it
+    does not change the machine's policy. No admin elevation, ever.
+    """
+    cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+           "-File", str(script)]
+    cmd.extend(extra_args)
+    if skip_bufferbloat and script.name == "collect-results.ps1":
+        cmd.append("-SkipBufferbloat")
+    return cmd
+
+
+def collector_env(base_env: dict | None = None,
+                  python_exe: str | None = None) -> dict:
+    """Environment for collectors: point their Python calls at us.
+
+    The collectors prefer ``$env:WINTUNE_PYTHON`` over a system
+    Python (see collect-results.ps1). Frozen, that is WinTune.exe
+    itself, answered by ``dispatch_python_shim``; from source it is
+    the interpreter running this launcher. Either way the analysis
+    runs the exact bundled code -- no install, no download.
+    """
+    env = dict(os.environ if base_env is None else base_env)
+    env["WINTUNE_PYTHON"] = python_exe or sys.executable
+    return env
+
+
+def dispatch_python_shim(argv: list[str]) -> int | None:
+    """Answer ``python``-style calls the collectors make to the .exe.
+
+    Returns an exit code if ``argv`` is a shim call, else ``None``
+    (meaning: run the launcher proper). Handled calls:
+      ``-u --version``            -> bundled Python/WinTune version
+      ``-u -m wintune_next ...``  -> the analytics CLI, in-process
+    Anything else (e.g. ``-m unittest``) is refused loudly rather
+    than silently pretending to be a general Python interpreter.
+    """
+    args = [a for a in argv if a != "-u"]
+    if not args:
+        return None
+    if args == ["--version"]:
+        from wintune_next import __version__
+        print(f"Python {platform.python_version()} "
+              f"(bundled in WinTune {__version__}; no separate "
+              f"Python install needed)")
+        return 0
+    if args[:2] == ["-m", "wintune_next"]:
+        from wintune_next.cli import main as cli_main
+        try:
+            return int(cli_main(args[2:]) or 0)
+        except SystemExit as exc:  # argparse --version / --help
+            return int(exc.code or 0)
+    if args[0] == "-m":
+        print(f"WinTune.exe bundles only the wintune_next analytics "
+              f"core; it cannot run 'python -m {args[1] if len(args) > 1 else ''}'. "
+              f"Install Python from python.org for general use.")
+        return 2
+    return None
+
+
+def top_ranked_fix(results_txt: Path) -> str | None:
+    """First entry under 'Ranked fixes:' in results.txt, if present."""
+    try:
+        lines = results_txt.read_text(encoding="utf-8-sig",
+                                      errors="replace").splitlines()
+    except OSError:
+        return None
+    in_fixes = False
+    for line in lines:
+        if "Ranked fixes:" in line:
+            in_fixes = True
+            continue
+        if in_fixes:
+            stripped = line.strip()
+            if stripped.startswith("1."):
+                return stripped[2:].strip() or None
+    return None
+
+
+def build_dashboard(work: Path) -> Path | None:
+    """Build WinTune-Results.html in ``work``; None if nothing to embed."""
+    from wintune_next.results_dashboard import (build_results_dashboard,
+                                                collect_embedded_files)
+    files = collect_embedded_files([work / rel for rel in RESULT_FILES])
+    if not files:
+        return None
+    html = build_results_dashboard(
+        (work / "dashboard.html").read_text(encoding="utf-8"), files)
+    out = work / "WinTune-Results.html"
+    out.write_text(html, encoding="utf-8")
+    return out
+
+
+def self_test(root: Path | None = None) -> int:
+    """Verify the bundle is complete without running any collector.
+
+    Used by the release workflow right after building WinTune.exe,
+    and safe for anyone to run: it only reads bundled files.
+    """
+    from wintune_next import __version__
+    root = root or resource_root()
+    missing = missing_payload(root)
+    if missing:
+        print("WinTune self-test FAILED; bundle is missing:")
+        for rel in missing:
+            print(f"  {rel}")
+        return 1
+    print(f"WinTune {__version__} self-test OK: "
+          f"{len(PAYLOAD_FILES)} bundled files present "
+          f"(collectors, lib, dashboard), analytics core importable.")
+    return 0
+
+
+def run_checks(work: Path, skip_bufferbloat: bool = False,
+               runner=subprocess.run) -> list[str]:
+    """Run the collectors in order; return names that produced nothing.
+
+    One failing collector never stops the rest (same contract as
+    WinTune.ps1). ``runner`` is injectable for tests.
+    """
+    failed: list[str] = []
+    started = time.time()
+    for index, (name, script, extra, marker) in enumerate(
+            COLLECTOR_STEPS, start=1):
+        print(f"\n===== Step {index} of {len(COLLECTOR_STEPS)}: "
+              f"{name} =====")
+        cmd = collector_command(work / script, extra,
+                                skip_bufferbloat=skip_bufferbloat)
+        try:
+            runner(cmd, cwd=str(work), env=collector_env())
+        except OSError as exc:
+            print(f"This check could not start: {exc}")
+        out = work / marker
+        fresh = out.is_file() and out.stat().st_mtime >= started - 5
+        if not fresh:
+            failed.append(name)
+            print(f"Note: {name} did not produce fresh results.")
+            print("Continuing with the other checks anyway.")
+    return failed
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    # From source, make the repo's wintune_next importable; frozen,
+    # PyInstaller already bundles it.
+    root = resource_root()
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+
+    shim = dispatch_python_shim(argv)
+    if shim is not None:
+        return shim
+
+    parser = argparse.ArgumentParser(
+        prog="WinTune",
+        description="WinTune one-click checks: read-only measurement, "
+                    "then your results dashboard opens pre-loaded. "
+                    "Nothing is changed, deleted, installed or uploaded.")
+    parser.add_argument("--skip-bufferbloat", action="store_true",
+                        help="skip the bufferbloat upload test")
+    parser.add_argument("--no-open", action="store_true",
+                        help="build the dashboard but don't open a browser")
+    parser.add_argument("--no-pause", action="store_true",
+                        help="don't wait for Enter before closing")
+    parser.add_argument("--work-dir",
+                        help="folder for collectors/results "
+                             "(default: WinTune-results next to the .exe)")
+    parser.add_argument("--self-test", action="store_true",
+                        help="verify the bundle and exit (runs no checks)")
+    args = parser.parse_args(argv)
+
+    if args.self_test:
+        return self_test(root)
+
+    from wintune_next import __version__
+    print(f"\n  WinTune {__version__} -- measure first, change only "
+          f"what the numbers justify")
+    print("  Read-only checks. Nothing will be changed, deleted, "
+          "installed or uploaded.")
+    print("  No admin rights needed. This takes a few minutes; "
+          "you can keep using your PC.\n")
+
+    if sys.platform != "win32":
+        print("WinTune checks measure a Windows PC and need "
+              "powershell.exe, so they only run on Windows.")
+        print("On this machine you can still run the analytics core: "
+              "python -m wintune_next demo")
+        return 1
+
+    work = choose_work_dir(args.work_dir)
+    try:
+        work.mkdir(parents=True, exist_ok=True)
+        stage_payload(root, work)
+    except OSError as exc:
+        print(f"Could not prepare {work}: {exc}")
+        print("Try moving WinTune.exe to a folder you own "
+              "(e.g. Downloads or Desktop) and run it again.")
+        return _finish(1, args.no_pause)
+    print(f"Results will be written to: {work}")
+
+    failed = run_checks(work, skip_bufferbloat=args.skip_bufferbloat)
+
+    print("\n===== Building your results dashboard =====")
+    dashboard = None
+    try:
+        dashboard = build_dashboard(work)
+    except (OSError, ValueError) as exc:
+        print(f"The dashboard could not be built: {exc}")
+
+    print("\n===== Your headline result =====")
+    fix = top_ranked_fix(work / "results.txt")
+    if fix:
+        print(f"Fix this first: {fix}")
+    else:
+        print("Open the dashboard for your grades and ranked fixes.")
+    print('Ignore: process-count scare numbers and registry/TCP '
+          '"optimiser" tweaks -- WinTune filters those placebos out '
+          "on purpose.")
+    if failed:
+        print(f"Checks that did not finish: {'; '.join(failed)}")
+        print("The dashboard still shows everything that did measure.")
+    print("\nNothing was changed on your PC. Applying any fix is a "
+          "separate, reviewed step with a preview, a journal and an "
+          "undo command.")
+    print("Privacy: WinTune-Results.html and the results files "
+          "describe this machine -- read them before sharing.")
+
+    if dashboard is None:
+        print("\nNo result files were produced, so there is no "
+              "dashboard to open. The messages above say why; help: "
+              "https://github.com/Ayan1302/WinTune/issues")
+        return _finish(1, args.no_pause)
+    if args.no_open:
+        print(f"\nYour dashboard is ready: {dashboard}")
+    else:
+        print("\nOpening your dashboard in your browser...")
+        if not webbrowser.open(dashboard.as_uri()):
+            print(f"Could not open it automatically. Double-click:\n"
+                  f"  {dashboard}")
+    return _finish(0, args.no_pause)
+
+
+def _finish(code: int, no_pause: bool) -> int:
+    """Keep a double-clicked console open long enough to read."""
+    if is_frozen() and not no_pause and sys.stdin.isatty():
+        try:
+            input("\nPress Enter to close...")
+        except EOFError:
+            pass
+    return code
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

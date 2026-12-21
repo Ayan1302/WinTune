@@ -1,4 +1,4 @@
-# WinTune v1.9.0 — measure, decide, apply with undo
+# WinTune v1.10.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -23,28 +23,34 @@ auto-uninstalled.
 
 ## Quickstart
 
-1. Install Python 3.10+ from python.org (tick "Add python.exe to
-   PATH"), download `WinTune-v1.9.0.zip` and unzip it.
-2. **Double-click `WinTune.bat`.** Read-only checks run, then your
-   results dashboard opens in your browser with grades and ranked
-   fixes already loaded. Nothing is changed or uploaded.
+**Easiest: `WinTune.exe`** (attached to this release, with
+`WinTune.exe.sha256`). Download it, double-click, and the read-only
+checks run, then your results dashboard opens pre-loaded — no
+Python install, no `.bat`, no admin rights. It is unsigned, so
+SmartScreen will warn: only choose **More info → Run anyway** for a
+file you downloaded from this repo, and verify the SHA256 first
+(see `docs/exe-and-smartscreen.md` in the ZIP).
 
-## What's new in v1.9.0
+**ZIP path:** install Python 3.10+ from python.org (tick "Add
+python.exe to PATH"), download `WinTune-v1.10.0.zip`, unzip, and
+**double-click `WinTune.bat`** — same checks, same dashboard.
+Nothing is changed or uploaded either way.
 
-- **Dashboard v2 — calm issue cards:** every finding is now a
-  plain-English card (what's wrong / why it matters / how to fix /
-  who fixes it — 🟢 WinTune safely, 🟡 you manually, 🔵 no fix
-  needed / risk + undo), severity in words (Fix first / Worth
-  doing / Ignore), a "checks healthy" progress summary and
-  healthy-PC reassurance when true. WinTune cards only copy the
-  exact preview (dry-run) command with next steps explained —
-  nothing runs from the browser; applying stays preview ->
-  journal -> verified undo. Covers 2.4 GHz Wi-Fi, Public profile,
-  slow DNS, NIC power saving, bufferbloat, tight storage, memory
-  pressure, normal processes, boot admin-needed and startup trims.
-- Includes the v1.8.1 real-hardware dashboard fixes (BOM, quoted
-  CSV, boot median, storage % free) and the v1.8.0 one-click
-  `WinTune.bat` unchanged.
+## What's new in v1.10.0
+
+- **WinTune.exe — no `.bat`, no Python install.** A one-file exe
+  built by GitHub Actions on a Windows runner from this exact
+  tagged source (PyInstaller; build logs are public). Double-click:
+  it stages its bundled collectors into `WinTune-results` next to
+  the exe, runs the read-only network / memory-storage-processes /
+  boot checks continuing past any single failure, then opens your
+  pre-loaded dashboard. No admin rights, installs nothing, deletes
+  nothing, no telemetry. Unsigned for now, so SmartScreen warns —
+  checksum verification and the signing roadmap are in
+  `docs/exe-and-smartscreen.md`. The ZIP + `WinTune.bat` path is
+  unchanged and still works.
+- Includes Dashboard v2 calm issue cards (v1.9.0) and the
+  real-hardware dashboard fixes (v1.8.1) unchanged. 315 Python tests.
 
 Explainer videos (horizontal and vertical) are attached to the GitHub
 release as assets; their scripts live in [`video/`](video/).
