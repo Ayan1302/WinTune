@@ -7,6 +7,31 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.12.2] - 2026-12-22
+
+### Fixed
+
+- **Relocate refusal message specificity (real-hardware find):**
+  previewing `C:\games` -> `D:\games\` was correctly refused but
+  the dashboard showed only the generic "WinTune stopped before
+  finishing that step..." with "Relocation refused (see above)"
+  under Advanced -- the actual reasons were only printed to the
+  console and lost. Now every relocate refusal carries a stable
+  code, raw reason, calm plain-language headline and what to do
+  instead (cross-drive: move games via Steam/Epic library
+  settings or pick a same-drive destination / Advanced
+  `-AllowCrossDrive`; game/app/system folder; destination
+  already exists; whole drive; missing source; nested/self move;
+  shortcut collision), structured in `lib/Relocate.ps1`
+  (`refusal_details`, mirrored in `wintune_next/relocate.py`),
+  propagated through bridge-actions JSON (`error_code:
+  relocate_refused`, `refusals[]`) to the dashboard calm headline,
+  raw text only under "Advanced: technical details".
+  `bridge.py` maps raw relocate errors the same way as defence in
+  depth, and `Move-WTFolder` now throws the specific reasons.
+  Refusal behaviour itself unchanged -- nothing moves. 354 Python
+  tests.
+
 ## [1.12.1] - 2026-12-22
 
 ### Fixed

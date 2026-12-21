@@ -67,6 +67,74 @@ def _managed(path: str) -> bool:
     return any(s.lower() in _SYSTEM_OR_APP for s in segments)
 
 
+
+# Plain-language refusal copy (v1.12.2): every refusal carries a
+# stable code, the raw technical reason, a calm headline a
+# non-technical user can act on, and what to do instead. The
+# dashboard shows calm+suggestion; raw stays under Advanced.
+CALM_REFUSALS = {
+    "drive_root": (
+        "That is a whole drive, and WinTune never moves a whole drive.",
+        "Pick one personal folder inside it instead, like a "
+        "Desktop archive folder."),
+    "source_missing": (
+        "WinTune could not find that folder, so there is nothing "
+        "to move.",
+        "Check the path for typos, or pick the folder again."),
+    "destination_exists": (
+        "A folder with that name already exists at the "
+        "destination, and WinTune will not merge or overwrite it.",
+        "Rename or move the existing folder yourself first, or "
+        "choose a different destination."),
+    "destination_is_source": (
+        "That destination is the folder itself, so it is already "
+        "where you asked.",
+        "Choose a different destination folder."),
+    "destination_inside_source": (
+        "That destination is inside the folder being moved -- a "
+        "folder cannot move into itself.",
+        "Choose a destination outside the folder."),
+    "source_inside_destination": (
+        "That folder is already inside the destination, so moving "
+        "it there would nest it inside itself.",
+        "Choose a destination outside the folder."),
+    "source_protected": (
+        "That is a game, app or Windows system folder. Moving it "
+        "by hand can break the game or app, because launchers "
+        "remember the old location.",
+        "For games, move them inside Steam/Epic library settings "
+        "instead. For personal files, pick a folder like a "
+        "Desktop archive."),
+    "destination_protected": (
+        "That destination is inside a game, app or Windows system "
+        "folder, so WinTune will not put files there.",
+        "Choose a personal destination instead, like an Archive "
+        "folder on the same drive."),
+    "cross_drive": (
+        "Those folders are on different drives, so this would copy "
+        "every byte rather than being an instant move, and WinTune "
+        "does not do that from the dashboard.",
+        "For games, use Steam/Epic library settings to move them "
+        "to the other drive. For a personal folder, pick a "
+        "destination on the same drive, or use the Advanced "
+        "command with -AllowCrossDrive after previewing."),
+    "shortcut_exists": (
+        "A shortcut with that name already exists where the folder "
+        "is now, and WinTune will not overwrite it.",
+        "Rename or remove that shortcut yourself, then preview "
+        "again."),
+}
+
+
+def calm_refusal(code: str, raw: str) -> dict:
+    calm, suggestion = CALM_REFUSALS.get(
+        code, ("WinTune will not move this folder.",
+               "Pick a personal folder and a destination outside "
+               "game/app/system folders, then preview again."))
+    return {"code": code, "message": raw, "calm": calm,
+            "suggestion": suggestion}
+
+
 def validate_relocation(source: str, destination_parent: str, *,
                         source_exists: bool = True,
                         destination_exists: bool = False,
@@ -75,42 +143,49 @@ def validate_relocation(source: str, destination_parent: str, *,
                         shortcut_exists: bool = False) -> dict:
     """Validate a proposed whole-folder relocation. Moves nothing."""
     refusals: list[str] = []
+    refusal_details: list[dict] = []
+
+    def refuse(code: str, raw: str) -> None:
+        refusals.append(raw)
+        refusal_details.append(calm_refusal(code, raw))
     warnings: list[str] = []
     src = _normal(source)
     parent = _normal(destination_parent)
     segments = _segments(src)
     leaf = segments[-1] if segments else ""
     if not leaf:
-        refusals.append(
-            f"Source '{source}' is a drive root or empty -- refusing "
-            "to relocate a whole drive.")
+        refuse("drive_root",
+               f"Source '{source}' is a drive root or empty -- "
+               "refusing to relocate a whole drive.")
     destination = f"{parent}\\{leaf}" if leaf else parent
     shortcut_path = None
     if leaf:
         src_parent = src[: len(src) - len(leaf)].rstrip("\\")
         shortcut_path = f"{src_parent}\\{leaf}.lnk"
     if not source_exists:
-        refusals.append(
-            f"Source folder does not exist (or is not a folder): {src}")
+        refuse("source_missing",
+               f"Source folder does not exist (or is not a folder): {src}")
     if destination_exists:
-        refusals.append(
-            f"Destination already exists: {destination} -- refusing "
-            "to merge or overwrite.")
+        refuse("destination_exists",
+               f"Destination already exists: {destination} -- "
+               "refusing to merge or overwrite.")
     if destination.lower() == src.lower():
-        refusals.append("Destination is the source itself.")
+        refuse("destination_is_source",
+               "Destination is the source itself.")
     if _under(parent, src):
-        refusals.append(
-            "Destination parent is INSIDE the source folder -- a "
-            "folder cannot move into itself.")
+        refuse("destination_inside_source",
+               "Destination parent is INSIDE the source folder -- a "
+               "folder cannot move into itself.")
     if _under(src, destination):
-        refusals.append("Source is inside the destination -- nested move.")
+        refuse("source_inside_destination",
+               "Source is inside the destination -- nested move.")
     if leaf and _managed(src):
-        refusals.append(
-            f"Source is (or is inside) a system/app/game folder: {src}")
+        refuse("source_protected",
+               f"Source is (or is inside) a system/app/game folder: {src}")
     if _managed(parent):
-        refusals.append(
-            "Destination parent is (or is inside) a system/app/game "
-            f"folder: {parent}")
+        refuse("destination_protected",
+               "Destination parent is (or is inside) a "
+               f"system/app/game folder: {parent}")
     is_same_drive = same_drive(src, parent)
     if not is_same_drive:
         if allow_cross_drive:
@@ -120,14 +195,15 @@ def validate_relocation(source: str, destination_parent: str, *,
                 "on the destination drive; interruptions leave "
                 "partial copies (journalled, never auto-deleted).")
         else:
-            refusals.append(
-                "Cross-drive relocation refused by default: it is a "
-                "real copy of every byte, not an instant same-drive "
-                "move. Allow it explicitly only if intended.")
+            refuse("cross_drive",
+                   "Cross-drive relocation refused by default: it "
+                   "is a real copy of every byte, not an instant "
+                   "same-drive move. Allow it explicitly only if "
+                   "intended.")
     if leave_shortcut and shortcut_exists:
-        refusals.append(
-            f"Shortcut path already exists: {shortcut_path} -- "
-            "refusing to overwrite it.")
+        refuse("shortcut_exists",
+               f"Shortcut path already exists: {shortcut_path} -- "
+               "refusing to overwrite it.")
     warnings.append(
         "Open files inside the folder will make Windows refuse the "
         "move; close apps using it first.")
@@ -142,6 +218,7 @@ def validate_relocation(source: str, destination_parent: str, *,
         "shortcut_path": shortcut_path,
         "same_drive": is_same_drive,
         "refusals": refusals,
+        "refusal_details": refusal_details,
         "warnings": warnings,
     }
 

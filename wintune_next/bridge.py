@@ -157,6 +157,59 @@ def calm_error(raw: object) -> tuple[str, str]:
             "0x80041003", "access denied", "access is denied",
             "unauthorizedaccess", "permission denied")):
         return (ADMIN_MESSAGE, "admin_required")
+    # Relocate refusals (v1.12.2): specific calm reason + what to
+    # do instead, never the generic failure. Defence in depth --
+    # bridge-actions.ps1 normally sends structured refusals already.
+    relocate_copy = (
+        (("cross-drive", "different drives"),
+         "WinTune will not move this folder. Those folders are on "
+         "different drives, so this would copy every byte rather "
+         "than being an instant move, and WinTune does not do that "
+         "from the dashboard. For games, use Steam/Epic library "
+         "settings to move them to the other drive. For a personal "
+         "folder, pick a destination on the same drive, or use the "
+         "Advanced command with -AllowCrossDrive after previewing. "
+         "Nothing was moved."),
+        (("destination already exists",),
+         "WinTune will not move this folder. A folder with that "
+         "name already exists at the destination, and WinTune will "
+         "not merge or overwrite it. Rename or move the existing "
+         "folder yourself first, or choose a different destination. "
+         "Nothing was moved."),
+        (("system/app/game", "protected (system/app/game"),
+         "WinTune will not move this folder. That is a game, app "
+         "or Windows system folder, and moving it by hand can break "
+         "the game or app because launchers remember the old "
+         "location. For games, move them inside Steam/Epic library "
+         "settings instead. For personal files, pick a folder like "
+         "a Desktop archive. Nothing was moved."),
+        (("drive root", "whole drive"),
+         "WinTune will not move this folder. That is a whole drive, "
+         "and WinTune never moves a whole drive. Pick one personal "
+         "folder inside it instead, like a Desktop archive folder. "
+         "Nothing was moved."),
+        (("inside the source", "move into itself",
+          "inside the destination", "nested move",
+          "destination is the source"),
+         "WinTune will not move this folder. A folder cannot move "
+         "into itself. Choose a destination outside the folder. "
+         "Nothing was moved."),
+        (("shortcut path already exists",),
+         "WinTune will not move this folder. A shortcut with that "
+         "name already exists where the folder is now, and WinTune "
+         "will not overwrite it. Rename or remove that shortcut "
+         "yourself, then preview again. Nothing was moved."),
+        (("source folder does not exist",),
+         "WinTune could not find that folder, so there is nothing "
+         "to move. Check the path for typos, or pick the folder "
+         "again. Nothing was moved."),
+        (("relocation refused",),
+         "WinTune will not move this folder: " + text +
+         " Nothing was moved."),
+    )
+    for needles, message in relocate_copy:
+        if any(n in low for n in needles):
+            return (message, "relocate_refused")
     if any(n in low for n in (
             "operation was canceled by the user",
             "operation was cancelled by the user", "1223")):
@@ -191,7 +244,12 @@ def normalise_result(result: object) -> dict:
     # folder-not-found, unknown action) pass through untouched.
     if raw.startswith(("Stopped before", "Folder not found",
                        "Unknown ", "Invalid bridge",
-                       "I can't find", "Good news")):
+                       "I can't find", "Good news",
+                       "WinTune will not move this folder",
+                       "WinTune could not find that folder")):
+        # Structured relocate refusals keep code + refusals list;
+        # raw reason stays in details for Advanced.
+        out.setdefault("error_code", "relocate_refused")
         return out
     message, code = calm_error(raw)
     out["message"] = message
@@ -264,8 +322,14 @@ def validate_target_path(raw: object, *, what: str = "folder") -> str:
                  f"Choose a specific {what} inside it.")
     if _PROTECTED_RE.search(path):
         raise BridgeError(
-            400, "That location is protected (system/app/game folder) "
-                 "and WinTune refuses to touch it. Nothing was changed.")
+            400, "WinTune will not move this folder. That location "
+                 "is a game, app or Windows system folder, and "
+                 "moving it by hand can break the game or app "
+                 "because launchers remember the old location. For "
+                 "games, move them inside Steam/Epic library "
+                 "settings instead. For personal files, pick a "
+                 "folder like a Desktop archive. Nothing was moved.",
+            error_code="relocate_refused")
     return path
 
 

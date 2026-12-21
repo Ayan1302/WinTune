@@ -8,14 +8,14 @@
 [![Stars](https://img.shields.io/github/stars/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/commits/main)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)](https://github.com/Ayan1302/WinTune/releases)
-[![Tests: 351](https://img.shields.io/badge/tests-351%20passing-brightgreen)](tests/)
+[![Tests: 354](https://img.shields.io/badge/tests-354%20passing-brightgreen)](tests/)
 
 ![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
 
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.12.1** · **MIT licence** · **351 Python tests** · **CI green**
+> **v1.12.2** · **MIT licence** · **354 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
@@ -158,7 +158,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 351 tests
+python -m unittest discover -s tests -v    # 354 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -334,7 +334,7 @@ Full text: [docs/safety.md](docs/safety.md).
 
 - **PowerShell validation is uneven.** The network module is
   hardware-verified on the author's laptop, and all modules run in CI
-  (PSScriptAnalyzer + Pester on Windows, 351 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 354 Python tests on Linux).
   But memory/storage/processes are new in 1.1.x and their **first real
   laptop run is still pending** — treat their first outing as a test
   flight: read-only collectors first, dry-run everything.

@@ -1,4 +1,4 @@
-# WinTune v1.12.1 — measure, decide, apply with undo
+# WinTune v1.12.2 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -32,9 +32,22 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.12.1.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.12.2.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.12.2
+
+- **Relocate refusals explain themselves:** previewing a move
+  WinTune will not do (found on real hardware: `C:\games` to
+  `D:\games\`) showed only a generic "stopped" message. Now the
+  dashboard headline says the specific plain-language reason and
+  what to do instead -- different drives (move games via
+  Steam/Epic library settings, or pick a same-drive destination),
+  game/app/system folder, destination already exists, whole
+  drive, nested move, shortcut in the way -- with the raw reason
+  only behind "Advanced: technical details". Nothing was moved.
+  354 Python tests.
 
 ## What's new in v1.12.1
 

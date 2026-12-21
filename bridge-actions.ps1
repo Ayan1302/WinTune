@@ -100,6 +100,10 @@ function ConvertTo-WTBridgeCalmError {
         return @{ error_code = 'admin_required'; requires_admin = $true
             message = 'This one needs administrator permission. Nothing was changed. Choose "Reopen WinTune with permission" and Windows will ask you to approve; WinTune then reopens this same results dashboard, and you preview and confirm again before anything changes.' }
     }
+    if ($Raw -match '(?i)relocation refused:\s*(.+?)\s*Nothing moved\.?$') {
+        return @{ error_code = 'relocate_refused'
+            message = "WinTune will not move this folder. $($Matches[1]) Nothing was moved." }
+    }
     return @{ error_code = 'action_failed'
         message = 'WinTune stopped before finishing that step, so it did not apply the change. Nothing was changed unless an Undo button or journal is shown. You can preview again, or open the technical details below if you want help diagnosing it.' }
 }
@@ -208,6 +212,23 @@ function Invoke-WTBridgeRelocate {
     param($Req)
     $source = [string]$Req.params.source
     $destParent = [string]$Req.params.destination_parent
+    # Validate first so a refusal reaches the dashboard as a
+    # specific calm reason (v1.12.2), not a generic failure.
+    # Move-WTFolder re-validates before any apply regardless.
+    $check = Get-WTRelocatePlan -Source $source `
+        -DestinationParent $destParent -LeaveShortcut
+    if (-not $check.ok) {
+        $details = @($check.refusal_details | ForEach-Object {
+            @{ code = [string]$_.code; message = [string]$_.message
+               calm = [string]$_.calm
+               suggestion = [string]$_.suggestion } })
+        $why = ($details | ForEach-Object {
+            "$($_.calm) $($_.suggestion)" }) -join ' '
+        return @{ ok = $false; error_code = 'relocate_refused'
+                  refusals = $details
+                  message = "WinTune will not move this folder. $why Nothing was moved."
+                  details = (@($check.refusals) -join ' ') }
+    }
     if ($Req.phase -eq 'plan') {
         # Dry-run: validates + measures, moves nothing.
         $dry = Move-WTFolder -Source $source `

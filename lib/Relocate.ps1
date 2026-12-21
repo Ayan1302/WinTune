@@ -47,6 +47,32 @@ function Test-WTSameDrive {
     return $a -eq $b
 }
 
+
+function Get-WTRelocateCalmRefusal {
+    <# .SYNOPSIS Plain-language refusal (v1.12.2): stable code,
+       raw technical reason, calm headline, what to do instead.
+       Dashboard shows calm+suggestion; raw stays under Advanced.
+       Mirror of CALM_REFUSALS in wintune_next/relocate.py. #>
+    param([string]$Code, [string]$Raw)
+    $copy = switch ($Code) {
+        'drive_root' { @('That is a whole drive, and WinTune never moves a whole drive.', 'Pick one personal folder inside it instead, like a Desktop archive folder.') }
+        'source_missing' { @('WinTune could not find that folder, so there is nothing to move.', 'Check the path for typos, or pick the folder again.') }
+        'destination_exists' { @('A folder with that name already exists at the destination, and WinTune will not merge or overwrite it.', 'Rename or move the existing folder yourself first, or choose a different destination.') }
+        'destination_is_source' { @('That destination is the folder itself, so it is already where you asked.', 'Choose a different destination folder.') }
+        'destination_inside_source' { @('That destination is inside the folder being moved -- a folder cannot move into itself.', 'Choose a destination outside the folder.') }
+        'source_inside_destination' { @('That folder is already inside the destination, so moving it there would nest it inside itself.', 'Choose a destination outside the folder.') }
+        'source_protected' { @('That is a game, app or Windows system folder. Moving it by hand can break the game or app, because launchers remember the old location.', 'For games, move them inside Steam/Epic library settings instead. For personal files, pick a folder like a Desktop archive.') }
+        'destination_protected' { @('That destination is inside a game, app or Windows system folder, so WinTune will not put files there.', 'Choose a personal destination instead, like an Archive folder on the same drive.') }
+        'cross_drive' { @('Those folders are on different drives, so this would copy every byte rather than being an instant move, and WinTune does not do that from the dashboard.', 'For games, use Steam/Epic library settings to move them to the other drive. For a personal folder, pick a destination on the same drive, or use the Advanced command with -AllowCrossDrive after previewing.') }
+        'shortcut_exists' { @('A shortcut with that name already exists where the folder is now, and WinTune will not overwrite it.', 'Rename or remove that shortcut yourself, then preview again.') }
+        default { @('WinTune will not move this folder.', 'Pick a personal folder and a destination outside game/app/system folders, then preview again.') }
+    }
+    return [pscustomobject]@{
+        code = $Code; message = $Raw
+        calm = $copy[0]; suggestion = $copy[1]
+    }
+}
+
 function Get-WTRelocatePlan {
     <# .SYNOPSIS Validate a whole-folder relocation without touching
        anything. Returns ok/refusals/warnings plus the resolved
@@ -65,13 +91,20 @@ function Get-WTRelocatePlan {
         [Nullable[bool]]$DestinationExistsOverride,
         [Nullable[bool]]$ShortcutExistsOverride
     )
-    $refusals = @()
+    $refusals = [System.Collections.ArrayList]@()
+    $refusalDetails = [System.Collections.ArrayList]@()
+    $addRefusal = {
+        param($Code, $Raw)
+        [void]$refusals.Add($Raw)
+        [void]$refusalDetails.Add(
+            (Get-WTRelocateCalmRefusal -Code $Code -Raw $Raw))
+    }
     $warnings = @()
     $src = ConvertTo-WTStorageNormalPath $Source
     $parent = ConvertTo-WTStorageNormalPath $DestinationParent
     $leaf = @($src -split '\\' | Where-Object { $_ })[-1]
     if (-not $leaf -or $leaf -match '^[A-Za-z]:$') {
-        $refusals += "Source '$Source' is a drive root or empty -- refusing to relocate a whole drive."
+        & $addRefusal 'drive_root' "Source '$Source' is a drive root or empty -- refusing to relocate a whole drive."
         $leaf = ''
     }
     $destination = if ($leaf) { "$parent\$leaf" } else { $parent }
@@ -84,34 +117,34 @@ function Get-WTRelocatePlan {
         [bool]$SourceExistsOverride
     } else { Test-Path -LiteralPath $src -PathType Container }
     if (-not $sourceExists) {
-        $refusals += "Source folder does not exist (or is not a folder): $src"
+        & $addRefusal 'source_missing' "Source folder does not exist (or is not a folder): $src"
     }
     $destExists = if ($null -ne $DestinationExistsOverride) {
         [bool]$DestinationExistsOverride
     } else { Test-Path -LiteralPath $destination }
     if ($destExists) {
-        $refusals += ("Destination already exists: $destination -- " +
+        & $addRefusal 'destination_exists' ("Destination already exists: $destination -- " +
             'refusing to merge or overwrite. Rename/remove it yourself ' +
             'first if it is stale.')
     }
     if ($destination.ToLowerInvariant() -eq $src.ToLowerInvariant()) {
-        $refusals += 'Destination is the source itself -- nothing to do.'
+        & $addRefusal 'destination_is_source' 'Destination is the source itself -- nothing to do.'
     }
     if (Test-WTPathUnderRoot $parent $src) {
-        $refusals += ("Destination parent is INSIDE the source folder " +
+        & $addRefusal 'destination_inside_source' ("Destination parent is INSIDE the source folder " +
             "($parent under $src) -- a folder cannot move into itself.")
     }
     if (Test-WTPathUnderRoot $src $destination) {
-        $refusals += 'Source is inside the destination -- refusing a nested move.'
+        & $addRefusal 'source_inside_destination' 'Source is inside the destination -- refusing a nested move.'
     }
     # System/app/game folders are never relocated, and nothing is
     # relocated INTO them. The trailing dummy segment makes the
     # folder-segment check include the leaf itself.
     if ($leaf -and (Test-WTPathInSystemOrAppFolder "$src\.")) {
-        $refusals += "Source is (or is inside) a system/app/game folder: $src"
+        & $addRefusal 'source_protected' "Source is (or is inside) a system/app/game folder: $src"
     }
     if (Test-WTPathInSystemOrAppFolder "$parent\.") {
-        $refusals += "Destination parent is (or is inside) a system/app/game folder: $parent"
+        & $addRefusal 'destination_protected' "Destination parent is (or is inside) a system/app/game folder: $parent"
     }
     $sameDrive = Test-WTSameDrive $src $parent
     if (-not $sameDrive) {
@@ -123,7 +156,7 @@ function Get-WTRelocatePlan {
                 'partial copies -- the journal records the state, ' +
                 'nothing is auto-deleted.')
         } else {
-            $refusals += ('Cross-drive relocation refused by default: ' +
+            & $addRefusal 'cross_drive' ('Cross-drive relocation refused by default: ' +
                 "$src -> $parent is a real copy of every byte, not an " +
                 'instant same-drive move. Re-run with -AllowCrossDrive ' +
                 'only if that is really what you want.')
@@ -134,7 +167,7 @@ function Get-WTRelocatePlan {
             [bool]$ShortcutExistsOverride
         } else { Test-Path -LiteralPath $shortcutPath }
         if ($shortcutExists) {
-            $refusals += ("Shortcut path already exists: $shortcutPath -- " +
+            & $addRefusal 'shortcut_exists' ("Shortcut path already exists: $shortcutPath -- " +
                 'refusing to overwrite it. Remove it yourself or drop ' +
                 '-LeaveShortcut.')
         }
@@ -156,6 +189,7 @@ function Get-WTRelocatePlan {
         shortcut_path = $shortcutPath
         same_drive = $sameDrive
         refusals = @($refusals)
+        refusal_details = @($refusalDetails)
         warnings = @($warnings)
     }
 }
@@ -227,7 +261,8 @@ function Move-WTFolder {
         foreach ($refusal in $plan.refusals) {
             Write-Host "  REFUSED: $refusal" -ForegroundColor Red
         }
-        throw 'Relocation refused (see above). Nothing moved.'
+        throw ('Relocation refused: ' + ($plan.refusals -join ' ') +
+            ' Nothing moved.')
     }
     $stats = Get-WTFolderStats -Path $plan.source
     $capNote = if ($stats.capped) {

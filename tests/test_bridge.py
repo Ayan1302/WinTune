@@ -390,6 +390,55 @@ class TestAdminElevationUx(unittest.TestCase):
         self.assertNotIn('message = "Stopped: $($_.Exception.Message)',
                          script)
 
+    def test_relocate_refusals_specific_calm_not_generic(self):
+        """v1.12.2 Ayan find: C:\\games -> D:\\games\\ refusal
+        showed only the generic stopped message."""
+        cases = [
+            ("Relocation refused: Cross-drive relocation refused "
+             "by default: C:\\games -> D:\\games is a real copy. "
+             "Nothing moved.",
+             "different drives", "Steam/Epic library settings"),
+            ("Destination already exists: D:\\games\\games -- "
+             "refusing to merge or overwrite.",
+             "already exists", "different destination"),
+            ("Source is (or is inside) a system/app/game folder: "
+             "D:\\SteamLibrary\\game",
+             "game, app or Windows system folder",
+             "Steam/Epic library settings"),
+            ("Source 'D:\\' is a drive root or empty",
+             "whole drive", "Desktop archive"),
+        ]
+        for raw, bit, suggestion in cases:
+            message, code = calm_error(raw)
+            self.assertEqual(code, "relocate_refused", raw)
+            self.assertIn("WinTune will not move this folder",
+                          message)
+            self.assertIn(bit, message)
+            self.assertIn(suggestion, message)
+            self.assertIn("Nothing was moved", message)
+            self.assertNotIn("stopped before finishing", message)
+        # Structured result from bridge-actions passes through with
+        # refusals + raw details for Advanced intact.
+        out = normalise_result({
+            "ok": False, "error_code": "relocate_refused",
+            "refusals": [{"code": "cross_drive",
+                          "calm": "different drives",
+                          "suggestion": "Steam/Epic",
+                          "message": "Cross-drive..."}],
+            "message": "WinTune will not move this folder. Those "
+                       "folders are on different drives. Nothing "
+                       "was moved.",
+            "details": "Cross-drive relocation refused..."})
+        self.assertEqual(out["error_code"], "relocate_refused")
+        self.assertEqual(out["refusals"][0]["code"], "cross_drive")
+        self.assertIn("Cross-drive", out["details"])
+        self.assertIn("different drives", out["message"])
+        # Protected path validation is specific too.
+        with self.assertRaises(BridgeError) as ctx:
+            validate_target_path(r"D:\SteamLibrary\steamapps\common\game",
+                                 what="folder to move")
+        self.assertIn("Steam/Epic", ctx.exception.message)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -93,6 +93,68 @@ class RelocateTests(unittest.TestCase):
                     and "-Apply" in line]
         self.assertEqual(executed, [])
 
+    def test_refusal_details_calm_codes_and_suggestions(self):
+        """v1.12.2: every refusal is specific + actionable."""
+        cases = [
+            (validate_relocation("C:\\games", "D:\\games\\"),
+             "cross_drive", "different drives", "Steam/Epic"),
+            (validate_relocation(r"D:\SteamLibrary\game",
+                                 r"D:\Archive"),
+             "source_protected", "game, app or Windows",
+             "Steam/Epic library settings"),
+            (validate_relocation(r"D:\Desktop\archive",
+                                 r"C:\Windows\Temp",
+                                 allow_cross_drive=True),
+             "destination_protected", "will not put files there",
+             "personal destination"),
+            (validate_relocation(r"D:\Desktop\archive",
+                                 r"D:\Archive",
+                                 destination_exists=True),
+             "destination_exists", "already exists",
+             "different destination"),
+            (validate_relocation("D:\\", r"D:\Archive"),
+             "drive_root", "whole drive", "Desktop archive"),
+            (validate_relocation(r"D:\nope", r"D:\Archive",
+                                 source_exists=False),
+             "source_missing", "could not find", "typos"),
+            (validate_relocation(r"D:\Desktop\archive",
+                                 r"D:\Desktop\archive\sub"),
+             "destination_inside_source", "cannot move into itself",
+             "outside the folder"),
+            (validate_relocation(r"D:\Desktop\archive",
+                                 r"D:\Archive", leave_shortcut=True,
+                                 shortcut_exists=True),
+             "shortcut_exists", "shortcut", "preview again"),
+        ]
+        for plan, code, calm_bit, suggestion_bit in cases:
+            self.assertFalse(plan["ok"], code)
+            details = {d["code"]: d
+                       for d in plan["refusal_details"]}
+            self.assertIn(code, details)
+            self.assertIn(calm_bit, details[code]["calm"])
+            self.assertIn(suggestion_bit,
+                          details[code]["suggestion"])
+            self.assertTrue(details[code]["message"])
+
+    def test_powershell_refusal_details_propagate(self):
+        ps = (ROOT / "lib" / "Relocate.ps1").read_text(
+            encoding="utf-8")
+        self.assertIn("Get-WTRelocateCalmRefusal", ps)
+        self.assertIn("refusal_details", ps)
+        for code in ("cross_drive", "source_protected",
+                     "destination_protected", "destination_exists",
+                     "drive_root", "shortcut_exists"):
+            self.assertIn(code, ps)
+        # Throw carries the specific reasons, not "(see above)".
+        self.assertIn("Relocation refused: ", ps)
+        self.assertNotIn("Relocation refused (see above)", ps)
+        bridge = (ROOT / "bridge-actions.ps1").read_text(
+            encoding="utf-8")
+        self.assertIn("Get-WTRelocatePlan", bridge)
+        self.assertIn("relocate_refused", bridge)
+        self.assertIn("refusals = $details", bridge)
+        self.assertIn("WinTune will not move this folder", bridge)
+
 
 if __name__ == "__main__":
     unittest.main()

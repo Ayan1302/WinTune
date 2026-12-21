@@ -52,6 +52,26 @@ Describe 'Get-WTRelocatePlan validation' {
             -DestinationExistsOverride $false
         $into.ok | Should -BeFalse
     }
+
+    It 'refusal details carry calm code and suggestion (v1.12.2)' {
+        $plan = Get-WTRelocatePlan -Source 'C:\games' `
+            -DestinationParent 'D:\games' `
+            -SourceExistsOverride $true `
+            -DestinationExistsOverride $false
+        $plan.ok | Should -BeFalse
+        $cross = @($plan.refusal_details |
+            Where-Object { $_.code -eq 'cross_drive' })
+        $cross.Count | Should -Be 1
+        $cross[0].calm | Should -Match 'different drives'
+        $cross[0].suggestion | Should -Match 'Steam/Epic'
+        $game = Get-WTRelocatePlan -Source 'D:\SteamLibrary\game' `
+            -DestinationParent 'D:\Archive' `
+            -SourceExistsOverride $true `
+            -DestinationExistsOverride $false
+        @($game.refusal_details |
+            Where-Object { $_.code -eq 'source_protected' }).Count |
+            Should -Be 1
+    }
     It 'same-drive logic is pure and conservative' {
         Test-WTSameDrive 'D:\a' 'd:\b' | Should -BeTrue
         Test-WTSameDrive 'D:\a' 'E:\b' | Should -BeFalse
