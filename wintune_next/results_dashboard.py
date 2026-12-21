@@ -40,7 +40,8 @@ def build_results_dashboard(dashboard_html: str,
             "update WinTune (git pull / fresh ZIP) and re-run.")
     payload = {
         "generated_by": "WinTune one-click launcher",
-        "files": [{"name": name, "text": text} for name, text in files],
+        "files": [{"name": name, "text": text.lstrip("\ufeff")}
+                      for name, text in files],
     }
     encoded = escape_for_script(json.dumps(payload, ensure_ascii=False))
     return dashboard_html.replace(PLACEHOLDER, encoded, 1)
@@ -56,5 +57,8 @@ def collect_embedded_files(paths: list[str | Path]) -> list[tuple[str, str]]:
             continue
         seen.add(path.name)
         out.append((path.name,
-                    path.read_text(encoding="utf-8", errors="replace")))
+                    # utf-8-sig: PowerShell 5.1 Set-Content -Encoding UTF8
+                    # writes a BOM; JSON.parse() in the dashboard
+                    # rejects a leading BOM, so strip it here.
+                    path.read_text(encoding="utf-8-sig", errors="replace")))
     return out

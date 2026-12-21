@@ -1,4 +1,4 @@
-# WinTune v1.8.0 — measure, decide, apply with undo
+# WinTune v1.8.1 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -24,17 +24,19 @@ auto-uninstalled.
 ## Quickstart
 
 1. Install Python 3.10+ from python.org (tick "Add python.exe to
-   PATH"), download `WinTune-v1.8.0.zip` and unzip it.
+   PATH"), download `WinTune-v1.8.1.zip` and unzip it.
 2. **Double-click `WinTune.bat`.** Read-only checks run, then your
    results dashboard opens in your browser with grades and ranked
    fixes already loaded. Nothing is changed or uploaded.
 
-## What's new in v1.8.0
+## What's new in v1.8.1
 
-- **One-click seamless version:** no PowerShell, no execution
-  policy, no dragging results files into the dashboard. Headline
-  verdict + fix-this-first in plain English, on screen and in the
-  console. Manual collectors and drag-drop remain for advanced use.
+- **Real-hardware dashboard fixes:** embedded audit JSON no longer
+  shows red "could not parse" chips (PowerShell UTF-8 BOM stripped),
+  quoted `network-probes.csv` parses by endpoint with idle/loaded
+  medians and loss, boot median/latest display correctly (and say
+  honestly when boot history needs admin), storage headline shows
+  % free. One-click `WinTune.bat` from v1.8.0 unchanged otherwise.
 
 Explainer videos (horizontal and vertical) are attached to the GitHub
 release as assets; their scripts live in [`video/`](video/).

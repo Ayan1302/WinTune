@@ -454,10 +454,16 @@ function headline(key, d){
   if(key==="memory") return d.pressure ? "Pressure: "+d.pressure : fmt((d.usedMb||0)/1024,1)+" GB in use";
   if(key==="storage"){
     var w = (d.drives||[]).slice().sort(function(a,b){return a.freeGb/a.totalGb - b.freeGb/b.totalGb;})[0];
-    return w ? w.name+" "+fmt(w.freeGb,0)+" GB free of "+fmt(w.totalGb,0) : "Drive scan loaded";
+    if(!w) return "Drive scan loaded";
+    var pct=w.totalGb?Math.round(w.freeGb/w.totalGb*100):null;
+    return w.name+" "+fmt(w.freeGb,0)+" GB free of "+fmt(w.totalGb,0)+
+      (pct!=null?" ("+pct+"% free"+(pct<15?" — tight, Windows needs headroom":pct<25?" — getting tight":"")+")":"");
   }
   if(key==="processes") return fmt(d.total,0)+" processes across "+(d.categories||[]).length+" categories";
-  if(key==="boot") return "Median boot "+fmt(d.medianSec,0)+"s"+(d.history&&d.history.length?" over "+d.history.length+" boots":"");
+  if(key==="boot"){
+    if(d.medianSec!=null) return "Median boot "+fmt(d.medianSec,0)+"s"+(d.history&&d.history.length?" over "+d.history.length+" boots":"");
+    return "Boot history unavailable"+(d.startup&&d.startup.length?" — startup inventory loaded; re-run as admin for durations":" — re-run as admin for durations");
+  }
   return "";
 }
 </script>
@@ -798,6 +804,9 @@ function mergeModule(key, data, sourceName){
     if(cur.history && cur.history.length && !(data.history&&data.history.length)) m2.history=cur.history;
     if(cur.startup && cur.startup.length > (data.startup||[]).length) m2.startup=cur.startup;
     if(cur.culprits && cur.culprits.length > (data.culprits||[]).length) m2.culprits=cur.culprits;
+    if(cur.medianSec!=null && data.medianSec==null) m2.medianSec=cur.medianSec;
+    if(cur.latest!=null && data.latest==null) m2.latest=cur.latest;
+    if(cur.note && !data.note) m2.note=cur.note;
     state[key]=m2;
   } else if(cur && key==="processes"){
     /* a total-only file must not wipe categories from a census file */
@@ -832,7 +841,8 @@ function parseBootJSON(j){
     return { name:String(pick(c,["name","friendly_name","FriendlyName","process"])||"Unknown"), sec:sec };
   }).filter(function(c){return c.sec!=null;});
   if(!hist.length && !startup.length && pick(j,["fast_startup","last_boot"])===null) return null;
-  return { history:hist, latest:hist.length?hist[hist.length-1]:pickNum(j,["latest_sec","latest"]),
+  /* boot_history is newest-first (event log order); chart wants oldest-first */
+  return { history:hist.slice().reverse(), latest:hist.length?hist[0]:pickNum(j,["latest_sec","latest"]),
     medianSec: hist.length?median(hist):pickNum(j,["median_sec","median"]),
     fastStartup: pick(j,["fast_startup","fastStartup"]),
     uptimeHours: pickNum(j,["uptime_hours","uptime"]),
@@ -967,6 +977,7 @@ function recsFromJSON(j){
   }
   return out;
 }
+function stripBOM(t){ return String(t||"").replace(/^\uFEFF+/,""); }
 function parseJSONFile(j, name){
   var found=[];
   /* nested containers: {boot:{...}}, {network:{...}}, audit wrappers */
@@ -998,6 +1009,8 @@ function parseTextFile(text, name){
   var boot={history:[],startup:[],culprits:[]};
   m=text.match(/Boot duration:\s*latest\s*([\d.]+)\s*s,\s*median\s*([\d.]+)\s*s(?:\s*over\s*(\d+))?/i);
   if(m){ boot.latest=num(m[1]); boot.medianSec=num(m[2]); }
+  m=text.match(/Boot history:\s*(.+)/i);
+  if(m) boot.note=m[1].trim();
   m=text.match(/Fast Startup:\s*(on|off)/i);
   if(m) boot.fastStartup=/on/i.test(m[1]);
   m=text.match(/uptime\s*([\d.]+)\s*h/i);
@@ -1009,7 +1022,7 @@ function parseTextFile(text, name){
     if(s) boot.startup.push({name:s[2].trim(), enabled:/on/i.test(s[1]),
       verdict:s[4].trim(), ramMb:num(s[5])||0});
   });
-  if(boot.medianSec!=null || boot.startup.length || boot.culprits.length){
+  if(boot.medianSec!=null || boot.startup.length || boot.culprits.length || boot.note){
     if(mergeModule("boot",boot,name)) found.push("boot");
   }
   /* network probes: lines carrying median/jitter/loss/grade */
@@ -1122,8 +1135,26 @@ function parseTextFile(text, name){
   addRecs(ranked.slice(0,10));
   return found;
 }
+function parseCSVRows(text){
+  /* Minimal RFC4180: PowerShell Export-Csv quotes every field. */
+  var rows=[], row=[], field="", quoted=false, i, c;
+  text=stripBOM(text);
+  for(i=0;i<text.length;i++){ c=text[i];
+    if(quoted){
+      if(c==='"'){ if(text[i+1]==='"'){ field+='"'; i++; } else quoted=false; }
+      else field+=c;
+    } else if(c==='"' && field===""){ quoted=true; }
+    else if(c===","){ row.push(field); field=""; }
+    else if(c==="\n" || c==="\r"){
+      if(c==="\r" && text[i+1]==="\n") i++;
+      row.push(field); field=""; rows.push(row); row=[];
+    } else field+=c;
+  }
+  if(field!=="" || row.length){ row.push(field); rows.push(row); }
+  return rows.filter(function(r){ return r.some(function(v){return String(v).trim()!=="";}); });
+}
 function parseCSVFile(text, name){
-  var rows=text.trim().split(/\r?\n/).map(function(l){return l.split(",");});
+  var rows=parseCSVRows(text);
   if(rows.length<2) return [];
   var head=rows[0].map(function(h){return h.trim().toLowerCase();});
   var bootIdx=head.findIndex(function(h){return /boot|duration|total_sec/.test(h);});
@@ -1133,17 +1164,28 @@ function parseCSVFile(text, name){
     if(hist.length && mergeModule("boot",{history:hist,latest:hist[hist.length-1],
       medianSec:median(hist),startup:[],culprits:[]},name)) return ["boot"];
   }
-  var msIdx=head.findIndex(function(h){return /ms|latency|ping/.test(h);});
+  var msIdx=head.findIndex(function(h){return /rtt|ms|latency|ping/.test(h);});
   if(msIdx>=0){
+    var epIdx=head.findIndex(function(h){return /endpoint|target|host|name/.test(h);});
+    var loadIdx=head.findIndex(function(h){return /^load$/.test(h);});
     var byEp={};
     rows.slice(1).forEach(function(r){
-      var ep=(r[0]||"Endpoint").trim(), v=num(r[msIdx]);
-      if(v==null) return;
-      (byEp[ep]=byEp[ep]||[]).push(v);
+      var ep=(epIdx>=0?r[epIdx]:r[0]||"Endpoint").trim()||"Endpoint";
+      var load=loadIdx>=0?String(r[loadIdx]||"").trim().toLowerCase():"idle";
+      var bucket=byEp[ep]=byEp[ep]||{idle:[],loaded:[],total:0,missed:0};
+      bucket.total++;
+      var v=num(r[msIdx]);
+      if(v==null){ bucket.missed++; return; }
+      if(load==="idle"||load==="") bucket.idle.push(v); else bucket.loaded.push(v);
     });
     var eps=Object.keys(byEp).map(function(k){
-      return {name:k, idle:median(byEp[k]), loaded:null, jitter:null, loss:null, grade:null};
-    });
+      var b=byEp[k], idle=b.idle.length?b.idle:b.loaded;
+      var sorted=idle.slice().sort(function(a,c){return a-c;});
+      var jitter=sorted.length>1?Math.round((sorted[Math.floor(sorted.length*0.95)]-median(sorted))*10)/10:null;
+      return {name:k, idle:median(idle),
+        loaded:(b.idle.length&&b.loaded.length)?median(b.loaded):null,
+        jitter:jitter, loss:b.total?Math.round(b.missed/b.total*1000)/10:null, grade:null};
+    }).filter(function(e){return e.idle!=null;});
     if(eps.length && mergeModule("network",{endpoints:eps},name)) return ["network"];
   }
   return [];
@@ -1158,7 +1200,7 @@ function handleFiles(fileList){
   files.forEach(function(file){
     var reader=new FileReader();
     reader.onload=function(){
-      var text=String(reader.result||""), found=[], err=null;
+      var text=stripBOM(reader.result||""), found=[], err=null;
       try{
         if(/\.json$/i.test(file.name) || /^\s*[{[]/.test(text)){
           found=parseJSONFile(JSON.parse(text), file.name);
@@ -1215,7 +1257,7 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"),function(b
   if(!emb || !emb.files || !emb.files.length) return;
   state=emptyState();
   emb.files.forEach(function(file){
-    var found=[], err=null, text=String(file.text||"");
+    var found=[], err=null, text=stripBOM(file.text||"");
     try{
       if(/\.json$/i.test(file.name) || /^\s*[{[]/.test(text)){
         found=parseJSONFile(JSON.parse(text), file.name);

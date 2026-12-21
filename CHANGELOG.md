@@ -7,6 +7,23 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-22
+
+### Fixed
+
+- **Dashboard red "could not parse" chips on real hardware:**
+  PowerShell 5.1 writes UTF-8 BOMs (`Set-Content -Encoding UTF8`)
+  and `JSON.parse` rejects a leading BOM, so every embedded audit
+  JSON failed. BOM is now stripped when embedding and when parsing
+  (embedded and drag-drop). `network-probes.csv` (`Export-Csv`
+  quotes every field) now parses properly, grouped by endpoint
+  with idle/loaded medians and loss. Boot median/latest now show
+  (history is newest-first; latest was read from the wrong end),
+  and when boot history needs admin the card says so instead of
+  "?". Storage headline now shows % free and calls <15% tight
+  (grade rubric unchanged). Found by Ayan testing `WinTune.bat`
+  on his laptop; regression tests use real-format fixtures.
+
 ## [1.8.0] - 2026-12-22
 
 ### Added
