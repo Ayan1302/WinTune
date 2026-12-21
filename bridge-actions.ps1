@@ -86,6 +86,24 @@ function Test-WTBridgeCfa {
         'the .bat path), then preview again. Your plan is unchanged.')
 }
 
+
+function ConvertTo-WTBridgeCalmError {
+    <# Map raw Windows/PowerShell errors to mom-calm copy.
+       Raw text travels separately as `details` for the dashboard
+       Advanced/details toggle; it is never the main message. #>
+    param([string]$Raw)
+    if ($Raw -match '(?i)controlled folder access|ransomware protection') {
+        return @{ error_code = 'controlled_folder_access'
+            message = 'Stopped before changing anything: Windows Controlled Folder Access is protecting this folder, and WinTune is not in its allowed list yet. That protection is doing its job -- do not turn it or Defender off. To allow WinTune: Windows Security > Virus & threat protection > Ransomware protection > Allow an app through Controlled folder access, add WinTune.exe (or powershell.exe for the .bat path), then preview again. Nothing was changed.' }
+    }
+    if ($Raw -match '(?i)cim resource|access to a cim|set-netconnectionprofile|networkcategory|not running powershell elevated|requires elevation|administrator permission|0x80041003|access denied|access is denied|unauthorizedaccess|permission denied') {
+        return @{ error_code = 'admin_required'; requires_admin = $true
+            message = 'This one needs administrator permission. Nothing was changed. Choose "Reopen WinTune with permission" and Windows will ask you to approve; WinTune then reopens this same results dashboard, and you preview and confirm again before anything changes.' }
+    }
+    return @{ error_code = 'action_failed'
+        message = 'WinTune stopped before finishing that step, so it did not apply the change. Nothing was changed unless an Undo button or journal is shown. You can preview again, or open the technical details below if you want help diagnosing it.' }
+}
+
 function Invoke-WTBridgeOrganise {
     param($Req)
     if ($Req.phase -eq 'plan') {
@@ -236,7 +254,7 @@ function Invoke-WTBridgeNetwork {
                                destination = $what; label = $change
                                preview = @(); more = 0 }
                   plan = @{ change = $change; dns_servers = $dns }
-                  message = "Preview only -- nothing has changed. $what Journal written first on Apply; Undo restores the exact previous setting. DNS/NIC changes need admin: if Apply is refused, use the advanced command in an admin PowerShell instead." }
+                  message = "Preview only -- nothing has changed. $what Journal written first on Apply; Undo restores the exact previous setting. Network fixes need administrator permission to apply; if this WinTune session does not have it, the dashboard will offer to reopen WinTune with permission -- nothing changes until you preview and confirm again." }
     }
     $journalDir = Join-Path $root 'backups\network'
     $before = @()
@@ -290,6 +308,10 @@ try {
     }
     Send-WTBridgeResult $result
 } catch {
-    Send-WTBridgeResult @{ ok = $false
-        message = "Stopped: $($_.Exception.Message) Nothing was changed unless a journal was written -- check the WinTune window; undo stays available from that journal." }
+    $raw = [string]$_.Exception.Message
+    $calm = ConvertTo-WTBridgeCalmError $raw
+    $result = @{ ok = $false; message = $calm.message
+                 details = $raw; error_code = $calm.error_code }
+    if ($calm.requires_admin) { $result.requires_admin = $true }
+    Send-WTBridgeResult $result
 }

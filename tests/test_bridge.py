@@ -14,8 +14,9 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from wintune_next.bridge import (
-    ACTIONS, Bridge, BridgeError, make_handler, validate_journal_path,
-    validate_params, validate_target_path)
+    ACTIONS, Bridge, BridgeError, calm_error,
+    elevated_relaunch_command, make_handler, normalise_result,
+    validate_journal_path, validate_params, validate_target_path)
 
 ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD = (ROOT / "dashboard.html").read_text(encoding="utf-8")
@@ -267,6 +268,127 @@ class TestDashboardDegrade(unittest.TestCase):
         bat = (ROOT / "WinTune.ps1").read_text(encoding="utf-8")
         self.assertIn("'bridge'", bat)
         self.assertIn("NoBridge", bat)
+
+
+class TestAdminElevationUx(unittest.TestCase):
+    """v1.12.1: network apply without admin must be mom-calm."""
+
+    def _bridge(self, elevated=False, relaunch=None, executor=None):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        return Bridge(Path(tmp.name), DASHBOARD,
+                      executor=executor or FakeExecutor(Path(tmp.name)),
+                      elevated=elevated, relaunch_elevated=relaunch)
+
+    def test_raw_cim_and_profile_errors_map_calm(self):
+        for raw in (
+                "Access to a CIM resource was not available to the client.",
+                "Unable to set the NetworkCategory due to one of the "
+                "following possible reasons: not running PowerShell "
+                "elevated; Set-NetConnectionProfile failed",
+                "Access is denied. (0x80041003)"):
+            message, code = calm_error(raw)
+            self.assertEqual(code, "admin_required")
+            self.assertIn("needs administrator permission", message)
+            self.assertIn("Nothing was changed", message)
+            self.assertNotIn("CIM", message)
+            self.assertNotIn("NetworkCategory", message)
+        message, code = calm_error(
+            "Controlled Folder Access blocked the move")
+        self.assertEqual(code, "controlled_folder_access")
+        self.assertIn("do not turn it or Defender off", message)
+
+    def test_normalise_result_keeps_raw_only_as_details(self):
+        out = normalise_result({"ok": False, "message":
+            "Stopped: Access to a CIM resource was not available"})
+        self.assertTrue(out["requires_admin"])
+        self.assertNotIn("CIM", out["message"])
+        self.assertIn("CIM", out["details"])
+
+    def test_network_preview_warns_and_apply_never_calls_executor(self):
+        calls = []
+        def executor(req):
+            calls.append(req)
+            return {"ok": True, "message": "Preview only.",
+                    "summary": {"count": 1, "total_mb": 0,
+                                "destination": "x", "preview": [],
+                                "more": 0}, "plan": {}}
+        bridge = self._bridge(relaunch=lambda: None, executor=executor)
+        plan = bridge.handle({"action": "network", "phase": "plan",
+                              "params": {"change": "DnsServers"}})
+        self.assertTrue(plan["requires_admin"])
+        self.assertTrue(plan["can_elevate"])
+        self.assertIn("Reopen WinTune with permission",
+                      plan["message"])
+        applied = bridge.handle({"action": "network", "phase": "apply",
+                                 "confirm": True,
+                                 "plan_id": plan["plan_id"]})
+        self.assertFalse(applied["ok"])
+        self.assertTrue(applied["requires_admin"])
+        self.assertIn("Nothing was changed", applied["message"])
+        # Executor saw preview only -- no doomed raw-error apply.
+        self.assertEqual([c["phase"] for c in calls], ["plan"])
+
+    def test_elevate_relaunch_and_declined_uac_are_calm(self):
+        launched = []
+        bridge = self._bridge(relaunch=lambda: launched.append(True))
+        out = bridge.handle({"action": "elevate", "phase": "apply",
+                             "confirm": True})
+        self.assertTrue(out["ok"] and out["finish"])
+        self.assertEqual(launched, [True])
+        self.assertIn("preview the fix there and confirm again",
+                      out["message"])
+
+        def declined():
+            raise RuntimeError(
+                "The operation was canceled by the user.")
+        bridge = self._bridge(relaunch=declined)
+        out = bridge.handle({"action": "elevate", "phase": "apply",
+                             "confirm": True})
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["error_code"], "uac_declined")
+        self.assertIn("nothing was changed", out["message"].lower())
+        self.assertIn("canceled", out["details"])
+
+    def test_no_relaunch_falls_back_to_right_click_instructions(self):
+        bridge = self._bridge(relaunch=None)
+        out = bridge.handle({"action": "elevate", "phase": "apply",
+                             "confirm": True})
+        self.assertFalse(out["ok"])
+        self.assertIn("Run as administrator", out["message"])
+
+    def test_elevated_session_applies_normally(self):
+        bridge = self._bridge(elevated=True)
+        plan = bridge.handle({"action": "network", "phase": "plan",
+                              "params": {
+                                  "change": "NetworkProfilePrivate"}})
+        self.assertFalse(plan["requires_admin"])
+
+    def test_relaunch_command_quoting_and_runas(self):
+        cmd = elevated_relaunch_command(
+            [r"C:\Program Files\WinTune\WinTune.exe", "--bridge-only",
+             "--work-dir", r"C:\Users\A B\WinTune-results",
+             "--dashboard", r"C:\Users\A B\WinTune-Results.html"],
+            cwd=r"C:\Users\A B\WinTune-results")
+        script = cmd[-1]
+        self.assertIn("-Verb RunAs", script)
+        self.assertIn(r"'C:\Program Files\WinTune\WinTune.exe'", script)
+        self.assertIn(r'"C:\Users\A B\WinTune-results"', script)
+
+    def test_dashboard_admin_copy_and_details_toggle(self):
+        for needle in ("Reopen WinTune with permission",
+                       "Advanced: technical details",
+                       "data-bridge-elevate",
+                       "Use the buttons below"):
+            self.assertIn(needle, DASHBOARD)
+        self.assertNotIn("Calm card copies the preview command",
+                         DASHBOARD)
+        script = (ROOT / "bridge-actions.ps1").read_text(
+            encoding="utf-8")
+        self.assertIn("ConvertTo-WTBridgeCalmError", script)
+        self.assertIn("details = $raw", script)
+        self.assertNotIn('message = "Stopped: $($_.Exception.Message)',
+                         script)
 
 
 if __name__ == "__main__":

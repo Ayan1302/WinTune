@@ -84,8 +84,29 @@ WinTune window when you're done and the buttons stop existing.
 - **Controlled Folder Access** blocks organising Documents: the
   card explains how to allow WinTune through Windows Security —
   never turn Defender or Controlled Folder Access off.
-- **DNS/NIC fixes need admin.** If Apply is refused, the card says
-  so and the advanced command in an admin PowerShell is the path.
+- **Network fixes (DNS/profile/NIC) need admin to apply or undo.**
+  Preview is read-only and works without it; the card warns calmly
+  up front ("This one needs administrator permission. Nothing was
+  changed.") and offers **Reopen WinTune with permission**. That
+  click asks Windows for elevation (UAC `RunAs`) and reopens
+  WinTune in bridge-only mode with the *same* results dashboard --
+  the audit is not re-run, results are preserved, and nothing
+  changes until you preview and confirm again in the elevated
+  session. Declining the Windows prompt changes nothing. If
+  relaunch is unavailable, the card gives the exact fallback:
+  right-click `WinTune.exe` (or `WinTune.bat`) > **Run as
+  administrator**, then use the buttons; the advanced command is
+  also there. The relaunch command is a fixed argv built by
+  WinTune itself (exe/python + bridge args) -- the browser can
+  only ask for it with the session token + explicit confirmation,
+  never supply a command. Note the elevated session's buttons all
+  run with administrator rights, so close that WinTune window when
+  done, as usual.
+- **Raw Windows errors never headline a card.** CIM/elevation/
+  access-denied/Controlled-Folder-Access failures are mapped to
+  plain-language messages ("needs administrator permission",
+  "nothing was changed", exact next step); the raw PowerShell text
+  is available only behind "Advanced: technical details".
 - **Buttons say "could not reach WinTune":** the WinTune window was
   closed or the session idled out. Re-run WinTune; nothing was
   changed by the failed click.

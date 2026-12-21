@@ -200,7 +200,7 @@ def collector_command(script: Path, extra_args: tuple[str, ...] = (),
     """The exact powershell.exe invocation for one collector.
 
     ``-ExecutionPolicy Bypass`` applies to this one process only; it
-    does not change the machine's policy. No admin elevation, ever.
+    does not change the machine's policy. No admin elevation for collectors, ever.
     """
     cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
            "-File", str(script)]
@@ -384,6 +384,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--no-bridge", action="store_true",
                         help="open the dashboard as a plain file "
                              "(copy-command mode, no action buttons)")
+    parser.add_argument("--bridge-only", action="store_true",
+                        help="skip the audit; serve an existing "
+                             "WinTune-Results.html dashboard with "
+                             "action buttons (used when WinTune "
+                             "reopens itself with administrator "
+                             "permission for a network fix)")
+    parser.add_argument("--dashboard",
+                        help="results dashboard for --bridge-only "
+                             "(default: WinTune-Results.html in "
+                             "the work folder)")
     parser.add_argument("--actions", action="store_true",
                         help="skip the audit; open the optional "
                              "actions menu (organise / duplicates "
@@ -400,8 +410,9 @@ def main(argv: list[str] | None = None) -> int:
           f"what the numbers justify")
     print("  Read-only checks. Nothing will be changed, deleted, "
           "installed or uploaded.")
-    print("  No admin rights needed. This takes a few minutes; "
-          "you can keep using your PC.\n")
+    if not args.bridge_only:
+        print("  No admin rights needed for the checks. This takes "
+              "a few minutes; you can keep using your PC.\n")
 
     if sys.platform != "win32":
         print("WinTune checks measure a Windows PC and need "
@@ -420,6 +431,45 @@ def main(argv: list[str] | None = None) -> int:
               "(e.g. Downloads or Desktop) and run it again.")
         return _finish(1, args.no_pause)
     print(f"Results will be written to: {work}")
+
+    def bridge_relaunch_argv(dashboard_path: Path) -> list[str]:
+        # Fixed argv for "Reopen WinTune with permission": same exe,
+        # bridge-only, same work folder + results dashboard, so the
+        # audit is not re-run and results are preserved. The user
+        # previews/confirms again in the elevated session.
+        if is_frozen():
+            return [sys.executable, "--bridge-only",
+                    "--work-dir", str(work),
+                    "--dashboard", str(dashboard_path),
+                    "--no-pause"]
+        return [sys.executable, "-m", "wintune_next", "bridge",
+                "--work-dir", str(work),
+                "--dashboard", str(dashboard_path)]
+
+    if args.bridge_only:
+        dashboard = Path(args.dashboard) if args.dashboard \
+            else work / "WinTune-Results.html"
+        if not dashboard.is_file():
+            print(f"Dashboard not found: {dashboard}")
+            print("Run WinTune normally first to create it.")
+            return _finish(1, args.no_pause)
+        print("\nReopening your results dashboard with action "
+              "buttons. Nothing has changed yet -- preview a fix "
+              "and confirm again to apply it.")
+        try:
+            from wintune_next.bridge import serve_bridge
+            serve_bridge(work, dashboard.read_text(encoding="utf-8"),
+                         open_browser=None if args.no_open
+                         else webbrowser.open,
+                         relaunch_argv=bridge_relaunch_argv(dashboard))
+            print("\nDashboard session ended. Nothing else changed.")
+            return _finish(0, args.no_pause)
+        except OSError as exc:
+            print(f"Action buttons could not start ({exc}); opening "
+                  "the plain dashboard file instead (copy-command "
+                  "mode).")
+            webbrowser.open(dashboard.as_uri())
+            return _finish(0, args.no_pause)
 
     if args.actions:
         run_actions(work)
@@ -471,7 +521,8 @@ def main(argv: list[str] | None = None) -> int:
         try:
             from wintune_next.bridge import serve_bridge
             serve_bridge(work, dashboard.read_text(encoding="utf-8"),
-                         open_browser=webbrowser.open)
+                         open_browser=webbrowser.open,
+                         relaunch_argv=bridge_relaunch_argv(dashboard))
             print("\nDashboard session ended. Nothing else changed.")
             return _finish(0, args.no_pause)
         except OSError as exc:

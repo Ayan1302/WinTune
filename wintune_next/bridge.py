@@ -45,6 +45,7 @@ import ipaddress
 import json
 import re
 import secrets
+import sys
 import subprocess
 import threading
 import time
@@ -62,6 +63,23 @@ ACTIONS = ("organise", "duplicates", "relocate", "network")
 NETWORK_CHANGES = ("DnsServers", "NetworkProfilePrivate",
                    "NicPowerSavingOff")
 UNDO_KINDS = ("storage", "relocate", "network")
+# All three network fixes change machine-wide adapter/profile
+# settings, so Windows requires an elevated (administrator) process
+# to apply or undo them. Preview is read-only and works unelevated.
+ADMIN_REQUIRED_NETWORK_CHANGES = NETWORK_CHANGES
+
+ADMIN_MESSAGE = (
+    "This one needs administrator permission. Nothing was changed. "
+    "Choose \u201cReopen WinTune with permission\u201d and Windows will "
+    "ask you to approve; WinTune then reopens this same results "
+    "dashboard, and you preview and confirm again before anything "
+    "changes.")
+ADMIN_FALLBACK_MESSAGE = (
+    "This one needs administrator permission. Nothing was changed. "
+    "Close WinTune, right-click WinTune.exe and choose \u201cRun as "
+    "administrator\u201d (for the .bat path, right-click WinTune.bat "
+    "and choose \u201cRun as administrator\u201d), then use the buttons "
+    "again. The advanced command is also available below.")
 
 # Paths the bridge will never accept as an action target, mirroring
 # the lib/ protected-path rules (defence in depth: PowerShell checks
@@ -76,11 +94,157 @@ _PROTECTED_RE = re.compile(
 class BridgeError(Exception):
     """Refusal with an HTTP status and a calm, user-facing message."""
 
-    def __init__(self, status: int, message: str):
+    def __init__(self, status: int, message: str,
+                 details: str | None = None,
+                 error_code: str | None = None):
         super().__init__(message)
         self.status = status
         self.message = message
+        self.details = details
+        self.error_code = error_code
 
+    def payload(self) -> dict:
+        out = {"ok": False, "message": self.message}
+        if self.details:
+            out["details"] = self.details
+        if self.error_code:
+            out["error_code"] = self.error_code
+        return out
+
+
+
+def is_elevated() -> bool:
+    """True if this process already has administrator rights.
+
+    Windows-only check via shell32; elsewhere (tests/dev) False, so
+    admin-gated messaging can be exercised without Windows.
+    """
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+def calm_error(raw: object) -> tuple[str, str]:
+    """Map a raw Windows/PowerShell error to (calm message, code).
+
+    The raw text is preserved separately as ``details`` for the
+    dashboard's Advanced/details toggle; it must never be the main
+    message a non-technical user reads.
+    """
+    text = str(raw or "").strip()
+    low = text.lower()
+    if any(n in low for n in (
+            "controlled folder access", "ransomware protection")):
+        return (
+            "Stopped before changing anything: Windows Controlled "
+            "Folder Access is protecting this folder, and WinTune is "
+            "not in its allowed list yet. That protection is doing "
+            "its job -- do not turn it or Defender off. To allow "
+            "WinTune: Windows Security > Virus & threat protection > "
+            "Ransomware protection > Allow an app through Controlled "
+            "folder access, add WinTune.exe (or powershell.exe for "
+            "the .bat path), then preview again. Nothing was changed.",
+            "controlled_folder_access")
+    if any(n in low for n in (
+            "cim resource", "access to a cim", "set-netconnectionprofile",
+            "networkcategory", "not running powershell elevated",
+            "requires elevation", "requested operation requires elevation",
+            "administrator permission", "run as administrator",
+            "0x80041003", "access denied", "access is denied",
+            "unauthorizedaccess", "permission denied")):
+        return (ADMIN_MESSAGE, "admin_required")
+    if any(n in low for n in (
+            "operation was canceled by the user",
+            "operation was cancelled by the user", "1223")):
+        return (
+            "No problem -- Windows permission was not approved, so "
+            "WinTune did not reopen and nothing was changed. You can "
+            "try again whenever you are ready.", "uac_declined")
+    return (
+        "WinTune stopped before finishing that step, so it did not "
+        "apply the change. Nothing was changed unless an Undo button "
+        "or journal is shown. You can preview again, or open the "
+        "technical details below if you want help diagnosing it.",
+        "action_failed")
+
+
+def normalise_result(result: object) -> dict:
+    """Ensure executor failures reach the page as calm copy.
+
+    bridge-actions.ps1 already returns calm messages for known
+    cases; this is defence in depth for raw PowerShell exceptions
+    (CIM/elevation/access-denied) and any future script path.
+    """
+    if not isinstance(result, dict):
+        message, code = calm_error(result)
+        return {"ok": False, "message": message,
+                "details": str(result), "error_code": code}
+    out = dict(result)
+    if out.get("ok", True):
+        return out
+    raw = str(out.get("message") or "")
+    # Already-calm messages from bridge-actions.ps1 (CFA guidance,
+    # folder-not-found, unknown action) pass through untouched.
+    if raw.startswith(("Stopped before", "Folder not found",
+                       "Unknown ", "Invalid bridge",
+                       "I can't find", "Good news")):
+        return out
+    message, code = calm_error(raw)
+    out["message"] = message
+    out.setdefault("details", raw)
+    out.setdefault("error_code", code)
+    if code == "admin_required":
+        out["requires_admin"] = True
+    return out
+
+
+def _ps_quote(value: str) -> str:
+    """Single-quote a string for PowerShell ('' escapes a quote)."""
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _windows_arg(value: str) -> str:
+    """Quote one argument for the Windows command line Start-Process
+    builds from -ArgumentList (paths with spaces must be quoted)."""
+    if value and not any(c in value for c in ' \t"'):
+        return value
+    return '"' + value.replace('"', '\\"') + '"'
+
+
+def elevated_relaunch_command(argv: list[str],
+                              cwd: str | Path | None = None) -> list[str]:
+    """powershell.exe command that relaunches ``argv`` via UAC.
+
+    Only ever built from WinTune's own fixed relaunch argv (exe /
+    python + bridge args), never from browser-supplied data.
+    """
+    if not argv:
+        raise ValueError("empty relaunch argv")
+    args = ", ".join(_ps_quote(_windows_arg(a)) for a in argv[1:])
+    script = f"Start-Process -FilePath {_ps_quote(argv[0])} -Verb RunAs"
+    if args:
+        script += f" -ArgumentList @({args})"
+    if cwd:
+        script += f" -WorkingDirectory {_ps_quote(str(cwd))}"
+    return ["powershell.exe", "-NoProfile", "-Command", script]
+
+
+def run_elevated_relaunch(argv: list[str], cwd: Path,
+                          runner=subprocess.run) -> None:
+    """Ask Windows (UAC) to reopen WinTune elevated.
+
+    Blocks while the UAC prompt is answered. Raises RuntimeError
+    with the raw reason (e.g. user declined) for calm mapping.
+    """
+    proc = runner(elevated_relaunch_command(argv, cwd),
+                  capture_output=True, text=True, timeout=180)
+    if proc.returncode != 0:
+        raw = (proc.stderr or proc.stdout or "").strip()
+        raise RuntimeError(raw or "Windows did not reopen WinTune.")
 
 def validate_target_path(raw: object, *, what: str = "folder") -> str:
     """Validate a user-supplied folder path server-side.
@@ -207,8 +371,9 @@ class PowerShellExecutor:
                 cwd=str(self.work_dir), capture_output=True, text=True,
                 timeout=3600)
         except (OSError, subprocess.TimeoutExpired) as exc:
-            raise BridgeError(500, f"The action could not run: {exc}. "
-                                   "Nothing was changed by the bridge.")
+            message, code = calm_error(exc)
+            raise BridgeError(500, message, details=str(exc),
+                              error_code=code)
         finally:
             try:
                 req_path.unlink()
@@ -220,22 +385,26 @@ class PowerShellExecutor:
                     return json.loads(line.split(":", 1)[1])
                 except json.JSONDecodeError:
                     break
-        tail = (proc.stdout or proc.stderr or "").strip().splitlines()
-        raise BridgeError(
-            500, "WinTune could not complete that step"
-                 + (f": {tail[-1]}" if tail else "")
-                 + " Nothing was changed unless a journal was printed "
-                   "in the WinTune window.")
+        raw = (proc.stdout or proc.stderr or "").strip()
+        message, code = calm_error(raw)
+        raise BridgeError(500, message, details=raw or None,
+                          error_code=code)
 
 
 class Bridge:
     """Session state: token, server-side plans, executor, dashboard."""
 
     def __init__(self, work_dir: Path, dashboard_html: str,
-                 executor=None, idle_timeout: float = IDLE_TIMEOUT_SECONDS):
+                 executor=None, idle_timeout: float = IDLE_TIMEOUT_SECONDS,
+                 elevated: bool | None = None,
+                 relaunch_elevated=None):
         self.work_dir = Path(work_dir)
         self.dashboard_html = dashboard_html
         self.executor = executor or PowerShellExecutor(self.work_dir)
+        self.elevated = is_elevated() if elevated is None else elevated
+        # Callable that UAC-relaunches WinTune (bridge-only, same
+        # results dashboard). None -> calm right-click instructions.
+        self.relaunch_elevated = relaunch_elevated
         self.token = secrets.token_urlsafe(32)
         self.idle_timeout = idle_timeout
         self.last_activity = time.monotonic()
@@ -251,7 +420,9 @@ class Bridge:
         (WinTune-Results.html) never contains the token, so sharing
         the file cannot share bridge access.
         """
-        config = {"token": self.token, "api": "/api/action"}
+        config = {"token": self.token, "api": "/api/action",
+                  "elevated": self.elevated,
+                  "can_elevate": self.relaunch_elevated is not None}
         encoded = json.dumps(config).replace("</", "<\\/")
         if BRIDGE_PLACEHOLDER in self.dashboard_html:
             return self.dashboard_html.replace(
@@ -284,6 +455,8 @@ class Bridge:
         if action == "finish" and phase == "apply":
             return {"ok": True, "finish": True,
                     "message": "Bridge closing. Nothing else changed."}
+        if action == "elevate":
+            return self._elevate(payload)
         if action == "undo":
             return self._undo(payload)
         if action not in ACTIONS:
@@ -291,12 +464,64 @@ class Bridge:
                                    "Nothing was changed.")
         if phase == "plan":
             params = validate_params(action, payload.get("params"))
-            result = self.executor({"action": action, "phase": "plan",
-                                    "params": params})
+            result = normalise_result(self.executor(
+                {"action": action, "phase": "plan", "params": params}))
+            if action == "network" and result.get("ok", True):
+                result = self._annotate_admin(result)
             return self._store_plan(action, params, result)
         if phase == "apply":
             return self._apply(action, payload)
         raise BridgeError(400, "Phase must be 'plan' or 'apply'.")
+
+
+    def _annotate_admin(self, result: dict) -> dict:
+        """Network preview: warn calmly *before* Apply if this
+        session lacks administrator rights."""
+        out = dict(result)
+        out["requires_admin"] = not self.elevated
+        out["can_elevate"] = self.relaunch_elevated is not None
+        if not self.elevated:
+            note = (ADMIN_MESSAGE if self.relaunch_elevated
+                    else ADMIN_FALLBACK_MESSAGE)
+            msg = str(out.get("message") or "")
+            # Drop any outdated "use admin PowerShell" sentence.
+            msg = msg.split(" DNS/NIC changes need admin")[0]
+            out["message"] = (msg + " " + note).strip()
+        return out
+
+    def _admin_refusal(self) -> dict:
+        return {"ok": False, "requires_admin": True,
+                "can_elevate": self.relaunch_elevated is not None,
+                "error_code": "admin_required",
+                "message": (ADMIN_MESSAGE if self.relaunch_elevated
+                            else ADMIN_FALLBACK_MESSAGE)}
+
+    def _elevate(self, payload: dict) -> dict:
+        if payload.get("confirm") is not True:
+            raise BridgeError(
+                400, "Reopening with administrator permission needs "
+                     "your explicit confirmation. Nothing was changed.")
+        if self.elevated:
+            return {"ok": True, "message":
+                    "WinTune already has administrator permission. "
+                    "Preview the fix and click Apply."}
+        if self.relaunch_elevated is None:
+            return self._admin_refusal()
+        try:
+            self.relaunch_elevated()
+        except Exception as exc:  # UAC declined / launch failed
+            message, code = calm_error(exc)
+            return {"ok": False, "requires_admin": True,
+                    "can_elevate": True, "error_code": code,
+                    "message": message, "details": str(exc)}
+        return {"ok": True, "finish": True,
+                "elevated_relaunch": True,
+                "message": "Windows permission approved. WinTune is "
+                           "reopening with permission and this same "
+                           "results dashboard will open in a new tab. "
+                           "Nothing has changed yet -- preview the "
+                           "fix there and confirm again to apply it. "
+                           "You can close this tab."}
 
     def _store_plan(self, action: str, params: dict,
                     result: dict) -> dict:
@@ -323,16 +548,28 @@ class Bridge:
         plan_id = payload.get("plan_id")
         with self._lock:
             self._prune_plans()
+            peek = self._plans.get(plan_id) \
+                if isinstance(plan_id, str) else None
+            if (peek is not None and peek["action"] == action
+                    and action == "network" and not self.elevated):
+                # Do not consume the plan or call PowerShell at all:
+                # Windows would only refuse with a raw CIM/elevation
+                # error. The dashboard offers the UAC reopen instead.
+                return self._admin_refusal()
             stored = self._plans.pop(plan_id, None) \
                 if isinstance(plan_id, str) else None
         if stored is None or stored["action"] != action:
             raise BridgeError(
                 400, "That preview has expired or was already used. "
                      "Preview the plan again -- nothing was changed.")
-        result = self.executor({"action": action, "phase": "apply",
-                                "params": stored["params"],
-                                "plan": stored["plan"]})
+        result = normalise_result(self.executor(
+            {"action": action, "phase": "apply",
+             "params": stored["params"], "plan": stored["plan"]}))
         result.setdefault("ok", True)
+        if result.get("error_code") == "admin_required":
+            result["can_elevate"] = self.relaunch_elevated is not None
+            if self.relaunch_elevated is None:
+                result["message"] = ADMIN_FALLBACK_MESSAGE
         return result
 
     def _undo(self, payload: dict) -> dict:
@@ -345,10 +582,16 @@ class Bridge:
                                    "Nothing was changed.")
         journal = validate_journal_path(payload.get("journal_path"),
                                         self.work_dir)
-        result = self.executor({"action": "undo", "phase": "apply",
-                                "params": {"kind": kind,
-                                           "journal_path": journal}})
+        if kind == "network" and not self.elevated:
+            return self._admin_refusal()
+        result = normalise_result(self.executor(
+            {"action": "undo", "phase": "apply",
+             "params": {"kind": kind, "journal_path": journal}}))
         result.setdefault("ok", True)
+        if result.get("error_code") == "admin_required":
+            result["can_elevate"] = self.relaunch_elevated is not None
+            if self.relaunch_elevated is None:
+                result["message"] = ADMIN_FALLBACK_MESSAGE
         return result
 
     def _prune_plans(self) -> None:
@@ -405,8 +648,7 @@ def make_handler(bridge: Bridge):
                     self._json(404, {"ok": False,
                                      "message": "Not found."})
             except BridgeError as exc:
-                self._json(exc.status,
-                           {"ok": False, "message": exc.message})
+                self._json(exc.status, exc.payload())
 
         def do_POST(self):
             try:
@@ -426,8 +668,7 @@ def make_handler(bridge: Bridge):
                     threading.Thread(target=self.server.shutdown,
                                      daemon=True).start()
             except BridgeError as exc:
-                self._json(exc.status,
-                           {"ok": False, "message": exc.message})
+                self._json(exc.status, exc.payload())
             except (ValueError, UnicodeDecodeError):
                 self._json(400, {"ok": False,
                                  "message": "Invalid request."})
@@ -442,14 +683,21 @@ def make_handler(bridge: Bridge):
 
 def serve_bridge(work_dir: Path, dashboard_html: str,
                  executor=None, open_browser=None,
-                 idle_timeout: float = IDLE_TIMEOUT_SECONDS) -> str:
+                 idle_timeout: float = IDLE_TIMEOUT_SECONDS,
+                 relaunch_argv: list[str] | None = None,
+                 elevated: bool | None = None) -> str:
     """Serve the dashboard + bridge until finish/idle/close.
 
     Returns the local URL. Blocks; callers run it as the final step
     of the launcher so closing the console ends the session.
     """
+    relaunch = None
+    if relaunch_argv:
+        def relaunch():
+            run_elevated_relaunch(relaunch_argv, Path(work_dir))
     bridge = Bridge(work_dir, dashboard_html, executor=executor,
-                    idle_timeout=idle_timeout)
+                    idle_timeout=idle_timeout, elevated=elevated,
+                    relaunch_elevated=relaunch)
     server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(bridge))
     bridge.port = server.server_address[1]
     url = f"http://127.0.0.1:{bridge.port}/"

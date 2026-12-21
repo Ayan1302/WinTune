@@ -7,6 +7,27 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.12.1] - 2026-12-22
+
+### Fixed
+
+- **Bridge network apply admin failure UX (real-hardware find):**
+  applying DNS/profile fixes from the dashboard without admin
+  showed raw CIM / Set-NetConnectionProfile elevation errors.
+  Now the bridge detects elevation up front: network Preview
+  still works and warns calmly, Apply is never sent to a doomed
+  unelevated PowerShell call, and the card offers **Reopen
+  WinTune with permission** -- a UAC (`RunAs`) relaunch in
+  bridge-only mode with the same results dashboard (audit not
+  re-run, results preserved, preview + confirm again before
+  anything changes; declining changes nothing). Fallback copy
+  gives right-click > Run as administrator steps. Known errors
+  (CIM access, elevation, access denied, Controlled Folder
+  Access) map to plain-language messages in both bridge.py and
+  bridge-actions.ps1; raw text only behind "Advanced: technical
+  details". Catalogue HOW text updated buttons-first (advanced
+  command second). 351 Python tests.
+
 ## [1.12.0] - 2026-12-22
 
 ### Added

@@ -267,7 +267,7 @@ footer a{padding:6px 0;display:inline-block}
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Switches name-lookup to a faster resolver (e.g. 1.1.1.1 / 9.9.9.9) when the benchmark shows yours is slow. Honest label: menus, logins and browsing feel faster — in-game ping does not change.</dd></div>
-          <div><dt>How</dt><dd>Calm card copies the preview command; you review, then apply in admin PowerShell. Journal written first, result verified.</dd></div>
+          <div><dt>How</dt><dd>Use the buttons below: <b>Preview plan</b> (changes nothing), read the summary, then <b>Apply</b>. DNS needs administrator permission, so WinTune may offer to reopen itself with Windows permission first &mdash; you preview and confirm again there. Journal written first, result verified. Advanced command is under the buttons.</dd></div>
           <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
           <div><dt>Risk + undo</dt><dd>Low. Undo restores the exact previous DNS from the journal.</dd></div>
         </dl>
@@ -277,7 +277,7 @@ footer a{padding:6px 0;display:inline-block}
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Marks your trusted home Wi-Fi Private so discovery/sharing works as expected. No ping change, firewall rules are not weakened.</dd></div>
-          <div><dt>How</dt><dd>Preview command from the calm card, reviewed apply, journal first. Keep Public on café/airport Wi-Fi.</dd></div>
+          <div><dt>How</dt><dd>Use the buttons below: <b>Preview plan</b>, read the summary, then <b>Apply</b>. This needs administrator permission, so WinTune may offer to reopen itself with Windows permission first &mdash; you preview and confirm again there. Journal first. Keep Public on café/airport Wi-Fi. Advanced command is under the buttons.</dd></div>
           <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
           <div><dt>Risk + undo</dt><dd>Low. Undo restores Public from the journal; also reversible in Windows Settings in seconds.</dd></div>
         </dl>
@@ -287,7 +287,7 @@ footer a{padding:6px 0;display:inline-block}
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Stops Windows powering down the network adapter, only suggested when jitter/loss was actually measured. Expect a brief disconnect/reconnect as the adapter resets.</dd></div>
-          <div><dt>How</dt><dd>Preview command from the calm card, reviewed apply, journal first, then re-run the network check to prove it helped.</dd></div>
+          <div><dt>How</dt><dd>Use the buttons below: <b>Preview plan</b>, read the summary, then <b>Apply</b>. This needs administrator permission, so WinTune may offer to reopen itself with Windows permission first &mdash; you preview and confirm again there. Journal first, then re-run the network check to prove it helped. Advanced command is under the buttons.</dd></div>
           <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
           <div><dt>Risk + undo</dt><dd>Low–medium (brief disconnect). Undo restores the previous setting from the journal.</dd></div>
         </dl>
@@ -297,7 +297,7 @@ footer a{padding:6px 0;display:inline-block}
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Files loose root files in Documents, Downloads or a folder you choose into <span class="mono">Organised\&lt;Category&gt;\&lt;Year&gt;</span>. Subfolders, shortcuts and app/game/system folders are left completely alone.</dd></div>
-          <div><dt>How</dt><dd>In WinTune.exe / WinTune.bat after the audit, type <b>A</b> → Organise. Scan first, plan summary (count, size, destination), type <b>APPLY</b> to move. Or <span class="mono">collect-documents.ps1</span> / <span class="mono">collect-drive.ps1</span> in the ZIP.</dd></div>
+          <div><dt>How</dt><dd>Use the buttons below: choose a folder, <b>Preview plan</b> (count, size, destination), then <b>Apply</b>. Advanced alternatives: actions menu (type <b>A</b> after the audit) or <span class="mono">collect-documents.ps1</span> / <span class="mono">collect-drive.ps1</span> in the ZIP.</dd></div>
           <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
           <div><dt>Risk + undo</dt><dd>Low. Journal-first, verified moves, never overwrites; undo moves everything back. Controlled Folder Access blocks are explained calmly, never bypassed.</dd></div>
         </dl>
@@ -307,7 +307,7 @@ footer a{padding:6px 0;display:inline-block}
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Finds exact duplicates verified by size + SHA256 — never by name — keeps one copy in place, and quarantines extras to <span class="mono">WinTune-Quarantine</span> on the same drive.</dd></div>
-          <div><dt>How</dt><dd>Actions menu → Find duplicates. Scan, plan summary (groups, extra copies, GB), type <b>APPLY</b>. Space is reclaimed only when <i>you</i> later delete the quarantine folder.</dd></div>
+          <div><dt>How</dt><dd>Use the buttons below: <b>Preview plan</b> (groups, extra copies, GB), then <b>Apply</b>. Advanced alternative: actions menu &rarr; Find duplicates, type <b>APPLY</b>. Space is reclaimed only when <i>you</i> later delete the quarantine folder.</dd></div>
           <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
           <div><dt>Risk + undo</dt><dd>Low. Quarantine is a move, never a delete; undo restores every extra copy from the journal.</dd></div>
         </dl>
@@ -317,7 +317,7 @@ footer a{padding:6px 0;display:inline-block}
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Moves a whole folder (same drive = instant), leaves a shortcut where it was, verifies file count/size after. Cross-drive copies are refused by default.</dd></div>
-          <div><dt>How</dt><dd>Actions menu → Relocate. Dry-run plan with size/count first, type <b>APPLY</b>. Close apps using the folder; project files with absolute paths may need relinking.</dd></div>
+          <div><dt>How</dt><dd>Use the buttons below: <b>Preview plan</b> with size/count first, then <b>Apply</b>. Advanced alternative: actions menu &rarr; Relocate, type <b>APPLY</b>. Close apps using the folder; project files with absolute paths may need relinking.</dd></div>
           <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
           <div><dt>Risk + undo</dt><dd>Medium (big moves deserve care). Journal-first; undo moves it back. Refuses system/app/game folders and existing destinations.</dd></div>
         </dl>
@@ -1418,6 +1418,7 @@ function bridgePanelHTMLFor(actionKey){
     '<div class="row">' + bridgeInputsHTML(action) +
     '<button class="bridge-btn" type="button" data-bridge-preview>Preview plan (changes nothing)</button>' +
     '<button class="bridge-btn" type="button" data-bridge-apply hidden>Apply</button>' +
+    '<button class="bridge-btn" type="button" data-bridge-elevate hidden>Reopen WinTune with permission</button>' +
     '<button class="bridge-btn secondary" type="button" data-bridge-undo hidden>Undo</button></div>' +
     '<div class="bridge-result" aria-live="polite"></div>' + advanced + '</div>';
 }
@@ -1469,9 +1470,25 @@ function bridgeSummaryText(res){
   }
   return lines.join("\n");
 }
+function bridgeRenderResult(result, res){
+  /* Calm message first; raw technical error only behind a toggle. */
+  result.textContent = "";
+  var main = document.createElement("div");
+  main.textContent = bridgeSummaryText(res);
+  result.appendChild(main);
+  if(res && res.details){
+    var det = document.createElement("details");
+    var sum = document.createElement("summary");
+    sum.textContent = "Advanced: technical details";
+    var pre = document.createElement("pre");
+    pre.textContent = res.details;
+    det.appendChild(sum); det.appendChild(pre);
+    result.appendChild(det);
+  }
+}
 document.addEventListener("click", function(ev){
   var btn = ev.target.closest ? ev.target.closest(
-    "[data-bridge-preview],[data-bridge-apply],[data-bridge-undo]") : null;
+    "[data-bridge-preview],[data-bridge-apply],[data-bridge-undo],[data-bridge-elevate]") : null;
   if(!btn || !window.WINTUNE_BRIDGE) return;
   var panel = btn.closest("[data-bridge-panel]");
   if(!panel) return;
@@ -1480,6 +1497,13 @@ document.addEventListener("click", function(ev){
   var result = panel.querySelector(".bridge-result");
   var applyBtn = panel.querySelector("[data-bridge-apply]");
   var undoBtn = panel.querySelector("[data-bridge-undo]");
+  var elevateBtn = panel.querySelector("[data-bridge-elevate]");
+  function showAdmin(res){
+    var needs = !!(res && res.requires_admin);
+    if(elevateBtn) elevateBtn.hidden = !(needs && res.can_elevate);
+    if(needs) applyBtn.hidden = true;
+    return needs;
+  }
   function busy(text){ btn.disabled = true; result.textContent = text; }
   function fail(err){
     btn.disabled = false;
@@ -1491,8 +1515,10 @@ document.addEventListener("click", function(ev){
                 params: bridgeParams(panel, actionKey)})
       .then(function(res){
         btn.disabled = false;
-        result.textContent = bridgeSummaryText(res);
-        if(res.ok && res.plan_id && res.summary && res.summary.count > 0){
+        bridgeRenderResult(result, res);
+        if(showAdmin(res)){
+          /* Preview worked; Apply waits for the elevated reopen. */
+        } else if(res.ok && res.plan_id && res.summary && res.summary.count > 0){
           panel.setAttribute("data-bridge-plan", res.plan_id);
           applyBtn.hidden = false;
           applyBtn.textContent = "Apply this plan";
@@ -1505,8 +1531,9 @@ document.addEventListener("click", function(ev){
                 plan_id: panel.getAttribute("data-bridge-plan")})
       .then(function(res){
         btn.disabled = false;
-        result.textContent = res.message || "Done.";
+        bridgeRenderResult(result, res);
         applyBtn.hidden = true;
+        showAdmin(res);
         if(res.ok && res.journal_path && res.undo_kind){
           panel.setAttribute("data-bridge-journal", res.journal_path);
           panel.setAttribute("data-bridge-undo-kind", res.undo_kind);
@@ -1521,8 +1548,21 @@ document.addEventListener("click", function(ev){
                 journal_path: panel.getAttribute("data-bridge-journal")})
       .then(function(res){
         btn.disabled = false;
-        result.textContent = res.message || "Undone.";
+        bridgeRenderResult(result, res);
         if(res.ok) undoBtn.hidden = true;
+        showAdmin(res);
+      }, fail);
+  } else if(btn.hasAttribute("data-bridge-elevate")){
+    if(!window.confirm("This one needs administrator permission. WinTune will reopen asking Windows for permission -- nothing changes until you preview and confirm again in the reopened dashboard. Continue?")) return;
+    busy("Asking Windows for permission… approve the Windows prompt if it appears. Nothing has changed yet.");
+    bridgeCall({action: "elevate", phase: "apply", confirm: true})
+      .then(function(res){
+        btn.disabled = false;
+        bridgeRenderResult(result, res);
+        if(res.ok && res.elevated_relaunch){
+          applyBtn.hidden = true;
+          if(elevateBtn) elevateBtn.hidden = true;
+        } else { showAdmin(res); }
       }, fail);
   }
 });

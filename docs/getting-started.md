@@ -30,7 +30,13 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    / `.\WinTune.ps1 -Actions`) still works with typed `APPLY`.
    `--no-bridge` / `-NoBridge` opens the plain file instead.
    Controlled Folder Access blocks are explained calmly -- never
-   turn Defender/CFA off.
+   turn Defender/CFA off. Network fixes (DNS/profile/NIC) need
+   administrator permission to apply: **Preview plan** still works,
+   then the card offers **Reopen WinTune with permission** -- approve
+   the Windows prompt and the same results dashboard reopens
+   (audit is not re-run); preview and confirm again there, nothing
+   changes before that second confirmation. Declining the prompt
+   changes nothing.
 4. Privacy: the results dashboard/files describe your machine
    (file names, Wi-Fi name, process names) -- read before sharing.
 

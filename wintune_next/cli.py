@@ -695,10 +695,19 @@ def main(argv: list[str] | None = None) -> int:
         if not dash.is_file():
             print(f"Dashboard not found: {dash}")
             return 1
-        serve_bridge(Path(args.work_dir),
+        work = Path(args.work_dir).resolve()
+        # Fixed relaunch argv for the dashboard's "Reopen WinTune
+        # with permission" button: same bridge, same results file,
+        # no collectors re-run. Built here, never from the browser.
+        import sys as _sys
+        relaunch_argv = [_sys.executable, "-m", "wintune_next",
+                         "bridge", "--work-dir", str(work),
+                         "--dashboard", str(dash.resolve())]
+        serve_bridge(work,
                      dash.read_text(encoding="utf-8"),
                      open_browser=None if args.no_open
-                     else webbrowser.open)
+                     else webbrowser.open,
+                     relaunch_argv=relaunch_argv)
         return 0
 
     if args.cmd == "profile":
