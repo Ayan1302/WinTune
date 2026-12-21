@@ -1,0 +1,88 @@
+# WinTune CD: push a version tag (e.g. v1.6.2) and GitHub will
+# 1) run the full test suite (Python + PowerShell),
+# 2) check the tag matches the version in the code and RELEASE_NOTES.md,
+# 3) build WinTune-<tag>.zip + a SHA256 checksum,
+# 4) create a DRAFT GitHub Release with those files attached.
+# Nothing goes public until you open the draft and click "Publish release".
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests (analytics core)
+        run: python -m unittest discover -s tests -v
+      - name: Demo smoke test
+        run: python -m wintune_next demo --dir /tmp/wintune-demo
+
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $issues = Invoke-ScriptAnalyzer -Path . -Recurse `
+            -Severity Error,Warning `
+            -ExcludeRule PSAvoidUsingWriteHost
+          $issues | Format-Table -AutoSize
+          if ($issues | Where-Object Severity -eq 'Error') { exit 1 }
+      - name: Pester
+        shell: pwsh
+        run: |
+          Install-Module Pester -Force -Scope CurrentUser -MinimumVersion 5.0
+          Invoke-Pester -Path .\tests -CI
+
+  release:
+    needs: [python, powershell]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check tag matches code version and release notes
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          CODE_VERSION="$(python3 -c "import re,pathlib; print(re.search(r'__version__ = \"([^\"]+)\"', pathlib.Path('wintune_next/__init__.py').read_text()).group(1))")"
+          if [ "$VERSION" != "$CODE_VERSION" ]; then
+            echo "::error::Tag $TAG does not match __version__ $CODE_VERSION in wintune_next/__init__.py. Bump the version first, then re-tag."
+            exit 1
+          fi
+          if ! grep -q "$TAG" RELEASE_NOTES.md; then
+            echo "::error::RELEASE_NOTES.md does not mention $TAG. Update the release notes first, then re-tag."
+            exit 1
+          fi
+          echo "Tag, code version and release notes all agree: $TAG"
+
+      - name: Build release ZIP and checksum
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          git archive --format=zip --prefix="WinTune-${TAG}/" \
+            -o "WinTune-${TAG}.zip" HEAD -- . ":(exclude).github"
+          sha256sum "WinTune-${TAG}.zip" > "WinTune-${TAG}.zip.sha256"
+          unzip -l "WinTune-${TAG}.zip" | head -n 30
+          cat "WinTune-${TAG}.zip.sha256"
+
+      - name: Create draft release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: WinTune ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          fail_on_unmatched_files: true
+          files: |
+            WinTune-${{ github.ref_name }}.zip
+            WinTune-${{ github.ref_name }}.zip.sha256
