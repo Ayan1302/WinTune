@@ -239,6 +239,143 @@ footer a{padding:6px 0;display:inline-block}
     <div class="cards" id="recList"></div>
   </section>
 
+
+  <section id="sec-catalogue">
+    <div class="sec-head"><h2>What WinTune can fix</h2><span class="sub">The full catalogue, shown whether or not your audit triggered it: what each fix does, how it happens, who does it, and the risk + undo. This page never changes your PC &mdash; WinTune fixes start as a plan you review, and file actions only move anything after you type APPLY in WinTune.exe / WinTune.bat.</span></div>
+    <div class="filters" id="catFilters" role="group" aria-label="Filter fix catalogue by area">
+      <button type="button" class="fbtn" aria-pressed="true" data-cat-filter="All">All</button>
+      <button type="button" class="fbtn" data-cat-filter="Network">Network</button>
+      <button type="button" class="fbtn" data-cat-filter="Files">Files</button>
+      <button type="button" class="fbtn" data-cat-filter="Storage">Storage</button>
+      <button type="button" class="fbtn" data-cat-filter="Boot">Boot</button>
+      <button type="button" class="fbtn" data-cat-filter="Memory">Memory</button>
+      <button type="button" class="fbtn" data-cat-filter="Processes">Processes</button>
+    </div>
+    <div class="cards" id="catalogueList">
+      <article class="card catalogue-card" data-cat="Network">
+        <h4>DNS servers</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Switches name-lookup to a faster resolver (e.g. 1.1.1.1 / 9.9.9.9) when the benchmark shows yours is slow. Honest label: menus, logins and browsing feel faster — in-game ping does not change.</dd></div>
+          <div><dt>How</dt><dd>Calm card copies the preview command; you review, then apply in admin PowerShell. Journal written first, result verified.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
+          <div><dt>Risk + undo</dt><dd>Low. Undo restores the exact previous DNS from the journal.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Network">
+        <h4>Home network profile: Public → Private</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Marks your trusted home Wi-Fi Private so discovery/sharing works as expected. No ping change, firewall rules are not weakened.</dd></div>
+          <div><dt>How</dt><dd>Preview command from the calm card, reviewed apply, journal first. Keep Public on café/airport Wi-Fi.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
+          <div><dt>Risk + undo</dt><dd>Low. Undo restores Public from the journal; also reversible in Windows Settings in seconds.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Network">
+        <h4>NIC power saving off</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Stops Windows powering down the network adapter, only suggested when jitter/loss was actually measured. Expect a brief disconnect/reconnect as the adapter resets.</dd></div>
+          <div><dt>How</dt><dd>Preview command from the calm card, reviewed apply, journal first, then re-run the network check to prove it helped.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
+          <div><dt>Risk + undo</dt><dd>Low–medium (brief disconnect). Undo restores the previous setting from the journal.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Files">
+        <h4>Organise loose files</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Files loose root files in Documents, Downloads or a folder you choose into <span class="mono">Organised\&lt;Category&gt;\&lt;Year&gt;</span>. Subfolders, shortcuts and app/game/system folders are left completely alone.</dd></div>
+          <div><dt>How</dt><dd>In WinTune.exe / WinTune.bat after the audit, type <b>A</b> → Organise. Scan first, plan summary (count, size, destination), type <b>APPLY</b> to move. Or <span class="mono">collect-documents.ps1</span> / <span class="mono">collect-drive.ps1</span> in the ZIP.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
+          <div><dt>Risk + undo</dt><dd>Low. Journal-first, verified moves, never overwrites; undo moves everything back. Controlled Folder Access blocks are explained calmly, never bypassed.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Files">
+        <h4>Duplicate finder (quarantine)</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Finds exact duplicates verified by size + SHA256 — never by name — keeps one copy in place, and quarantines extras to <span class="mono">WinTune-Quarantine</span> on the same drive.</dd></div>
+          <div><dt>How</dt><dd>Actions menu → Find duplicates. Scan, plan summary (groups, extra copies, GB), type <b>APPLY</b>. Space is reclaimed only when <i>you</i> later delete the quarantine folder.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
+          <div><dt>Risk + undo</dt><dd>Low. Quarantine is a move, never a delete; undo restores every extra copy from the journal.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Files">
+        <h4>Relocate a heavy folder</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Moves a whole folder (same drive = instant), leaves a shortcut where it was, verifies file count/size after. Cross-drive copies are refused by default.</dd></div>
+          <div><dt>How</dt><dd>Actions menu → Relocate. Dry-run plan with size/count first, type <b>APPLY</b>. Close apps using the folder; project files with absolute paths may need relinking.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
+          <div><dt>Risk + undo</dt><dd>Medium (big moves deserve care). Journal-first; undo moves it back. Refuses system/app/game folders and existing destinations.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Storage">
+        <h4>Storage quarantine</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Storage</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Sets aside old installers/caches the scan identified, with sizes shown first. Deletion stays a separate manual decision, always.</dd></div>
+          <div><dt>How</dt><dd>Storage plan from the audit/ZIP collectors: preview, reviewed apply, journal first.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
+          <div><dt>Risk + undo</dt><dd>Low. Quarantine-before-deletion; undo restores from the journal.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Boot">
+        <h4>Boot &amp; startup trims</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Boot</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Names the apps slowing boot with measured seconds, and delays/disables only safe autostart helpers. Services are never touched; protected entries are refused.</dd></div>
+          <div><dt>How</dt><dd>Boot card shows verdicts (protected / caution / delay / disable); apply is journal-first with undo.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🟢 <b>WinTune can do this safely</b></dd></div>
+          <div><dt>Risk + undo</dt><dd>Low. Undo restores the previous startup state from the journal.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Network">
+        <h4>Ethernet or 5 GHz Wi-Fi</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>The biggest gaming fix when 2.4 GHz jitter is measured: a cable, or 5/6 GHz with line-of-sight and a less congested channel. No software tweak substitutes for this.</dd></div>
+          <div><dt>How</dt><dd>You: cable to the router, or switch band/placement, then re-run WinTune in the evening and compare grades before/after.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🟡 <b>You do this manually</b> — steps given, WinTune measures before/after</dd></div>
+          <div><dt>Risk + undo</dt><dd>None to your PC. Fully reversible; WinTune proves the gain with A/B probes.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Network">
+        <h4>Router SQM for bufferbloat</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>When ping explodes under upload/download load, Smart Queue Management on the router fixes the queue. WinTune grades it; the router setting is yours.</dd></div>
+          <div><dt>How</dt><dd>You: enable SQM/fq_codel on the router (guide in NETWORK.md), then re-run the bufferbloat test.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🟡 <b>You do this manually</b> — steps given, WinTune measures before/after</dd></div>
+          <div><dt>Risk + undo</dt><dd>Low (router setting). Turn it off again anytime; re-test proves the difference.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Memory">
+        <h4>Memory pressure, honestly</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Memory</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>High RAM use is usually Windows caching working as designed. WinTune measures pressure (available RAM, commit) and debunks RAM cleaners instead of purging standby memory.</dd></div>
+          <div><dt>How</dt><dd>No action unless pressure is genuinely tight — then the card names the real consumers (e.g. browser tabs) or says plainly when more RAM is the fix.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🔵 <b>No fix needed</b> — this is normal; WinTune explains, never &ldquo;fixes&rdquo; it</dd></div>
+          <div><dt>Risk + undo</dt><dd>None. Nothing is &ldquo;cleaned&rdquo;; placebo tweaks are filtered out in code.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Processes">
+        <h4>Process count is normal</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Processes</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>230–270 processes is normal on Windows 11 — svchost is one isolated host per service, by design. WinTune computes your essential floor and a realistic target instead of chasing 50.</dd></div>
+          <div><dt>How</dt><dd>No fix needed. Reduction, when worthwhile, means delaying specific autostart helpers — never killing processes or disabling services.</dd></div>
+          <div><dt>Who fixes it</dt><dd>🔵 <b>No fix needed</b> — this is normal; WinTune explains, never &ldquo;fixes&rdquo; it</dd></div>
+          <div><dt>Risk + undo</dt><dd>None. Protected OS/security processes are refused even in hand-made plans.</dd></div>
+        </dl>
+      </article>
+    </div>
+    <p class="note" style="margin-top:12px">Never on this list, by design: disabling Defender, the firewall, Windows Update or Windows services; auto-deleting files; auto-uninstalling apps; registry/Nagle/TCP &ldquo;optimiser&rdquo; placebos. If a tool promises those, it is selling you a feeling, not a measurement.</p>
+  </section>
+
   <section id="sec-network">
     <div class="sec-head"><h2>Network</h2><span class="sub" id="netSub"></span></div>
     <div class="grid2">
@@ -1829,6 +1966,26 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"),function(b
   }
 })();
 render();
+</script>
+
+<script>
+/* Fix catalogue filter (static cards; no data needed). */
+(function(){
+  var btns=document.querySelectorAll("[data-cat-filter]");
+  Array.prototype.forEach.call(btns,function(btn){
+    btn.addEventListener("click",function(){
+      var want=btn.getAttribute("data-cat-filter");
+      Array.prototype.forEach.call(btns,function(b){
+        b.setAttribute("aria-pressed", b===btn ? "true" : "false");});
+      Array.prototype.forEach.call(
+        document.querySelectorAll(".catalogue-card"),function(card){
+          card.style.display =
+            (want==="All"||card.getAttribute("data-cat")===want)
+            ? "" : "none";
+        });
+    });
+  });
+})();
 </script>
 </body>
 </html>

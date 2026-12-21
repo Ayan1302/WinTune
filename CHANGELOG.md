@@ -7,6 +7,25 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-22
+
+### Added
+
+- **Fix catalogue + organiser/duplicates in dashboard and exe:**
+  dashboard gains a "What WinTune can fix" section -- all 12 fixes
+  (DNS, profile, NIC, organiser, duplicates quarantine, relocate,
+  storage quarantine, boot trims, Ethernet/5GHz, router SQM, memory
+  and process-count honesty) with what/how/who (WinTune/manual/
+  normal)/risk/undo and area filters, shown even when not
+  triggered. New `actions.ps1` menu, offered after the audit in
+  both WinTune.exe and WinTune.bat (Enter = finish, change
+  nothing; `--actions` / `-Actions` jumps straight there):
+  organise loose files, find duplicates, relocate a heavy folder.
+  Each reuses the lib/ plan machinery: scan, plan summary, typed
+  `APPLY` confirmation, journal-first verified moves, undo command
+  printed, quarantine never deletes, Controlled Folder Access
+  blocks explained calmly. 330 Python tests.
+
 ## [1.10.1] - 2026-12-22
 
 ### Fixed

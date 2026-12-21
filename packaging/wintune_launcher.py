@@ -19,15 +19,19 @@ Python, so the launcher sets ``WINTUNE_PYTHON`` to itself and answers
 those calls itself (see ``dispatch_python_shim``): the bundled
 analytics core runs, nothing is downloaded or installed.
 
-READ-ONLY: this measures and writes result files only. It changes no
-settings, applies nothing, deletes nothing, installs nothing, needs
-no admin rights for the checks, and never touches Defender, the
-firewall, Windows Update or services. Applying a fix stays a
-separate, reviewed step with preview + journal + verified undo.
+The audit is READ-ONLY: it measures and writes result files only,
+installs nothing, needs no admin rights, and never touches
+Defender, the firewall, Windows Update or services. Afterwards it
+offers OPTIONAL actions (organise / duplicates / relocate via the
+bundled actions.ps1); pressing Enter skips them and changes
+nothing. Each action scans first, shows a plan summary, and only
+moves files after the user types APPLY -- journal-first, verified,
+undo command printed, quarantine never deletes.
 No telemetry, no cloud, no account: everything stays on this PC.
 The results files describe your machine -- review before sharing.
 
-Advanced use:  WinTune.exe --skip-bufferbloat --no-open
+Advanced use:  WinTune.exe --skip-bufferbloat --no-open --actions
+               (--actions jumps straight to the actions menu)
 Maintainer check (no collectors run):  WinTune.exe --self-test
 """
 from __future__ import annotations
@@ -46,6 +50,7 @@ from pathlib import Path
 # expect lib\ next to them) and the dashboard work exactly as they do
 # in the ZIP. Relative paths, forward slashes; converted per-OS.
 PAYLOAD_FILES = (
+    "actions.ps1",
     "collect-results.ps1",
     "collect-memory-storage.ps1",
     "collect-boot.ps1",
@@ -281,6 +286,22 @@ def build_dashboard(work: Path) -> Path | None:
     return out
 
 
+def actions_command(work: Path) -> list[str]:
+    """PowerShell invocation for the optional actions menu."""
+    return ["powershell.exe", "-NoProfile", "-ExecutionPolicy",
+            "Bypass", "-File", str(work / "actions.ps1")]
+
+
+def run_actions(work: Path, runner=subprocess.run) -> None:
+    """Run the interactive actions menu; failures never crash us."""
+    try:
+        runner(actions_command(work), cwd=str(work),
+               env=collector_env())
+    except OSError as exc:
+        print(f"The actions menu could not start: {exc}")
+        print("Nothing was changed.")
+
+
 def self_test(root: Path | None = None) -> int:
     """Verify the bundle is complete without running any collector.
 
@@ -355,6 +376,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--work-dir",
                         help="folder for collectors/results "
                              "(default: WinTune-results next to the .exe)")
+    parser.add_argument("--actions", action="store_true",
+                        help="skip the audit; open the optional "
+                             "actions menu (organise / duplicates "
+                             "/ relocate, plan + APPLY confirm)")
     parser.add_argument("--self-test", action="store_true",
                         help="verify the bundle and exit (runs no checks)")
     args = parser.parse_args(argv)
@@ -388,6 +413,10 @@ def main(argv: list[str] | None = None) -> int:
         return _finish(1, args.no_pause)
     print(f"Results will be written to: {work}")
 
+    if args.actions:
+        run_actions(work)
+        return _finish(0, args.no_pause)
+
     failed = run_checks(work, skip_bufferbloat=args.skip_bufferbloat)
 
     print("\n===== Building your results dashboard =====")
@@ -409,9 +438,9 @@ def main(argv: list[str] | None = None) -> int:
     if failed:
         print(f"Checks that did not finish: {'; '.join(failed)}")
         print("The dashboard still shows everything that did measure.")
-    print("\nNothing was changed on your PC. Applying any fix is a "
-          "separate, reviewed step with a preview, a journal and an "
-          "undo command.")
+    print("\nNothing was changed on your PC by the audit. Applying "
+          "any fix is a separate, reviewed step with a preview, a "
+          "journal and an undo command.")
     print("Privacy: WinTune-Results.html and the results files "
           "describe this machine -- read them before sharing.")
 
@@ -427,6 +456,20 @@ def main(argv: list[str] | None = None) -> int:
         if not webbrowser.open(dashboard.as_uri()):
             print(f"Could not open it automatically. Double-click:\n"
                   f"  {dashboard}")
+    # Optional actions: Enter = finish, change nothing. Only when
+    # interactive, so scripted/CI runs never block on a prompt.
+    if not args.no_open and sys.stdin.isatty():
+        print("\nOptional: organise loose files, find duplicates, "
+              "or relocate a heavy folder -- each shows a plan "
+              "first and only moves anything after you type APPLY.")
+        try:
+            offer = input("Type A for actions, or press Enter to "
+                          "finish: ").strip()
+        except EOFError:
+            offer = ""
+        if offer.lower() == "a":
+            run_actions(work)
+            return _finish(0, True)
     return _finish(0, args.no_pause)
 
 

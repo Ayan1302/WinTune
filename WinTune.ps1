@@ -8,20 +8,24 @@
 #   3. Builds WinTune-Results.html -- the dashboard with YOUR data
 #      already loaded -- and opens it in your browser.
 #
-# READ-ONLY: this measures and writes result files only. It changes
-# no settings, applies nothing, deletes nothing, and never touches
-# Defender/firewall/Windows Update/services. Applying a fix is
-# always a separate, reviewed step with preview + journal + undo.
+# The audit itself is READ-ONLY: it measures and writes result
+# files only, changes no settings and deletes nothing. Afterwards
+# it offers OPTIONAL actions (organise / duplicates / relocate);
+# pressing Enter skips them and changes nothing. Each action scans
+# first, shows a plan, and only moves files after you type APPLY --
+# journal-first, verified, with an undo command printed.
 # No telemetry, no cloud, no account: everything stays on this PC.
 # WinTune-Results.html contains your machine details (file names,
 # app names, Wi-Fi name) -- review it before sharing, like the
 # results files.
 #
-# Advanced use:  .\WinTune.ps1 -SkipBufferbloat -NoOpen
+# Advanced use:  .\WinTune.ps1 -SkipBufferbloat -NoOpen -Actions
+#                (-Actions jumps straight to the actions menu)
 
 param(
     [switch]$SkipBufferbloat,
-    [switch]$NoOpen
+    [switch]$NoOpen,
+    [switch]$Actions
 )
 
 $ErrorActionPreference = 'Continue'
@@ -43,6 +47,11 @@ foreach ($needed in @('collect-results.ps1', 'collect-memory-storage.ps1',
         Write-Host 'the ZIP), then double-click WinTune.bat in the unzipped folder.'
         exit 1
     }
+}
+
+if ($Actions) {
+    & (Join-Path $root 'actions.ps1')
+    return
 }
 
 # --- Python: prefer the py launcher, fall back to python on PATH ---
@@ -148,8 +157,8 @@ if ($failed.Count -gt 0) {
     Write-Host 'The dashboard still shows everything that did measure.'
 }
 Write-Host ''
-Write-Host 'Nothing was changed on your PC. Applying any fix is a separate,'
-Write-Host 'reviewed step with a preview, a journal and an undo command.'
+Write-Host 'Nothing was changed on your PC by the audit. Applying any fix'
+Write-Host 'is a separate, reviewed step with preview, journal and undo.'
 Write-Host 'Privacy: WinTune-Results.html and the results files describe this'
 Write-Host 'machine -- read them before sharing with anyone.'
 
@@ -170,4 +179,18 @@ if ($built -and -not $NoOpen) {
     Write-Host 'results.txt and memory-storage-results.txt -- or double-click'
     Write-Host 'dashboard.html and drop those files onto it manually.'
     exit 1
+}
+
+# --- Optional actions: Enter = finish, change nothing ---
+if (-not $NoOpen -and (Test-Path (Join-Path $root 'actions.ps1'))) {
+    Write-Host ''
+    Write-Host 'Optional: organise loose files, find duplicates, or'
+    Write-Host 'relocate a heavy folder -- each shows a plan first and'
+    Write-Host 'only moves anything after you type APPLY.'
+    try {
+        $offer = Read-Host 'Type A for actions, or press Enter to finish'
+    } catch { $offer = '' }
+    if ($offer -eq 'A' -or $offer -eq 'a') {
+        & (Join-Path $root 'actions.ps1')
+    }
 }

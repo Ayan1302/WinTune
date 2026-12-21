@@ -15,7 +15,19 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    changed or uploaded. SmartScreen may warn because the exe is
    unsigned for now -- More info -> Run anyway, only if it came
    from this repo (see `exe-and-smartscreen.md`).
-3. Privacy: the results dashboard/files describe your machine
+3. The dashboard shows calm fix cards for your findings plus the
+   full "What WinTune can fix" catalogue (what/how/who/risk/undo
+   for every fix, triggered or not). After the audit the exe/.bat
+   offers optional actions -- type `A`, or Enter to finish and
+   change nothing: organise loose files (Documents/Downloads/a
+   folder), find duplicates (quarantine extras, never delete),
+   relocate a heavy folder. Each scans first, shows a plan
+   summary, and only moves anything after you type `APPLY`;
+   journal-first, verified, undo command printed. Controlled
+   Folder Access blocks are explained calmly -- never turn
+   Defender/CFA off. `WinTune.exe --actions` / `.\WinTune.ps1
+   -Actions` jumps straight to that menu.
+4. Privacy: the results dashboard/files describe your machine
    (file names, Wi-Fi name, process names) -- read before sharing.
 
 Alternative ZIP path: install Python 3.10+ from python.org (tick
