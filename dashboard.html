@@ -184,6 +184,15 @@ footer a{padding:6px 0;display:inline-block}
     <input type="file" id="fileInput" hidden multiple accept=".json,.txt,.csv,.log,application/json,text/plain,text/csv">
   </div>
 
+  <section id="sec-summary" hidden>
+    <div class="panel" style="padding:18px 20px;margin:14px 0">
+      <h2 style="margin:0 0 6px">Your headline result</h2>
+      <p id="summaryVerdict" style="margin:4px 0"></p>
+      <p id="summaryTopFix" style="margin:4px 0"></p>
+      <p id="summaryIgnore" style="margin:4px 0;color:var(--muted)"></p>
+    </div>
+  </section>
+
   <div class="hero">
     <div class="panel verdict">
       <div class="ring" id="overallRing"></div>
@@ -285,22 +294,18 @@ footer a{padding:6px 0;display:inline-block}
       <div class="panel step">
         <div class="n">STEP 1 · DOWNLOAD</div>
         <h3>Grab WinTune</h3>
-        <p class="note">Download the release ZIP from GitHub and unzip it, or clone the repo.</p>
+        <p class="note">Download the ZIP from GitHub and unzip it (Python 3.10+ from python.org, tick \u201cAdd python.exe to PATH\u201d).</p>
         <div class="cmd"><code>git clone https://github.com/Ayan1302/WinTune.git</code><button class="copy" type="button" data-copy="git clone https://github.com/Ayan1302/WinTune.git">Copy</button></div>
       </div>
       <div class="panel step">
         <div class="n">STEP 2 · MEASURE</div>
-        <h3>Run the collectors</h3>
-        <p class="note">Open PowerShell in the WinTune folder and run the read-only collectors. <span class="mono">collect-results.ps1</span> → network (<span class="mono">results.txt</span>, <span class="mono">data\network-audit.json</span>); <span class="mono">collect-memory-storage.ps1</span> → memory, storage &amp; processes (<span class="mono">memory-storage-results.txt</span>, <span class="mono">data\memory-audit.json</span>); <span class="mono">collect-boot.ps1</span> → boot &amp; startup (<span class="mono">boot-results.txt</span>, <span class="mono">data\boot-audit.json</span>).</p>
-        <div class="cmd"><code>Set-ExecutionPolicy -Scope Process Bypass
-.\collect-results.ps1
-.\collect-memory-storage.ps1
-.\collect-boot.ps1</code><button class="copy" type="button" data-copy="Set-ExecutionPolicy -Scope Process Bypass; .\collect-results.ps1; .\collect-memory-storage.ps1; .\collect-boot.ps1">Copy</button></div>
+        <h3>Double-click WinTune.bat</h3>
+        <p class="note">That is the whole job: read-only checks run (network, memory, storage, processes, boot), then this dashboard opens in your browser with your data already loaded as <span class="mono">WinTune-Results.html</span>. No PowerShell, no dragging files. Advanced users can still run <span class="mono">collect-*.ps1</span> manually.</p>
       </div>
       <div class="panel step">
         <div class="n">STEP 3 · VISUALISE</div>
-        <h3>Drop the files here</h3>
-        <p class="note">Drag <span class="mono">data\*.json</span> (and the <span class="mono">*-results.txt</span> transcripts) onto this page. Review the grades, then apply only what you agree with — WinTune prints an undo command for every change.</p>
+        <h3>Read your headline result</h3>
+        <p class="note">Grades and ranked fixes are already on screen. Manual option: drag <span class="mono">data\*.json</span> (and the <span class="mono">*-results.txt</span> transcripts) onto this page. Review the grades, then apply only what you agree with — WinTune prints an undo command for every change.</p>
         <button class="btn primary" type="button" id="pickBtn2">Choose audit files</button>
       </div>
     </div>
@@ -312,6 +317,11 @@ footer a{padding:6px 0;display:inline-block}
   </footer>
 </div>
 <div id="dropOverlay"><div class="box">Drop to load your audit</div></div>
+<script>
+/* One-click launcher embeds collected results here (JSON). Null in
+   the shipped dashboard.html, which opens on labelled demo data. */
+window.WINTUNE_EMBEDDED = /*__WINTUNE_EMBEDDED__*/null;
+</script>
 <script>
 "use strict";
 /* ============ helpers ============ */
@@ -481,8 +491,28 @@ function render(){
     var n = loadedFiles.filter(function(f){return f.ok;}).length;
     $("modeText").textContent = "Your audit — "+n+" file"+(n===1?"":"s")+" loaded, parsed locally";
   }
-  renderFiles(); renderHero(); renderNetwork(); renderMemory();
+  renderFiles(); renderSummary(); renderHero(); renderNetwork(); renderMemory();
   renderStorage(); renderProcesses(); renderBoot(); renderRecs();
+}
+function renderSummary(){
+  var sec=$("sec-summary");
+  if(state.demo){ sec.hidden=true; return; }
+  var scores=MODULES.map(function(m){return {m:m,s:m.score(state[m.key])};})
+                    .filter(function(x){return x.s!=null;});
+  if(!scores.length){ sec.hidden=true; return; }
+  sec.hidden=false;
+  var overall=Math.round(scores.reduce(function(a,x){return a+x.s;},0)/scores.length);
+  var worst=scores.slice().sort(function(a,b){return a.s-b.s;})[0];
+  $("summaryVerdict").textContent="Overall grade "+gradeFromScore(overall)+
+    " ("+overall+"/100) across "+scores.length+" of 5 checks. Weakest area: "+
+    worst.m.label+" ("+gradeFromScore(worst.s)+").";
+  var top=(state.recommendations||[])[0];
+  $("summaryTopFix").textContent=top
+    ? "Fix this first: "+top.title+(top.action?" — "+top.action:"")
+    : "No ranked fixes in these results — nothing measured needs changing.";
+  $("summaryIgnore").textContent="Ignore: process-count scare numbers and "+
+    "registry/TCP \u201coptimiser\u201d tweaks. WinTune filters those placebos "+
+    "out; every real fix below is preview-first, journalled and undoable.";
 }
 function renderFiles(){
   $("fileList").innerHTML = loadedFiles.map(function(f, i){
@@ -1179,6 +1209,29 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"),function(b
     }
   });
 });
+/* ============ embedded results (one-click launcher) ============ */
+(function loadEmbedded(){
+  var emb=window.WINTUNE_EMBEDDED;
+  if(!emb || !emb.files || !emb.files.length) return;
+  state=emptyState();
+  emb.files.forEach(function(file){
+    var found=[], err=null, text=String(file.text||"");
+    try{
+      if(/\.json$/i.test(file.name) || /^\s*[{[]/.test(text)){
+        found=parseJSONFile(JSON.parse(text), file.name);
+      } else if(/\.csv$/i.test(file.name)){
+        found=parseCSVFile(text, file.name);
+      } else {
+        found=parseTextFile(text, file.name);
+      }
+    }catch(e){ err="could not parse"; }
+    loadedFiles.push({name:file.name, ok:found.length>0,
+      detail: err || (found.length?found.join(" + "):"no WinTune data found")});
+  });
+  if(!loadedFiles.some(function(f){return f.ok;})){
+    state=demoData(); loadedFiles=[];
+  }
+})();
 render();
 </script>
 </body>

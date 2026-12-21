@@ -57,6 +57,8 @@ from . import evidence as evidencemod
 from . import profiles as profilesmod
 from . import report as reportmod
 from .dashboard import render_dashboard
+from .results_dashboard import (build_results_dashboard,
+                                collect_embedded_files)
 from .io import read_boots, read_json, read_memory
 from .memory import analyse_memory
 from .network import (EXPERIMENT_PROTOCOL, MYTHS, analyse_network,
@@ -645,10 +647,40 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("process-myths",
                         help="process-count/service-disabling myths, "
                              "debunked")
+    sp = sub.add_parser("make-results",
+                        help="embed result files into dashboard.html "
+                             "-> pre-loaded WinTune-Results.html")
+    sp.add_argument("--dashboard", default="dashboard.html")
+    sp.add_argument("--out", default="WinTune-Results.html")
+    sp.add_argument("files", nargs="*",
+                    help="results.txt / audit JSON / CSV files to embed")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
     args = p.parse_args(argv)
+
+    if args.cmd == "make-results":
+        dashboard = Path(args.dashboard)
+        if not dashboard.is_file():
+            print(f"Dashboard not found: {dashboard}")
+            return 1
+        files = collect_embedded_files(args.files)
+        if not files:
+            print("No result files found to embed. Run the collectors "
+                  "(or double-click WinTune.bat) first.")
+            return 1
+        try:
+            html = build_results_dashboard(
+                dashboard.read_text(encoding="utf-8"), files)
+        except ValueError as exc:
+            print(str(exc))
+            return 1
+        Path(args.out).write_text(html, encoding="utf-8")
+        print(f"Wrote {args.out} with {len(files)} result file(s) "
+              "embedded. Open it in a browser -- your grades and "
+              "ranked fixes are already loaded. It contains your "
+              "machine details: review before sharing.")
+        return 0
 
     if args.cmd == "profile":
         return _cmd_profile(args)

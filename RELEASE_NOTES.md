@@ -1,4 +1,4 @@
-# WinTune v1.7.0 — measure, decide, apply with undo
+# WinTune v1.8.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -23,27 +23,18 @@ auto-uninstalled.
 
 ## Quickstart
 
-1. Download `WinTune-v1.7.0.zip` from the release assets and unzip it
-   (or `git clone https://github.com/Ayan1302/WinTune.git`).
-2. Open PowerShell in the folder:
+1. Install Python 3.10+ from python.org (tick "Add python.exe to
+   PATH"), download `WinTune-v1.8.0.zip` and unzip it.
+2. **Double-click `WinTune.bat`.** Read-only checks run, then your
+   results dashboard opens in your browser with grades and ranked
+   fixes already loaded. Nothing is changed or uploaded.
 
-   ```powershell
-   Set-ExecutionPolicy -Scope Process Bypass
-   .\collect-results.ps1
-   ```
+## What's new in v1.8.0
 
-3. Double-click `dashboard.html` and drag in `results.txt` (plus
-   `memory-storage-results.txt` and any `data\` audit files) to see
-   grades, charts and ranked fixes — parsed entirely in your
-   browser, nothing uploaded. Every collector is read-only; applying
-   is always a separate, reviewed step with a printed undo command.
-
-## What's new in v1.7.0
-
-- **Dashboard included:** `dashboard.html` at the repo root turns
-  collector results into grades and ranked fixes with no manual
-  analysis. Offline, client-side only, labelled synthetic demo data
-  until you drop your own files in.
+- **One-click seamless version:** no PowerShell, no execution
+  policy, no dragging results files into the dashboard. Headline
+  verdict + fix-this-first in plain English, on screen and in the
+  console. Manual collectors and drag-drop remain for advanced use.
 
 Explainer videos (horizontal and vertical) are attached to the GitHub
 release as assets; their scripts live in [`video/`](video/).

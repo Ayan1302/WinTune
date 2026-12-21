@@ -6,28 +6,25 @@ synthetic data, read-only, and shows the whole idea in two minutes.
 
 ## 0. On your Windows laptop, no git needed (5 minutes)
 
-1. On GitHub, click the green **Code** button -> **Download ZIP**, and
-   unzip it somewhere simple (e.g. `C:\WinTune`).
-2. Open **Windows PowerShell** inside that folder and run:
+1. Install Python 3.10+ from python.org (tick "Add python.exe to
+   PATH" during install).
+2. On GitHub, click the green **Code** button -> **Download ZIP**,
+   and unzip it somewhere simple (e.g. `C:\WinTune`).
+3. **Double-click `WinTune.bat`.** That's it. Read-only checks run
+   (network, memory/storage/processes, boot/startup), then your
+   results dashboard (`WinTune-Results.html`) opens in your browser
+   with grades, headline verdict and ranked fixes already loaded.
+   Nothing is applied, changed or uploaded. SmartScreen may warn
+   about a downloaded `.bat` -- More info -> Run anyway, only if it
+   came from this repo.
+4. Privacy: the results dashboard/files describe your machine
+   (file names, Wi-Fi name, process names) -- read before sharing.
 
-   ```powershell
-   Set-ExecutionPolicy -Scope Process Bypass
-   .\collect-results.ps1
-   ```
-
-3. It runs the Python tests, a read-only network audit, an idle latency
-   probe, the bufferbloat test (type `skip` to skip it) and the Python
-   analysis of your real probes, writing everything to `results.txt`.
-   Read-only: nothing is applied or changed. Requires Python 3.10+
-   from python.org ("Add python.exe to PATH" ticked).
-
-4. **See what it means:** double-click `dashboard.html` in the
-   WinTune folder and drag in `results.txt` (plus
-   `memory-storage-results.txt` from `collect-memory-storage.ps1`
-   and any `data\` audit files). Grades, charts and ranked fixes,
-   parsed entirely in your browser — nothing is uploaded. The
-   results files describe your machine (file names, Wi-Fi network
-   name, process names), so read them before sharing with anyone.
+Advanced/manual: open PowerShell in the folder,
+`Set-ExecutionPolicy -Scope Process Bypass`, run
+`.\collect-results.ps1`, `.\collect-memory-storage.ps1`,
+`.\collect-boot.ps1`, then double-click `dashboard.html` and drop
+the results files in.
 
 The PowerShell modules are standalone: dot-sourcing any one of them
 (e.g. `. .\lib\Network.ps1`) auto-loads `lib\Common.ps1` and any

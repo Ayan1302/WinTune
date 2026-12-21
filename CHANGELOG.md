@@ -7,6 +7,24 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-22
+
+### Added
+
+- **One-click seamless launcher** (`WinTune.bat` + `WinTune.ps1`):
+  download ZIP, unzip, double-click. It checks Python (clear install
+  guidance, never silent installs), runs the read-only network,
+  memory/storage/processes and boot collectors in sequence —
+  continuing past individual failures and reporting them — then
+  builds `WinTune-Results.html` (dashboard with your data embedded,
+  safely escaped) and opens it in your browser with a plain-English
+  headline: overall verdict, fix-this-first, what to ignore. No
+  PowerShell, execution-policy step, or manual file upload. No
+  apply buttons: applying stays a separate reviewed preview ->
+  journal -> undo step. Manual collectors + drag-drop dashboard
+  still work. `collect-results.ps1` gained `-SkipBufferbloat` /
+  `-SkipTests` switches; new `make-results` CLI embeds results.
+
 ## [1.7.0] - 2026-12-22
 
 ### Added

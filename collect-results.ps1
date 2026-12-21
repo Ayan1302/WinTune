@@ -14,6 +14,11 @@
 # READ-ONLY: this measures and writes result files only. It changes no
 # settings, applies nothing, and never touches Defender/firewall/Update.
 
+param(
+    [switch]$SkipBufferbloat,
+    [switch]$SkipTests
+)
+
 $ErrorActionPreference = 'Continue'
 
 $root = $PSScriptRoot
@@ -99,8 +104,10 @@ if (-not (Get-WTConfigPath)) {
 try {
     Invoke-Step 'Python version' { Invoke-WTPython @('--version') }
     Invoke-Step 'WinTune version' { Invoke-WTPython @('-m', 'wintune_next', '--version') }
-    Invoke-Step 'Python test suite (expect: OK at the end)' {
-        Invoke-WTPython @('-m', 'unittest', 'discover', '-s', 'tests')
+    if (-not $SkipTests) {
+        Invoke-Step 'Python test suite (expect: OK at the end)' {
+            Invoke-WTPython @('-m', 'unittest', 'discover', '-s', 'tests')
+        }
     }
 
     Invoke-Step 'Network audit (read-only)' {
@@ -115,7 +122,7 @@ try {
     }
 
     Write-Host ""
-    $answer = Read-Host "Bufferbloat test next: it probes idle, then asks you to start a big upload (game update / cloud backup / speed test) and press Enter. Press Enter to run it, or type skip"
+    $answer = if ($SkipBufferbloat) { 'skip' } else { Read-Host "Bufferbloat test next: it probes idle, then asks you to start a big upload (game update / cloud backup / speed test) and press Enter. Press Enter to run it, or type skip" }
     if ($answer -ne 'skip') {
         Invoke-Step 'Bufferbloat test (idle vs loaded)' {
             Invoke-WTBufferbloatTest -Count 60
