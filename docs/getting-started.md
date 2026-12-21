@@ -19,10 +19,15 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    probe, the bufferbloat test (type `skip` to skip it) and the Python
    analysis of your real probes, writing everything to `results.txt`.
    Read-only: nothing is applied or changed. Requires Python 3.10+
-   from python.org ("Add python.exe to PATH" ticked). Send
-   `results.txt` back for assessment; `data\network-audit.json`
-   contains your Wi-Fi network name and process names, so only share
-   that if you are happy to.
+   from python.org ("Add python.exe to PATH" ticked).
+
+4. **See what it means:** double-click `dashboard.html` in the
+   WinTune folder and drag in `results.txt` (plus
+   `memory-storage-results.txt` from `collect-memory-storage.ps1`
+   and any `data\` audit files). Grades, charts and ranked fixes,
+   parsed entirely in your browser — nothing is uploaded. The
+   results files describe your machine (file names, Wi-Fi network
+   name, process names), so read them before sharing with anyone.
 
 The PowerShell modules are standalone: dot-sourcing any one of them
 (e.g. `. .\lib\Network.ps1`) auto-loads `lib\Common.ps1` and any
@@ -98,7 +103,7 @@ python -m wintune_next recommend --boots data/boots.csv --memory data/memory.csv
 python -m wintune_next network-analyze --probes data/network-probes.csv \
     --audit data/network-audit.json --html network.html
 python -m wintune_next dashboard --boots data/boots.csv --memory data/memory.csv \
-    --startup data/startup.json --config wintune.json --out dashboard.html
+    --startup data/startup.json --config wintune.json --out my-dashboard.html
 ```
 
 For gaming, add your endpoints to `network.endpoints` in the config

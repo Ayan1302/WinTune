@@ -1,4 +1,4 @@
-# WinTune v1.6.1 — measure, decide, apply with undo
+# WinTune v1.7.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -23,7 +23,7 @@ auto-uninstalled.
 
 ## Quickstart
 
-1. Download `WinTune-v1.6.1.zip` from the release assets and unzip it
+1. Download `WinTune-v1.7.0.zip` from the release assets and unzip it
    (or `git clone https://github.com/Ayan1302/WinTune.git`).
 2. Open PowerShell in the folder:
 
@@ -32,8 +32,18 @@ auto-uninstalled.
    .\collect-results.ps1
    ```
 
-3. Read the report. Every collector is read-only; applying is always a
-   separate, reviewed step with a printed undo command.
+3. Double-click `dashboard.html` and drag in `results.txt` (plus
+   `memory-storage-results.txt` and any `data\` audit files) to see
+   grades, charts and ranked fixes — parsed entirely in your
+   browser, nothing uploaded. Every collector is read-only; applying
+   is always a separate, reviewed step with a printed undo command.
+
+## What's new in v1.7.0
+
+- **Dashboard included:** `dashboard.html` at the repo root turns
+  collector results into grades and ranked fixes with no manual
+  analysis. Offline, client-side only, labelled synthetic demo data
+  until you drop your own files in.
 
 Explainer videos (horizontal and vertical) are attached to the GitHub
 release as assets; their scripts live in [`video/`](video/).

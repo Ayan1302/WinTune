@@ -8,7 +8,7 @@
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.6.1** · **MIT licence** · **259 Python tests** · **CI green**
+> **v1.7.0** · **MIT licence** · **262 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
@@ -111,6 +111,18 @@ minutes on a full drive — let it finish), counts processes, and writes
 > names, folder paths, app and process names, Wi-Fi network name.
 > Read them before sharing with anyone.
 
+**Step 4 — see your results in the dashboard (no analysis needed).**
+Double-click **`dashboard.html`** in the WinTune folder — it opens in
+your browser. Drag in `results.txt`, `memory-storage-results.txt`,
+and any files from the `data\` folder (`network-audit.json`,
+`boot-audit.json`, `process-census.json`, CSVs). You get an overall
+grade, per-module A–F cards, charts, and ranked fixes in plain view.
+Everything is parsed **entirely in your browser, offline** — nothing
+is uploaded anywhere. It opens on labelled synthetic demo data until
+you drop your own files in; missing modules tell you which collector
+to run. This is the answer to "the results file is generated — now
+what?"
+
 **Just want to look first?** Pre-generated demo outputs are committed:
 [dashboard](demo/dashboard.html) ·
 [network dashboard](demo/network/network-dashboard.html) ·
@@ -123,7 +135,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 259 tests
+python -m unittest discover -s tests -v    # 262 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -264,7 +276,7 @@ mid-apply leaves a journal, not a mystery.
 | **Declarative** (`lib/Declarative.ps1`, `declarative.py`) | Desired state as code: plan/diff, journal-first apply, verified undo, drift severity | ✅ Implemented |
 | **Budgets** (`wintune_next/budgets.py`) | Performance SLOs (boot, idle RAM/CPU, jitter, bufferbloat…) with breach attribution | ✅ Implemented |
 | **Bundle / bootstrap** (`lib/Bootstrap.ps1`, `bundle.py`) | Reproducibility bundle (config + winget apps + settings); fresh-install bootstrap, dry-run default | ✅ Implemented |
-| **Dashboard** (`report.py`, `dashboard.py`) | Verdict-first offline HTML + redacted JSON reports — local files, no telemetry | ✅ Implemented; see [demo/dashboard.html](demo/dashboard.html), [demo/dashboard-v3.html](demo/dashboard-v3.html) |
+| **Dashboard** (`dashboard.html` at repo root) | Drop your collector results in, get grades/charts/ranked fixes — parsed entirely in your browser, offline, nothing uploaded | ✅ New in 1.7.0; opens on labelled synthetic demo data |
 
 Two layers, deliberately: a **Python core** (`wintune_next/`,
 stdlib-only, cross-platform, unit-tested) for statistics and planning,
@@ -298,7 +310,7 @@ Full text: [docs/safety.md](docs/safety.md).
 
 - **PowerShell validation is uneven.** The network module is
   hardware-verified on the author's laptop, and all modules run in CI
-  (PSScriptAnalyzer + Pester on Windows, 259 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 262 Python tests on Linux).
   But memory/storage/processes are new in 1.1.x and their **first real
   laptop run is still pending** — treat their first outing as a test
   flight: read-only collectors first, dry-run everything.

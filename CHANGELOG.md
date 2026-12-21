@@ -7,11 +7,27 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
+### Added
+
+- **WinTune Dashboard** (`dashboard.html` at repo root): the missing
+  "results generated — now what?" step. Double-click it, drop in
+  `results.txt`, `memory-storage-results.txt` and `data\` audit
+  files (network/boot/process JSON, CSVs), and get an overall grade,
+  per-module A-F cards, latency/memory/storage/process/boot charts
+  and ranked fixes. Parsed entirely client-side in the browser,
+  offline, nothing uploaded; opens on labelled synthetic demo data.
+  Processes parser reads both the PowerShell census block and the
+  Python category lines (de-duplicated), a total-only file no longer
+  wipes categories, and `Ranked fixes:` items with `Do:` lines are
+  surfaced as recommendations.
+
 ### Changed
 
 - Docs polish after launch: remaining "WinTune Next" user-facing
   wording renamed to WinTune (README, collectors, module headers,
-  demo output), and stale test counts updated to 259.
+  demo output), and stale test counts updated.
 
 ## [1.6.1] - 2026-12-19
 
