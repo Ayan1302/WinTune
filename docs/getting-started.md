@@ -36,7 +36,13 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    the Windows prompt and the same results dashboard reopens
    (audit is not re-run); preview and confirm again there, nothing
    changes before that second confirmation. Declining the prompt
-   changes nothing.
+   changes nothing. **Fix what's safe** (v1.13.0) batches the
+   measured, reversible fixes behind one preview + one
+   confirmation (one permission prompt for the group, per-fix
+   journals, individual + Undo-all, honest before -> after proof);
+   duplicates/relocate/startup/manual fixes are never batched. The
+   copyable **short summary** at the top is redacted (no paths,
+   usernames or IPs) and safe to share.
 4. Privacy: the results dashboard/files describe your machine
    (file names, Wi-Fi name, process names) -- read before sharing.
 

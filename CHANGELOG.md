@@ -7,6 +7,35 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-22
+
+### Added
+
+- **"Fix what's safe" one-button + before/after proof + short
+  summary (dashboard):** one combined Preview -> one confirmation
+  batches only measured, journalled, undoable fixes: DNS / home
+  profile / NIC power saving when the audit flagged them, plus
+  organising loose files in Downloads/Documents only when the
+  read-only preview scan finds some (known folders only, no custom
+  paths). Duplicates quarantine, relocate, boot/startup trims,
+  storage quarantine and manual fixes (Ethernet/5 GHz, router SQM)
+  are deliberately excluded with the reason shown -- they need a
+  human decision. Apply runs sequentially (organise first, NIC
+  last), per-fix journal, partial failures reported calmly while
+  the rest continue, individual Undo + Undo-all. Administrator
+  fixes are grouped behind one "Reopen WinTune with permission"
+  prompt; unelevated apply is refused before anything runs.
+  Before metrics are captured at preview and affected checks are
+  re-measured after apply (`measure` bridge action: DNS timing,
+  profile, NIC state, gateway jitter/loss, loose-file recount),
+  shown as plain before -> after lines that are honest about
+  measurement variance / no improvement. A concise **short
+  summary** panel (overall grade, healthy checks, top fixes
+  done/available, proof highlights) is copyable as redacted text
+  -- no paths, usernames or IP addresses. Without the bridge the
+  panel explains and copy-command stays; demo data says there is
+  nothing to fix. 363 Python tests.
+
 ## [1.12.2] - 2026-12-22
 
 ### Fixed

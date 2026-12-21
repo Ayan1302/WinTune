@@ -60,6 +60,31 @@ MAX_BODY_BYTES = 64 * 1024
 
 # The complete allowlist. Anything else is refused, always.
 ACTIONS = ("organise", "duplicates", "relocate", "network")
+# "Fix what's safe" (v1.13.0): only measured, journalled, undoable
+# fixes. Duplicates/relocate/boot/manual fixes are deliberately NOT
+# in this allowlist -- they need a human decision per folder/app.
+SAFE_FIXES = {
+    "dns": ("network", {"change": "DnsServers",
+                        "dns_servers": ["1.1.1.1", "9.9.9.9"]},
+            "Faster web-address lookup (DNS)", True),
+    "profile": ("network", {"change": "NetworkProfilePrivate"},
+                "Home network profile: Public to Private", True),
+    "nic": ("network", {"change": "NicPowerSavingOff"},
+            "Stop the network adapter napping", True),
+    "organise-downloads": ("organise", {"target": "downloads"},
+                           "Organise loose files in Downloads", False),
+    "organise-documents": ("organise", {"target": "documents"},
+                           "Organise loose files in Documents", False),
+}
+SAFE_FIX_EXCLUSIONS = [
+    "Duplicate quarantine and relocating a heavy folder are left " 
+    "out: which copies/folders matter is your decision, so they " 
+    "keep their own Preview buttons in the catalogue.",
+    "Boot/startup trims and storage quarantine are left out: they " 
+    "need you to review the specific apps/files first.",
+    "Ethernet/5 GHz and router SQM are manual fixes WinTune can " 
+    "measure but cannot click for you.",
+]
 NETWORK_CHANGES = ("DnsServers", "NetworkProfilePrivate",
                    "NicPowerSavingOff")
 UNDO_KINDS = ("storage", "relocate", "network")
@@ -455,6 +480,105 @@ class PowerShellExecutor:
                           error_code=code)
 
 
+
+_SAFE_RISK = {
+    "dns": "Low. Only name lookups change; in-game ping does not.",
+    "profile": "Low. Home network only; firewall stays on.",
+    "nic": "Low, with a brief possible Wi-Fi disconnect as the "
+           "adapter resets.",
+    "organise-downloads": "Low. Files are filed, never deleted or "
+                          "overwritten; shortcuts/subfolders untouched.",
+    "organise-documents": "Low. Files are filed, never deleted or "
+                          "overwritten; shortcuts/subfolders untouched.",
+}
+_METRIC_KEYS = ("dns_ms", "gateway_jitter_ms", "gateway_loss_pct",
+                "profile", "nic_allow_turn_off", "loose_downloads",
+                "loose_documents", "overall_grade", "healthy_checks",
+                "checked_checks")
+
+
+def _clean_metrics(raw) -> dict:
+    """Only known, scalar metrics; no paths/usernames/IPs can ride in."""
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for key in _METRIC_KEYS:
+        value = raw.get(key)
+        if isinstance(value, bool) or isinstance(value, (int, float)):
+            out[key] = value
+        elif key in ("profile", "overall_grade") \
+                and isinstance(value, str) and len(value) <= 20 \
+                and re.fullmatch(r"[A-Za-z ]+", value):
+            out[key] = value
+    return out
+
+
+def _checks_for(ids) -> set:
+    checks = set()
+    if "dns" in ids:
+        checks.add("dns")
+    if "profile" in ids:
+        checks.add("profile")
+    if "nic" in ids:
+        checks.update(("nic", "gateway"))
+    return checks
+
+
+def _fmt_num(value):
+    return f"{value:g}" if isinstance(value, (int, float)) else str(value)
+
+
+def proof_lines(before: dict, after: dict, ids) -> list:
+    """Plain before -> after, honest about variance/no improvement."""
+    lines = []
+    if "dns" in ids and before.get("dns_ms") is not None \
+            and after.get("dns_ms") is not None:
+        b, a = before["dns_ms"], after["dns_ms"]
+        verdict = ("faster" if a < b * 0.8 else
+                   "about the same in this quick re-check -- DNS "
+                   "timings vary, and menus/browsing are the test"
+                   if a <= b * 1.2 else
+                   "not faster in this quick re-check; timings vary "
+                   "and Undo is available if browsing feels worse")
+        lines.append(f"Web addresses: {_fmt_num(b)} ms -> "
+                     f"{_fmt_num(a)} ms ({verdict}).")
+    if "profile" in ids and after.get("profile"):
+        lines.append(f"Home network profile: "
+                     f"{before.get('profile') or 'Public'} -> "
+                     f"{after['profile']}.")
+    if "nic" in ids:
+        if after.get("nic_allow_turn_off") is not None:
+            lines.append("Adapter napping: "
+                         + ("allowed -> off." if before.get(
+                             "nic_allow_turn_off") else "off."))
+        b, a = before.get("gateway_jitter_ms"), \
+            after.get("gateway_jitter_ms")
+        if b is not None and a is not None:
+            verdict = ("steadier" if a < b * 0.8 else
+                       "about the same in this short re-check -- "
+                       "jitter varies minute to minute"
+                       if a <= b * 1.2 else
+                       "not steadier in this short re-check; jitter "
+                       "varies, so judge over a few games")
+            lines.append(f"Ping steadiness (jitter to router): "
+                         f"{_fmt_num(b)} ms -> {_fmt_num(a)} ms "
+                         f"({verdict}).")
+        b, a = before.get("gateway_loss_pct"), \
+            after.get("gateway_loss_pct")
+        if b is not None and a is not None:
+            lines.append(f"Packet loss to router: {_fmt_num(b)}% -> "
+                         f"{_fmt_num(a)}%.")
+    for fid, key, label in (
+            ("organise-downloads", "loose_downloads", "Downloads"),
+            ("organise-documents", "loose_documents", "Documents")):
+        if fid in ids and before.get(key) is not None \
+                and after.get(key) is not None:
+            lines.append(f"Loose files in {label}: "
+                         f"{_fmt_num(before[key])} -> "
+                         f"{_fmt_num(after[key])}.")
+    return lines
+
+
 class Bridge:
     """Session state: token, server-side plans, executor, dashboard."""
 
@@ -523,6 +647,14 @@ class Bridge:
             return self._elevate(payload)
         if action == "undo":
             return self._undo(payload)
+        if action == "fix-safe":
+            if phase == "plan":
+                return self._fix_safe_plan(payload)
+            if phase == "apply":
+                return self._fix_safe_apply(payload)
+            raise BridgeError(400, "Phase must be 'plan' or 'apply'.")
+        if action == "undo-all":
+            return self._undo_all(payload)
         if action not in ACTIONS:
             raise BridgeError(400, f"Unknown action '{action}'. "
                                    "Nothing was changed.")
@@ -537,6 +669,204 @@ class Bridge:
             return self._apply(action, payload)
         raise BridgeError(400, "Phase must be 'plan' or 'apply'.")
 
+
+
+    # -- fix what's safe (v1.13.0) --------------------------------
+    def _measure(self, checks):
+        try:
+            result = normalise_result(self.executor(
+                {"action": "measure", "phase": "plan",
+                 "params": {"checks": sorted(checks)}}))
+        except Exception:
+            return {}
+        metrics = result.get("metrics") if isinstance(result, dict) else None
+        return metrics if isinstance(metrics, dict) else {}
+
+    def _fix_safe_plan(self, payload):
+        raw = payload.get("fixes")
+        if not isinstance(raw, list) or not raw:
+            raise BridgeError(400, "No safe fixes were offered. "
+                                   "Nothing was changed.")
+        ids = []
+        for item in raw:
+            fid = item.get("id") if isinstance(item, dict) else item
+            if fid not in SAFE_FIXES:
+                raise BridgeError(
+                    400, "That fix is not in the safe list, so "
+                         "WinTune will not batch it. Use its own "
+                         "Preview button instead. Nothing was changed.")
+            if fid not in ids:
+                ids.append(fid)
+        # Organise first, NIC last (adapter reset may disconnect).
+        order = ["organise-downloads", "organise-documents",
+                 "profile", "dns", "nic"]
+        ids.sort(key=order.index)
+        before = _clean_metrics(payload.get("before"))
+        checks = _checks_for(ids)
+        measured = self._measure(checks) if checks else {}
+        before.update({k: v for k, v in measured.items()
+                       if v is not None})
+        fixes, excluded = [], []
+        for fid in ids:
+            action, params, title, needs_admin = SAFE_FIXES[fid]
+            result = normalise_result(self.executor(
+                {"action": action, "phase": "plan",
+                 "params": dict(params)}))
+            summary = result.get("summary") or {}
+            if not result.get("ok", True):
+                excluded.append({"id": fid, "title": title,
+                                 "message": result.get("message")})
+                continue
+            if action == "organise" and not summary.get("count"):
+                excluded.append({"id": fid, "title": title,
+                                 "message": "Already tidy -- no loose "
+                                            "files found, so nothing "
+                                            "to do."})
+                continue
+            if fid.startswith("organise-"):
+                key = "loose_downloads" if fid.endswith("downloads") \
+                    else "loose_documents"
+                before[key] = summary.get("count")
+            fixes.append({"id": fid, "action": action,
+                          "params": dict(params), "title": title,
+                          "needs_admin": needs_admin,
+                          "summary": summary,
+                          "plan": result.get("plan"),
+                          "message": result.get("message"),
+                          "risk": _SAFE_RISK[fid],
+                          "undo": "Undo button after applying; "
+                                  "journal written first."})
+        requires_admin = any(f["needs_admin"] for f in fixes) \
+            and not self.elevated
+        plan_id = None
+        if fixes:
+            plan_id = secrets.token_urlsafe(24)
+            with self._lock:
+                self._prune_plans()
+                self._plans[plan_id] = {
+                    "action": "fix-safe", "fixes": fixes,
+                    "before": before,
+                    "expires": time.monotonic() + PLAN_TTL_SECONDS}
+        public = [{k: v for k, v in f.items() if k != "plan"}
+                  for f in fixes]
+        return {"ok": True, "plan_id": plan_id, "fixes": public,
+                "excluded": excluded,
+                "exclusions": SAFE_FIX_EXCLUSIONS,
+                "before": before,
+                "requires_admin": requires_admin,
+                "can_elevate": self.relaunch_elevated is not None,
+                "message": (
+                    "Preview only -- nothing has changed. "
+                    + (f"{len(fixes)} safe fix(es) are ready to apply "
+                       "together, each with its own undo journal."
+                       if fixes else
+                       "No safe fixes need applying right now.")
+                    + (" Some need administrator permission: reopen "
+                       "WinTune with permission once, then preview "
+                       "again." if requires_admin else ""))}
+
+    def _fix_safe_apply(self, payload):
+        if payload.get("confirm") is not True:
+            raise BridgeError(400, "Applying the safe fixes needs "
+                                   "your explicit confirmation after "
+                                   "seeing the preview. Nothing was "
+                                   "changed.")
+        plan_id = payload.get("plan_id")
+        with self._lock:
+            self._prune_plans()
+            peek = self._plans.get(plan_id) \
+                if isinstance(plan_id, str) else None
+            if (peek is not None and peek["action"] == "fix-safe"
+                    and not self.elevated
+                    and any(f["needs_admin"] for f in peek["fixes"])):
+                return self._admin_refusal()
+            stored = self._plans.pop(plan_id, None) \
+                if isinstance(plan_id, str) else None
+        if stored is None or stored["action"] != "fix-safe":
+            raise BridgeError(400, "That preview has expired or was "
+                                   "already used. Preview again -- "
+                                   "nothing was changed.")
+        results = []
+        for fix in stored["fixes"]:
+            try:
+                result = normalise_result(self.executor(
+                    {"action": fix["action"], "phase": "apply",
+                     "params": fix["params"], "plan": fix["plan"]}))
+            except BridgeError as exc:
+                result = exc.payload()
+            except Exception as exc:  # keep going, hide nothing
+                message, code = calm_error(exc)
+                result = {"ok": False, "message": message,
+                          "details": str(exc), "error_code": code}
+            result.setdefault("ok", True)
+            results.append({"id": fix["id"], "title": fix["title"],
+                            "ok": bool(result.get("ok")),
+                            "message": result.get("message"),
+                            "details": result.get("details"),
+                            "journal_path": result.get("journal_path"),
+                            "undo_kind": result.get("undo_kind"),
+                            "count": result.get("count")})
+        ids = [f["id"] for f in stored["fixes"]]
+        after = self._measure(_checks_for(ids)) if ids else {}
+        # Loose-file after-counts come from a fresh read-only plan.
+        for fid in ids:
+            if fid.startswith("organise-"):
+                action, params, _, _ = SAFE_FIXES[fid]
+                try:
+                    again = normalise_result(self.executor(
+                        {"action": action, "phase": "plan",
+                         "params": dict(params)}))
+                    key = "loose_downloads" if fid.endswith("downloads") \
+                        else "loose_documents"
+                    after[key] = (again.get("summary") or {}).get("count")
+                except Exception:
+                    pass
+        proof = proof_lines(stored["before"], after, ids)
+        done = [r for r in results if r["ok"]]
+        failed = [r for r in results if not r["ok"]]
+        summary = [f"Safe fixes: {len(done)} of {len(results)} done."]
+        summary += [f"Done: {r['title']}." for r in done]
+        summary += [f"Not done: {r['title']} -- see its message; "
+                    "the others were not affected." for r in failed]
+        summary += proof
+        return {"ok": True, "results": results, "before": stored["before"],
+                "after": after, "proof": proof,
+                "summary_lines": summary,
+                "message": " ".join(summary)}
+
+    def _undo_all(self, payload):
+        if payload.get("confirm") is not True:
+            raise BridgeError(400, "Undo-all needs your explicit "
+                                   "confirmation. Nothing was changed.")
+        items = payload.get("items")
+        if not isinstance(items, list) or not items:
+            raise BridgeError(400, "Nothing to undo.")
+        results = []
+        for item in reversed(items):
+            if not isinstance(item, dict):
+                continue
+            kind = item.get("kind")
+            if kind not in UNDO_KINDS:
+                results.append({"ok": False, "title": item.get("title"),
+                                "message": "Unknown undo type."})
+                continue
+            journal = validate_journal_path(
+                item.get("journal_path"), self.work_dir)
+            if kind == "network" and not self.elevated:
+                refusal = self._admin_refusal()
+                refusal["title"] = item.get("title")
+                results.append(refusal)
+                continue
+            result = normalise_result(self.executor(
+                {"action": "undo", "phase": "apply",
+                 "params": {"kind": kind, "journal_path": journal}}))
+            result.setdefault("ok", True)
+            result["title"] = item.get("title")
+            results.append(result)
+        return {"ok": True, "results": results,
+                "message": "Undo finished: "
+                           f"{sum(1 for r in results if r.get('ok'))} "
+                           f"of {len(results)} undone."}
 
     def _annotate_admin(self, result: dict) -> dict:
         """Network preview: warn calmly *before* Apply if this

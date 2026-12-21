@@ -298,6 +298,79 @@ function Invoke-WTBridgeNetwork {
               message = "Done: $what Re-run the network check to prove it helped; Undo restores the previous setting." }
 }
 
+
+function Invoke-WTBridgeMeasure {
+    <# Read-only before/after proof metrics (v1.13.0). Only the
+       requested checks run; failures yield $null, never a guess.
+       No paths, usernames or IP addresses leave this function. #>
+    param($Req)
+    $checks = @($Req.params.checks | ForEach-Object { [string]$_ })
+    $metrics = @{}
+    if ($checks -contains 'dns') {
+        $times = @()
+        foreach ($i in 1..5) {
+            try {
+                $sw = [System.Diagnostics.Stopwatch]::StartNew()
+                Resolve-DnsName -Name 'one.one.one.one' -Type A `
+                    -DnsOnly -ErrorAction Stop | Out-Null
+                $sw.Stop(); $times += $sw.Elapsed.TotalMilliseconds
+            } catch { }
+        }
+        $metrics.dns_ms = if ($times.Count) {
+            [math]::Round((Get-WTMedian ([double[]]$times)), 1)
+        } else { $null }
+    }
+    if ($checks -contains 'profile') {
+        try {
+            $metrics.profile = [string](
+                Get-NetConnectionProfile -ErrorAction Stop |
+                Select-Object -First 1).NetworkCategory
+        } catch { $metrics.profile = $null }
+    }
+    if ($checks -contains 'nic') {
+        try {
+            $active = Get-NetAdapter -ErrorAction Stop |
+                Where-Object Status -eq 'Up' | Select-Object -First 1
+            $pm = Get-NetAdapterPowerManagement -Name $active.Name `
+                -ErrorAction SilentlyContinue
+            $metrics.nic_allow_turn_off = if ($pm) {
+                ConvertTo-WTNicAllowTurnOff `
+                    $pm.AllowComputerToTurnOffDevice
+            } else { $null }
+        } catch { $metrics.nic_allow_turn_off = $null }
+    }
+    if ($checks -contains 'gateway') {
+        $metrics.gateway_jitter_ms = $null
+        $metrics.gateway_loss_pct = $null
+        try {
+            $cfg = Get-NetIPConfiguration -ErrorAction Stop |
+                Where-Object { $_.IPv4DefaultGateway } |
+                Select-Object -First 1
+            $gateway = [string]$cfg.IPv4DefaultGateway.NextHop
+            $times = @(); $sent = 10
+            foreach ($i in 1..$sent) {
+                $reply = Test-Connection -ComputerName $gateway `
+                    -Count 1 -ErrorAction SilentlyContinue
+                if ($reply) {
+                    $times += [double]$reply.ResponseTime
+                }
+            }
+            if ($times.Count -ge 2) {
+                $diffs = @()
+                for ($i = 1; $i -lt $times.Count; $i++) {
+                    $diffs += [math]::Abs($times[$i] - $times[$i-1])
+                }
+                $metrics.gateway_jitter_ms = [math]::Round(
+                    ($diffs | Measure-Object -Average).Average, 1)
+                $metrics.gateway_loss_pct = [math]::Round(
+                    100.0 * ($sent - $times.Count) / $sent, 1)
+            }
+        } catch { }
+    }
+    return @{ ok = $true; metrics = $metrics
+              message = 'Measured read-only for before/after proof.' }
+}
+
 function Invoke-WTBridgeUndo {
     param($Req)
     $kind = [string]$Req.params.kind
@@ -322,6 +395,7 @@ try {
         'relocate' { Invoke-WTBridgeRelocate $req }
         'network' { Invoke-WTBridgeNetwork $req }
         'undo' { Invoke-WTBridgeUndo $req }
+        'measure' { Invoke-WTBridgeMeasure $req }
         default {
             @{ ok = $false
                message = "Unknown action '$($req.action)'. Nothing was changed." }

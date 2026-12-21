@@ -1,4 +1,4 @@
-# WinTune v1.12.2 — measure, decide, apply with undo
+# WinTune v1.13.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -32,9 +32,29 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.12.2.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.13.0.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.13.0
+
+- **Fix what's safe, in one click:** the dashboard batches only
+  measured, reversible fixes behind one preview + one confirmation
+  -- DNS / home profile / adapter napping when flagged, plus filing
+  loose files in Downloads/Documents when found. Each fix keeps its
+  own undo journal (individual Undo + Undo-all), administrator
+  fixes share one Windows permission prompt, and partial failures
+  are reported calmly while the rest continue. Duplicates,
+  relocating folders, startup trims and manual fixes are never
+  batched -- those need your decision.
+- **Before/after proof:** affected checks are re-measured after
+  applying and shown plainly ("Web addresses: 68 ms -> 9 ms",
+  "Loose files in Downloads: 2,316 -> 0"), honestly labelled when
+  timings vary or do not improve.
+- **Short summary:** a concise, copyable summary at the top of the
+  dashboard -- grade, healthy checks, fixes done/available, proof
+  -- with no paths, usernames or IP addresses, safe to share.
+  363 Python tests.
 
 ## What's new in v1.12.2
 

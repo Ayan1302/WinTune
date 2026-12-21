@@ -178,6 +178,9 @@ svg.chart{width:100%;height:auto;display:block}
 .bridge-btn.secondary{background:var(--chip);color:var(--ink);border-color:var(--line)}
 .bridge-btn[disabled]{opacity:.55}
 .bridge-result{margin-top:10px;font-size:13.5px;color:var(--muted);white-space:pre-wrap}
+.short-summary{white-space:pre-line;font-size:15px;line-height:1.55}
+.fix-safe-list{margin:10px 0;padding-left:20px;color:var(--muted);font-size:14px}
+.fix-safe-list b{color:var(--ink)}
 .bridge-result .preview{font-family:monospace;font-size:12px;max-height:160px;overflow:auto}
 .bridge-panel details{margin-top:10px;font-size:13px;color:var(--muted)}
 
@@ -224,12 +227,21 @@ footer a{padding:6px 0;display:inline-block}
     <input type="file" id="fileInput" hidden multiple accept=".json,.txt,.csv,.log,application/json,text/plain,text/csv">
   </div>
 
-  <section id="sec-summary" hidden>
+  <section id="sec-summary">
     <div class="panel" style="padding:18px 20px;margin:14px 0">
-      <h2 style="margin:0 0 6px">Your headline result</h2>
-      <p id="summaryVerdict" style="margin:4px 0"></p>
-      <p id="summaryTopFix" style="margin:4px 0"></p>
-      <p id="summaryIgnore" style="margin:4px 0;color:var(--muted)"></p>
+      <h2 style="margin:0 0 6px">Short summary</h2>
+      <div class="short-summary" id="shortSummary" aria-live="polite"></div>
+      <p id="summaryIgnore" style="margin:8px 0;color:var(--muted)"></p>
+      <button class="btn" type="button" id="copySummaryBtn">Copy short summary (safe to share)</button>
+      <p class="note" style="margin-top:8px">The copied summary has grades and fix names only &mdash; no file paths, usernames or IP addresses.</p>
+    </div>
+  </section>
+
+  <section id="sec-fix-safe">
+    <div class="panel" style="padding:18px 20px;margin:14px 0">
+      <h2 style="margin:0 0 6px">Fix what&rsquo;s safe</h2>
+      <p class="note">One preview, one confirmation: WinTune batches only measured, reversible fixes (DNS / home profile / adapter napping when your audit flagged them, plus filing loose files in Downloads/Documents if any are found). Each fix keeps its own undo journal, and you get before &rarr; after proof. Duplicates, relocating folders, startup trims and manual fixes are deliberately left out &mdash; those need your decision, so they keep their own cards below.</p>
+      <div id="fixSafeBody" aria-live="polite"></div>
     </div>
   </section>
 
@@ -1107,6 +1119,7 @@ function summarizeCards(s, cards){
 var state = demoData();
 var loadedFiles = [];   /* {name, ok, detail} */
 var recFilter = "all";
+var fixSafeState = { planId:null, results:null, proof:[], summaryLines:[] };
 
 function stat(b, s){ return '<div class="stat"><b>'+esc(b)+'</b><span>'+esc(s)+'</span></div>'; }
 function barsHTML(rows){
@@ -1132,28 +1145,254 @@ function render(){
     $("modeText").textContent = "Your audit — "+n+" file"+(n===1?"":"s")+" loaded, parsed locally";
   }
   renderFiles(); renderSummary(); renderHero(); renderNetwork(); renderMemory();
-  renderStorage(); renderProcesses(); renderBoot(); renderRecs();
+  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe();
+}
+function redactSummaryText(text){
+  return String(text || "")
+    .replace(/[A-Za-z]:\\[^\s"']+/g, "[path removed]")
+    .replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, "[address removed]")
+    .replace(/[A-Za-z]:\\Users\\[^\\\s]+/gi, "[user removed]");
+}
+function shortSummaryText(){
+  var cards = buildIssueCards(state);
+  var summary = summarizeCards(state, cards);
+  var lines = [];
+  if(state.demo) lines.push("WinTune short summary (demo data, not a real PC):");
+  else lines.push("WinTune short summary:");
+  if(summary.overall != null){
+    lines.push("Overall grade " + gradeFromScore(summary.overall) +
+      " (" + summary.overall + "/100). " + summary.healthy + " of " +
+      summary.checked + " checks healthy.");
+  } else lines.push("No checks measured yet.");
+  lines.push(summary.headline + ".");
+  var available = cards.filter(function(c){
+    return c.who === "wintune" && c.severity !== "ignore"; });
+  if(fixSafeState.results){
+    var done = fixSafeState.results.filter(function(r){ return r.ok; });
+    lines.push("Safe fixes done: " + done.length + " of " +
+      fixSafeState.results.length +
+      (done.length ? " (" + done.map(function(r){
+        return r.title; }).join("; ") + ")" : "") + ".");
+    fixSafeState.proof.forEach(function(line){ lines.push(line); });
+  } else if(available.length){
+    lines.push("Fix this first: " + available[0].title + ".");
+    lines.push("Top safe fixes available: " + available.slice(0, 3)
+      .map(function(c){ return c.title; }).join("; ") + ".");
+  } else {
+    lines.push("No safe fixes are waiting.");
+  }
+  var manual = cards.filter(function(c){
+    return c.who === "you" && c.severity !== "ignore"; });
+  if(manual.length) lines.push("Needs a human decision: " +
+    manual.slice(0, 2).map(function(c){ return c.title; }).join("; ") + ".");
+  lines.push("Every WinTune fix is preview-first, journalled and undoable; nothing is auto-deleted.");
+  return redactSummaryText(lines.join("\n"));
 }
 function renderSummary(){
-  var sec=$("sec-summary");
-  if(state.demo){ sec.hidden=true; return; }
-  var scores=MODULES.map(function(m){return {m:m,s:m.score(state[m.key])};})
-                    .filter(function(x){return x.s!=null;});
-  if(!scores.length){ sec.hidden=true; return; }
-  sec.hidden=false;
-  var overall=Math.round(scores.reduce(function(a,x){return a+x.s;},0)/scores.length);
-  var worst=scores.slice().sort(function(a,b){return a.s-b.s;})[0];
-  $("summaryVerdict").textContent="Overall grade "+gradeFromScore(overall)+
-    " ("+overall+"/100) across "+scores.length+" of 5 checks. Weakest area: "+
-    worst.m.label+" ("+gradeFromScore(worst.s)+").";
-  var top=(state.recommendations||[])[0];
-  $("summaryTopFix").textContent=top
-    ? "Fix this first: "+top.title+(top.action?" — "+top.action:"")
-    : "No ranked fixes in these results — nothing measured needs changing.";
-  $("summaryIgnore").textContent="Ignore: process-count scare numbers and "+
-    "registry/TCP ‘optimiser’ tweaks. WinTune filters those placebos "+
-    "out; every real fix below is preview-first, journalled and undoable.";
+  $("shortSummary").textContent = shortSummaryText();
+  $("summaryIgnore").textContent = "Ignore: process-count scare numbers and " +
+    "registry/TCP ‘optimiser’ tweaks. WinTune filters those placebos out.";
+  var btn = $("copySummaryBtn");
+  if(btn && !btn.getAttribute("data-wired")){
+    btn.setAttribute("data-wired", "1");
+    btn.addEventListener("click", function(){
+      copyText(shortSummaryText(), btn,
+        "Copy short summary (safe to share)");
+    });
+  }
 }
+function safeFixCandidates(){
+  var cards = buildIssueCards(state);
+  var ids = [];
+  function has(id){ return cards.some(function(c){
+    return c.id === id && c.who === "wintune" &&
+      c.severity !== "ignore"; }); }
+  if(has("dns-slow")) ids.push("dns");
+  if(has("network-profile-public")) ids.push("profile");
+  if(has("nic-power-saving")) ids.push("nic");
+  /* Organiser inclusion is decided by the read-only preview scan:
+     known folders only, included only if loose files are found. */
+  ids.push("organise-downloads", "organise-documents");
+  return ids;
+}
+function safeFixBeforeMetrics(){
+  var n = state.network || {};
+  var gw = gatewayOf(n) || {};
+  var summary = summarizeCards(state, buildIssueCards(state));
+  return { dns_ms: n.dnsMs != null ? n.dnsMs : null,
+    gateway_jitter_ms: gw.jitter != null ? gw.jitter : null,
+    gateway_loss_pct: gw.loss != null ? gw.loss : null,
+    profile: n.profile || null,
+    nic_allow_turn_off: n.nicAllowTurnOff != null
+      ? !!n.nicAllowTurnOff : null,
+    overall_grade: summary.overall != null
+      ? gradeFromScore(summary.overall) : null,
+    healthy_checks: summary.healthy,
+    checked_checks: summary.checked };
+}
+function renderFixSafe(){
+  var body = $("fixSafeBody");
+  if(!body || fixSafeState.results) return;
+  if(state.demo){
+    body.innerHTML = '<p class="note">This is demo data, so there is ' +
+      'nothing to fix here. Run WinTune.exe on the real PC and this ' +
+      'button appears with your measured fixes.</p>';
+    return;
+  }
+  if(!window.WINTUNE_BRIDGE){
+    body.innerHTML = '<p class="note">Buttons need WinTune.exe / ' +
+      'WinTune.bat to open this page (it serves the dashboard locally ' +
+      'with a one-time token). Opened as a plain file, this page ' +
+      'changes nothing. Advanced option: copy a preview command from ' +
+      'a fix card below, review it, then decide.</p>';
+    return;
+  }
+  body.innerHTML = '<button class="bridge-btn" type="button" ' +
+    'data-fix-safe-preview>Preview safe fixes (changes nothing)</button>' +
+    '<div class="bridge-result" id="fixSafeResult" aria-live="polite"></div>';
+}
+function fixSafeResultHTML(res){
+  var html = '<p>' + esc(res.message || "") + '</p>';
+  if(res.fixes && res.fixes.length){
+    html += '<ul class="fix-safe-list">' + res.fixes.map(function(f){
+      var sm = f.summary || {};
+      return '<li><b>' + esc(f.title) + '</b> — ' +
+        esc(sm.count != null ? sm.count + ' item(s)' : '') +
+        (sm.destination ? ', ' + esc(sm.destination) : '') +
+        '<br>Risk: ' + esc(f.risk || '') + ' Undo: ' +
+        esc(f.undo || '') + '</li>';
+    }).join("") + '</ul>';
+  }
+  if(res.excluded && res.excluded.length){
+    html += '<p class="note">Left out: ' + res.excluded.map(function(e){
+      return esc(e.title) + ' (' + esc(e.message || '') + ')';
+    }).join('; ') + '</p>';
+  }
+  if(res.exclusions){
+    html += '<details><summary>Advanced: why some fixes are never batched</summary><p>' +
+      res.exclusions.map(esc).join('<br>') + '</p></details>';
+  }
+  return html;
+}
+document.addEventListener("click", function(ev){
+  var btn = ev.target.closest ? ev.target.closest(
+    "[data-fix-safe-preview],[data-fix-safe-apply]," +
+    "[data-fix-safe-elevate],[data-fix-safe-undo]," +
+    "[data-fix-safe-undo-all]") : null;
+  if(!btn || !window.WINTUNE_BRIDGE) return;
+  var result = $("fixSafeResult");
+  function fail(err){
+    btn.disabled = false;
+    if(result) result.textContent = "Could not reach WinTune on " +
+      "this PC. Is the WinTune window still open? Nothing was " +
+      "changed. (" + err + ")";
+  }
+  if(btn.hasAttribute("data-fix-safe-preview")){
+    btn.disabled = true;
+    if(result) result.textContent =
+      "Scanning read-only and building one combined preview…";
+    bridgeCall({action:"fix-safe", phase:"plan",
+      fixes:safeFixCandidates(), before:safeFixBeforeMetrics()})
+      .then(function(res){
+        btn.disabled = false;
+        if(!result) return;
+        result.innerHTML = fixSafeResultHTML(res);
+        if(res.plan_id && res.fixes && res.fixes.length &&
+           !res.requires_admin){
+          fixSafeState.planId = res.plan_id;
+          result.innerHTML += '<button class="bridge-btn" type="button" ' +
+            'data-fix-safe-apply>Apply these safe fixes</button>';
+        } else if(res.requires_admin && res.can_elevate){
+          result.innerHTML += '<button class="bridge-btn" type="button" ' +
+            'data-fix-safe-elevate>Reopen WinTune with permission</button>' +
+            '<p class="note">One Windows permission prompt covers ' +
+            'all of these; you preview and confirm again after ' +
+            'reopening. Nothing has changed.</p>';
+        }
+      }, fail);
+  } else if(btn.hasAttribute("data-fix-safe-apply")){
+    if(!window.confirm("Apply these safe fixes exactly as previewed? " +
+      "Each writes its own undo journal first, and Undo buttons " +
+      "will appear here.")) return;
+    btn.disabled = true;
+    if(result) result.textContent = "Applying one by one, " +
+      "journal-first, then re-measuring for before/after proof…";
+    bridgeCall({action:"fix-safe", phase:"apply", confirm:true,
+      plan_id:fixSafeState.planId}).then(function(res){
+        btn.disabled = false;
+        fixSafeState.results = res.results || [];
+        fixSafeState.proof = res.proof || [];
+        fixSafeState.summaryLines = res.summary_lines || [];
+        if(result){
+          var html = '<p><b>Short summary</b></p><div class="short-summary">' +
+            esc((res.summary_lines || []).join("\n")) + '</div>';
+          html += '<ul class="fix-safe-list">' +
+            fixSafeState.results.map(function(r, i){
+              return '<li><b>' + esc(r.title) + '</b>: ' +
+                esc(r.ok ? "done" : "not done") + ' — ' +
+                esc(r.message || '') +
+                (r.ok && r.journal_path
+                  ? ' <button class="bridge-btn secondary" type="button" ' +
+                    'data-fix-safe-undo="' + i + '">Undo this one</button>'
+                  : '') + '</li>';
+            }).join("") + '</ul>';
+          if(fixSafeState.results.some(function(r){
+              return r.ok && r.journal_path; })){
+            html += '<button class="bridge-btn secondary" type="button" ' +
+              'data-fix-safe-undo-all>Undo all safe fixes</button>';
+          }
+          result.innerHTML = html;
+        }
+        renderSummary();
+      }, fail);
+  } else if(btn.hasAttribute("data-fix-safe-elevate")){
+    if(!window.confirm("Some safe fixes need administrator " +
+      "permission. WinTune will reopen asking Windows once -- " +
+      "nothing changes until you preview and confirm again. " +
+      "Continue?")) return;
+    btn.disabled = true;
+    bridgeCall({action:"elevate", phase:"apply", confirm:true})
+      .then(function(res){
+        btn.disabled = false;
+        if(result) result.textContent = res.message || "";
+      }, fail);
+  } else if(btn.hasAttribute("data-fix-safe-undo")){
+    var item = fixSafeState.results[
+      Number(btn.getAttribute("data-fix-safe-undo"))];
+    if(!item || !window.confirm("Undo this fix and put it back?")) return;
+    btn.disabled = true;
+    bridgeCall({action:"undo", phase:"apply", confirm:true,
+      kind:item.undo_kind, journal_path:item.journal_path})
+      .then(function(res){
+        btn.disabled = false;
+        if(res.ok){ item.ok = false; btn.hidden = true; }
+        if(result) result.insertAdjacentHTML("beforeend",
+          '<p>' + esc(item.title) + ': ' + esc(res.message || '') + '</p>');
+        renderSummary();
+      }, fail);
+  } else if(btn.hasAttribute("data-fix-safe-undo-all")){
+    if(!window.confirm("Undo all safe fixes and put everything back?")) return;
+    btn.disabled = true;
+    var items = fixSafeState.results.filter(function(r){
+      return r.ok && r.journal_path; }).map(function(r){
+        return {title:r.title, kind:r.undo_kind,
+                journal_path:r.journal_path}; });
+    bridgeCall({action:"undo-all", phase:"apply", confirm:true,
+      items:items}).then(function(res){
+        btn.disabled = false;
+        (res.results || []).forEach(function(r){
+          if(r.ok) fixSafeState.results.forEach(function(orig){
+            if(orig.title === r.title) orig.ok = false; });
+        });
+        if(result) result.insertAdjacentHTML("beforeend",
+          '<p>' + esc(res.message || '') + '</p><ul class="fix-safe-list">' +
+          (res.results || []).map(function(r){
+            return '<li>' + esc(r.title || '') + ': ' +
+              esc(r.message || '') + '</li>'; }).join("") + '</ul>');
+        renderSummary();
+      }, fail);
+  }
+});
 function renderFiles(){
   $("fileList").innerHTML = loadedFiles.map(function(f, i){
     return '<span class="filechip'+(f.ok?"":" err")+'">'+esc(f.name)+

@@ -35,6 +35,32 @@ itself and lets the page ask politely:
    you close the WinTune window. Keep that window open while using
    the buttons.
 
+## Fix what's safe + before/after proof + short summary (v1.13.0)
+
+The dashboard top has a **short summary** (grade, healthy checks,
+top fixes, proof) with a copy button; the copied text is redacted
+-- no paths, usernames or IP addresses.
+
+**Fix what's safe** batches only measured, journalled, undoable
+fixes behind one combined preview + one confirmation: DNS / home
+profile / NIC power saving when the audit flagged them, and filing
+loose files in Downloads/Documents only when the read-only preview
+scan finds some. The server-side allowlist is exactly those five;
+duplicates quarantine, relocate, boot/startup trims, storage
+quarantine and manual fixes (Ethernet/5 GHz, SQM) are excluded
+with the reason shown, because they need a human decision. Apply
+is sequential (organise first, NIC last), each fix keeps its own
+journal, partial failures are reported per fix while the rest
+continue, and there are individual Undo buttons plus Undo-all.
+Administrator fixes share one "Reopen WinTune with permission"
+prompt; without elevation nothing in the batch applies. Before
+metrics are captured at preview; after applying, affected checks
+are re-measured read-only (DNS timing, profile, NIC state, gateway
+jitter/loss, loose-file recount) and shown as plain before ->
+after lines, honestly labelled when timings vary or do not
+improve. The combined plan is server-side, single-use and expires
+like every other plan.
+
 Open `dashboard.html` / `WinTune-Results.html` as a plain file
 instead (demo data, drag-drop, GitHub Pages) and there are **no
 buttons** — the page can change nothing, and cards offer the
@@ -59,7 +85,9 @@ No. Four independent reasons, any one of which is enough:
   A malicious page in another tab cannot call the API.
 - **There is no "run a command" button to abuse.** The API only
   accepts an allowlist: organise, duplicates, relocate, the three
-  network fixes (DNS / profile / NIC), and undo-by-journal.
+  network fixes (DNS / profile / NIC), undo-by-journal, the
+  read-only `measure` proof check, and `fix-safe`/`undo-all`
+  (whose fix list is itself allowlisted to the five safe fixes).
   Parameters are validated server-side (DNS must be real IPs,
   drive roots and system/app/game folders refused), then validated
   again by the same PowerShell `lib/` safety checks the menu uses.
