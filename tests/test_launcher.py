@@ -81,7 +81,13 @@ class LauncherFileTests(unittest.TestCase):
         self.assertIn("Fix this first", self.dash)
         # Manual drag-drop still works.
         self.assertIn("handleFiles", self.dash)
-        self.assertNotIn("fetch(", self.dash)
+        # v1.12.0 bridge: exactly one fetch, only to the local
+        # token-authenticated bridge API; no upload path otherwise.
+        self.assertEqual(self.dash.count("fetch("), 1)
+        self.assertIn("fetch(window.WINTUNE_BRIDGE.api", self.dash)
+        self.assertIn('"X-WinTune-Token": window.WINTUNE_BRIDGE.token',
+                      self.dash)
+        self.assertNotIn("XMLHttpRequest", self.dash)
 
 
 if __name__ == "__main__":

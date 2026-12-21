@@ -171,6 +171,16 @@ svg.chart{width:100%;height:auto;display:block}
   padding:10px 12px;font-family:"JetBrains Mono",monospace;font-size:12.5px;white-space:pre-wrap;word-break:break-all;line-height:1.7}
 .copy{flex:none;border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:10px;padding:0 14px;font-weight:600;font-size:13px;min-height:40px}
 .copy:hover{border-color:var(--accent)}
+.bridge-panel{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--chip)}
+.bridge-panel .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bridge-panel input,.bridge-panel select{flex:1 1 180px;min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg,var(--chip));color:var(--ink)}
+.bridge-btn{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:10px;padding:0 16px;font-weight:700;font-size:13px;min-height:40px}
+.bridge-btn.secondary{background:var(--chip);color:var(--ink);border-color:var(--line)}
+.bridge-btn[disabled]{opacity:.55}
+.bridge-result{margin-top:10px;font-size:13.5px;color:var(--muted);white-space:pre-wrap}
+.bridge-result .preview{font-family:monospace;font-size:12px;max-height:160px;overflow:auto}
+.bridge-panel details{margin-top:10px;font-size:13px;color:var(--muted)}
+
 footer{margin-top:38px;padding-top:18px;border-top:1px solid var(--line);color:var(--faint);font-size:13px;
   display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:space-between}
 footer a{padding:6px 0;display:inline-block}
@@ -233,7 +243,7 @@ footer a{padding:6px 0;display:inline-block}
   </div>
 
   <section id="sec-recs">
-    <div class="sec-head"><h2>What to do, calmly</h2><span class="sub">Every finding as a plain-English card: what&rsquo;s wrong, why it matters, how to fix it, who fixes it, and the risk + undo. Nothing here changes your PC &mdash; WinTune fixes start as a copied preview command you review first.</span></div>
+    <div class="sec-head"><h2>What to do, calmly</h2><span class="sub">Every finding as a plain-English card: what&rsquo;s wrong, why it matters, how to fix it, who fixes it, and the risk + undo. WinTune fixes start as a plan you review first: use the Preview/Apply buttons when WinTune opened this page, or copy the advanced preview command.</span></div>
     <div class="calm-summary" id="calmSummary" aria-live="polite"></div>
     <div class="filters" id="recFilters" role="group" aria-label="Filter cards by module"></div>
     <div class="cards" id="recList"></div>
@@ -241,7 +251,7 @@ footer a{padding:6px 0;display:inline-block}
 
 
   <section id="sec-catalogue">
-    <div class="sec-head"><h2>What WinTune can fix</h2><span class="sub">The full catalogue, shown whether or not your audit triggered it: what each fix does, how it happens, who does it, and the risk + undo. This page never changes your PC &mdash; WinTune fixes start as a plan you review, and file actions only move anything after you type APPLY in WinTune.exe / WinTune.bat.</span></div>
+    <div class="sec-head"><h2>What WinTune can fix</h2><span class="sub">The full catalogue, shown whether or not your audit triggered it: what each fix does, how it happens, who does it, and the risk + undo. When WinTune.exe / WinTune.bat opened this page, fix cards get buttons: Preview plan &rarr; read the summary &rarr; Apply &rarr; Undo, no PowerShell needed. Opened as a plain file, this page never changes your PC &mdash; copy the advanced command instead. Either way every fix starts as a plan you review.</span></div>
     <div class="filters" id="catFilters" role="group" aria-label="Filter fix catalogue by area">
       <button type="button" class="fbtn" aria-pressed="true" data-cat-filter="All">All</button>
       <button type="button" class="fbtn" data-cat-filter="Network">Network</button>
@@ -253,7 +263,7 @@ footer a{padding:6px 0;display:inline-block}
     </div>
     <div class="cards" id="catalogueList">
       <article class="card catalogue-card" data-cat="Network">
-        <h4>DNS servers</h4>
+        <h4 data-bridge-action="network:DnsServers">DNS servers</h4>
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Switches name-lookup to a faster resolver (e.g. 1.1.1.1 / 9.9.9.9) when the benchmark shows yours is slow. Honest label: menus, logins and browsing feel faster — in-game ping does not change.</dd></div>
@@ -263,7 +273,7 @@ footer a{padding:6px 0;display:inline-block}
         </dl>
       </article>
       <article class="card catalogue-card" data-cat="Network">
-        <h4>Home network profile: Public → Private</h4>
+        <h4 data-bridge-action="network:NetworkProfilePrivate">Home network profile: Public → Private</h4>
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Marks your trusted home Wi-Fi Private so discovery/sharing works as expected. No ping change, firewall rules are not weakened.</dd></div>
@@ -273,7 +283,7 @@ footer a{padding:6px 0;display:inline-block}
         </dl>
       </article>
       <article class="card catalogue-card" data-cat="Network">
-        <h4>NIC power saving off</h4>
+        <h4 data-bridge-action="network:NicPowerSavingOff">NIC power saving off</h4>
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Stops Windows powering down the network adapter, only suggested when jitter/loss was actually measured. Expect a brief disconnect/reconnect as the adapter resets.</dd></div>
@@ -283,7 +293,7 @@ footer a{padding:6px 0;display:inline-block}
         </dl>
       </article>
       <article class="card catalogue-card" data-cat="Files">
-        <h4>Organise loose files</h4>
+        <h4 data-bridge-action="organise">Organise loose files</h4>
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Files loose root files in Documents, Downloads or a folder you choose into <span class="mono">Organised\&lt;Category&gt;\&lt;Year&gt;</span>. Subfolders, shortcuts and app/game/system folders are left completely alone.</dd></div>
@@ -293,7 +303,7 @@ footer a{padding:6px 0;display:inline-block}
         </dl>
       </article>
       <article class="card catalogue-card" data-cat="Files">
-        <h4>Duplicate finder (quarantine)</h4>
+        <h4 data-bridge-action="duplicates">Duplicate finder (quarantine)</h4>
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Finds exact duplicates verified by size + SHA256 — never by name — keeps one copy in place, and quarantines extras to <span class="mono">WinTune-Quarantine</span> on the same drive.</dd></div>
@@ -303,7 +313,7 @@ footer a{padding:6px 0;display:inline-block}
         </dl>
       </article>
       <article class="card catalogue-card" data-cat="Files">
-        <h4>Relocate a heavy folder</h4>
+        <h4 data-bridge-action="relocate">Relocate a heavy folder</h4>
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Moves a whole folder (same drive = instant), leaves a shortcut where it was, verifies file count/size after. Cross-drive copies are refused by default.</dd></div>
@@ -489,6 +499,10 @@ footer a{padding:6px 0;display:inline-block}
 /* One-click launcher embeds collected results here (JSON). Null in
    the shipped dashboard.html, which opens on labelled demo data. */
 window.WINTUNE_EMBEDDED = /*__WINTUNE_EMBEDDED__*/null;
+/* Local bridge config (one-time token) -- injected only when WinTune.exe /
+   WinTune.bat serves this page from 127.0.0.1. Null in the shipped file,
+   demo, drag-drop and GitHub Pages: buttons hide, copy-command stays. */
+window.WINTUNE_BRIDGE = /*__WINTUNE_BRIDGE__*/null;
 </script>
 <script>
 "use strict";
@@ -1356,6 +1370,163 @@ function renderBoot(){
     esc(b.culprits.slice().sort(function(a,c){return (c.sec||0)-(a.sec||0);}).slice(0,3)
       .map(function(c){return c.name+" +"+fmt(c.sec,1)+"s";}).join(" · "))+'</span></div>' : "");
 }
+
+/* ============ dashboard action buttons (local bridge) ============
+   Present only when WinTune.exe / WinTune.bat served this page from
+   127.0.0.1 with a one-time token (window.WINTUNE_BRIDGE). Plain
+   file / demo / drag-drop / GitHub Pages: no buttons, and the
+   copy-preview-command path above is exactly as before. Flow is
+   always Preview plan -> summary -> Apply (explicit click) ->
+   result + Undo button. The advanced command stays visible. */
+var BRIDGE_CARD_ACTIONS = {
+  "network-profile-public": "network:NetworkProfilePrivate",
+  "dns-slow": "network:DnsServers",
+  "nic-power-saving": "network:NicPowerSavingOff",
+  "storage-tight": "organise"
+};
+var BRIDGE_COMMANDS = {
+  "network:DnsServers": ". .\\lib\\Network.ps1\nInvoke-WTNetworkApply -Change DnsServers -DnsServers 1.1.1.1,9.9.9.9   # preview only",
+  "network:NetworkProfilePrivate": ". .\\lib\\Network.ps1\nInvoke-WTNetworkApply -Change NetworkProfilePrivate   # preview only",
+  "network:NicPowerSavingOff": ". .\\lib\\Network.ps1\nInvoke-WTNetworkApply -Change NicPowerSavingOff   # preview only",
+  "organise": ".\\actions.ps1 -Action organise   # menu: plan, then type APPLY",
+  "duplicates": ".\\actions.ps1 -Action duplicates   # menu: plan, then type APPLY",
+  "relocate": ".\\actions.ps1 -Action relocate   # menu: plan, then type APPLY"
+};
+var bridgePanelSeq = 0;
+function bridgeInputsHTML(action){
+  if(action === "organise") return '<select data-bridge-field="target" aria-label="Folder to organise">' +
+    '<option value="downloads">Downloads</option><option value="documents">Documents</option>' +
+    '<option value="custom">A folder path I type…</option></select>' +
+    '<input data-bridge-field="path" placeholder="Folder path (only for the typed option), e.g. D:\\Downloads">';
+  if(action === "duplicates") return '<input data-bridge-field="path" placeholder="Folder to scan (blank = Downloads)">';
+  if(action === "relocate") return '<input data-bridge-field="source" placeholder="Folder to move (full path)">' +
+    '<input data-bridge-field="destination_parent" placeholder="Move it INTO which folder? (full path)">';
+  return "";
+}
+function bridgePanelHTMLFor(actionKey){
+  var action = actionKey.split(":")[0];
+  var cmd = BRIDGE_COMMANDS[actionKey] || "";
+  var advanced = cmd ? '<details><summary>Advanced: command instead of buttons</summary>' +
+    '<div class="cmd"><code>' + esc(cmd) + '</code>' +
+    '<button class="copy" type="button" data-copy-cmd="' + esc(cmd) + '">Copy preview command (changes nothing)</button></div></details>' : "";
+  if(!window.WINTUNE_BRIDGE){
+    /* No bridge: degrade to copy-command exactly as before. */
+    return advanced ? '<div class="bridge-panel">' + advanced + '</div>' : "";
+  }
+  bridgePanelSeq += 1;
+  return '<div class="bridge-panel" data-bridge-panel="' + esc(actionKey) + '">' +
+    '<div class="row">' + bridgeInputsHTML(action) +
+    '<button class="bridge-btn" type="button" data-bridge-preview>Preview plan (changes nothing)</button>' +
+    '<button class="bridge-btn" type="button" data-bridge-apply hidden>Apply</button>' +
+    '<button class="bridge-btn secondary" type="button" data-bridge-undo hidden>Undo</button></div>' +
+    '<div class="bridge-result" aria-live="polite"></div>' + advanced + '</div>';
+}
+function bridgePanelHTML(cardId){
+  var key = BRIDGE_CARD_ACTIONS[cardId];
+  return key ? bridgePanelHTMLFor(key) : "";
+}
+function bridgeParams(panel, actionKey){
+  var parts = actionKey.split(":"), action = parts[0], params = {};
+  function field(name){
+    var el = panel.querySelector('[data-bridge-field="' + name + '"]');
+    return el ? el.value.trim() : "";
+  }
+  if(action === "network"){
+    params.change = parts[1];
+    if(parts[1] === "DnsServers") params.dns_servers = ["1.1.1.1", "9.9.9.9"];
+  } else if(action === "organise"){
+    params.target = field("target") || "downloads";
+    if(params.target === "custom") params.path = field("path");
+  } else if(action === "duplicates"){
+    if(field("path")) params.path = field("path");
+  } else if(action === "relocate"){
+    params.source = field("source");
+    params.destination_parent = field("destination_parent");
+  }
+  return params;
+}
+function bridgeCall(payload){
+  return fetch(window.WINTUNE_BRIDGE.api, {
+    method: "POST",
+    headers: {"Content-Type": "application/json",
+              "X-WinTune-Token": window.WINTUNE_BRIDGE.token},
+    body: JSON.stringify(payload)
+  }).then(function(r){ return r.json(); });
+}
+function bridgeSummaryText(res){
+  var lines = [];
+  if(res.message) lines.push(res.message);
+  var sm = res.summary;
+  if(sm){
+    lines.push("Plan: " + sm.count + " item(s)" +
+      (sm.total_mb ? ", " + sm.total_mb + " MB" : "") +
+      (sm.groups != null ? ", " + sm.groups + " duplicate group(s)" : "") +
+      (sm.reclaimable_gb != null ? ", " + sm.reclaimable_gb + " GB reclaimable after quarantine" : "") +
+      (sm.destination ? "\nDestination: " + sm.destination : ""));
+    (sm.preview || []).forEach(function(e){
+      lines.push("  " + e.from + "  ->  " + e.to); });
+    if(sm.more) lines.push("  … and " + sm.more + " more");
+  }
+  return lines.join("\n");
+}
+document.addEventListener("click", function(ev){
+  var btn = ev.target.closest ? ev.target.closest(
+    "[data-bridge-preview],[data-bridge-apply],[data-bridge-undo]") : null;
+  if(!btn || !window.WINTUNE_BRIDGE) return;
+  var panel = btn.closest("[data-bridge-panel]");
+  if(!panel) return;
+  var actionKey = panel.getAttribute("data-bridge-panel");
+  var action = actionKey.split(":")[0];
+  var result = panel.querySelector(".bridge-result");
+  var applyBtn = panel.querySelector("[data-bridge-apply]");
+  var undoBtn = panel.querySelector("[data-bridge-undo]");
+  function busy(text){ btn.disabled = true; result.textContent = text; }
+  function fail(err){
+    btn.disabled = false;
+    result.textContent = "Could not reach WinTune on this PC. Is the WinTune window still open? Nothing was changed. (" + err + ")";
+  }
+  if(btn.hasAttribute("data-bridge-preview")){
+    busy("Scanning read-only and building your plan…");
+    bridgeCall({action: action, phase: "plan",
+                params: bridgeParams(panel, actionKey)})
+      .then(function(res){
+        btn.disabled = false;
+        result.textContent = bridgeSummaryText(res);
+        if(res.ok && res.plan_id && res.summary && res.summary.count > 0){
+          panel.setAttribute("data-bridge-plan", res.plan_id);
+          applyBtn.hidden = false;
+          applyBtn.textContent = "Apply this plan";
+        } else { applyBtn.hidden = true; }
+      }, fail);
+  } else if(btn.hasAttribute("data-bridge-apply")){
+    if(!window.confirm("Apply this plan exactly as previewed? WinTune writes an undo journal first, and an Undo button will appear here.")) return;
+    busy("Applying journal-first… keep this tab and the WinTune window open.");
+    bridgeCall({action: action, phase: "apply", confirm: true,
+                plan_id: panel.getAttribute("data-bridge-plan")})
+      .then(function(res){
+        btn.disabled = false;
+        result.textContent = res.message || "Done.";
+        applyBtn.hidden = true;
+        if(res.ok && res.journal_path && res.undo_kind){
+          panel.setAttribute("data-bridge-journal", res.journal_path);
+          panel.setAttribute("data-bridge-undo-kind", res.undo_kind);
+          undoBtn.hidden = false;
+        }
+      }, fail);
+  } else if(btn.hasAttribute("data-bridge-undo")){
+    if(!window.confirm("Undo this change and put everything back?")) return;
+    busy("Undoing from the journal…");
+    bridgeCall({action: "undo", phase: "apply", confirm: true,
+                kind: panel.getAttribute("data-bridge-undo-kind"),
+                journal_path: panel.getAttribute("data-bridge-journal")})
+      .then(function(res){
+        btn.disabled = false;
+        result.textContent = res.message || "Undone.";
+        if(res.ok) undoBtn.hidden = true;
+      }, fail);
+  }
+});
+
 function copyText(text, btn, label){
   function done(){ btn.textContent = "Copied — paste into PowerShell";
     setTimeout(function(){ btn.textContent = label; }, 2200); }
@@ -1395,7 +1566,7 @@ function cardHTML(c){
     '<div><dt>How to fix it</dt><dd>' + fix + '</dd></div>' +
     '<div><dt>Risk</dt><dd>' + esc(c.risk) + '</dd></div>' +
     '<div><dt>Undo</dt><dd>' + esc(c.undo) + '</dd></div>' +
-    cmd + '</dl></article>';
+    cmd + '</dl>' + bridgePanelHTML(c.id) + '</article>';
 }
 function renderRecs(){
   var cards = buildIssueCards(state);
@@ -1985,6 +2156,28 @@ render();
         });
     });
   });
+})();
+</script>
+
+<script>
+/* Catalogue action panels: buttons when the local bridge served this
+   page, advanced copy-command otherwise. */
+(function(){
+  Array.prototype.forEach.call(
+    document.querySelectorAll("[data-bridge-action]"), function(h){
+      var card = h.closest(".catalogue-card");
+      if(!card || card.querySelector(".bridge-panel")) return;
+      var wrap = document.createElement("div");
+      wrap.innerHTML = bridgePanelHTMLFor(h.getAttribute("data-bridge-action"));
+      if(wrap.firstChild) card.appendChild(wrap.firstChild);
+    });
+  Array.prototype.forEach.call(
+    document.querySelectorAll(".catalogue-card [data-copy-cmd]"),
+    function(btn){
+      btn.addEventListener("click", function(){
+        copyText(btn.getAttribute("data-copy-cmd"), btn,
+          "Copy preview command (changes nothing)"); });
+    });
 })();
 </script>
 </body>

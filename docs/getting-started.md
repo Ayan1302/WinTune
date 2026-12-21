@@ -17,16 +17,20 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    from this repo (see `exe-and-smartscreen.md`).
 3. The dashboard shows calm fix cards for your findings plus the
    full "What WinTune can fix" catalogue (what/how/who/risk/undo
-   for every fix, triggered or not). After the audit the exe/.bat
-   offers optional actions -- type `A`, or Enter to finish and
-   change nothing: organise loose files (Documents/Downloads/a
-   folder), find duplicates (quarantine extras, never delete),
-   relocate a heavy folder. Each scans first, shows a plan
-   summary, and only moves anything after you type `APPLY`;
-   journal-first, verified, undo command printed. Controlled
-   Folder Access blocks are explained calmly -- never turn
-   Defender/CFA off. `WinTune.exe --actions` / `.\WinTune.ps1
-   -Actions` jumps straight to that menu.
+   for every fix, triggered or not). Fix cards have buttons --
+   **Preview plan** (read-only scan, summary in the card), then
+   **Apply** (journal-first, verified), then **Undo** -- for
+   organise, duplicates quarantine, relocate and the network
+   fixes, no PowerShell needed. Keep the WinTune window open while
+   using them; the buttons only exist in that tab, served from
+   your own PC (127.0.0.1 + one-time token; a random website
+   cannot trigger them -- see `dashboard-bridge.md`). The advanced
+   copy-command stays on every card, and the actions menu (type
+   `A` after the audit in plain-file mode, `WinTune.exe --actions`
+   / `.\WinTune.ps1 -Actions`) still works with typed `APPLY`.
+   `--no-bridge` / `-NoBridge` opens the plain file instead.
+   Controlled Folder Access blocks are explained calmly -- never
+   turn Defender/CFA off.
 4. Privacy: the results dashboard/files describe your machine
    (file names, Wi-Fi name, process names) -- read before sharing.
 

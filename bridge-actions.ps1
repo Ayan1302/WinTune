@@ -1,0 +1,295 @@
+# WinTune dashboard bridge actions -- structured JSON in/out.
+#
+# Called ONLY by the local bridge server (wintune_next/bridge.py),
+# which WinTune.exe / WinTune.bat start on 127.0.0.1 with a one-time
+# token. This script is not a user entry point: the request arrives
+# as a JSON file (never interpolated into a command line) and the
+# result leaves as one WINTUNE-BRIDGE-JSON:{...} line.
+#
+# Same safety contract as actions.ps1: plan first (read-only),
+# apply only with a plan the bridge stored server-side after the
+# user saw the summary and clicked Apply, journal-first, verified,
+# undo by journal, quarantine never deletes, protected paths /
+# shortcuts / game/app/system folders refused by lib/ checks.
+# Controlled Folder Access blocks stop before any move with calm
+# allow-app guidance -- never turn Defender or CFA off.
+
+param(
+    [Parameter(Mandatory)][string]$RequestPath
+)
+
+$ErrorActionPreference = 'Continue'
+$root = $PSScriptRoot
+if (-not $root) { $root = (Get-Location).Path }
+Set-Location $root
+
+function Send-WTBridgeResult {
+    param([hashtable]$Result)
+    $json = $Result | ConvertTo-Json -Depth 8 -Compress
+    Write-Output "WINTUNE-BRIDGE-JSON:$json"
+}
+
+try {
+    $req = Get-Content -LiteralPath $RequestPath -Raw |
+        ConvertFrom-Json
+} catch {
+    Send-WTBridgeResult @{ ok = $false
+        message = 'Invalid bridge request. Nothing was changed.' }
+    return
+}
+
+foreach ($lib in @('lib\Storage.ps1', 'lib\Duplicates.ps1',
+                   'lib\Relocate.ps1', 'lib\Network.ps1')) {
+    if (-not (Test-Path (Join-Path $root $lib))) {
+        Send-WTBridgeResult @{ ok = $false
+            message = "I can't find $lib next to bridge-actions.ps1. Re-run WinTune.exe / WinTune.bat from the unzipped folder." }
+        return
+    }
+}
+# Dot-source at top level (scope-safe; see collect-results.ps1).
+. (Join-Path $root 'lib\Storage.ps1')
+. (Join-Path $root 'lib\Duplicates.ps1')
+. (Join-Path $root 'lib\Relocate.ps1')
+. (Join-Path $root 'lib\Network.ps1')
+
+function Get-WTBridgePlanSummary {
+    param([object[]]$Plan, [string]$Destination)
+    $totalMB = 0.0
+    foreach ($entry in @($Plan)) {
+        if ($null -ne $entry.size_mb) {
+            $totalMB += [double]$entry.size_mb }
+    }
+    $preview = @($Plan | Select-Object -First 10 | ForEach-Object {
+        @{ from = [string]$_.from; to = [string]$_.to } })
+    return @{
+        count = @($Plan).Count
+        total_mb = [math]::Round($totalMB, 1)
+        destination = $Destination
+        preview = $preview
+        more = [math]::Max(0, @($Plan).Count - 10)
+    }
+}
+
+function Test-WTBridgeCfa {
+    <# Returns calm CFA guidance string, or $null if not blocking. #>
+    param([object[]]$Plan)
+    try { $pre = Get-WTStoragePlanPreflight -Plan $Plan }
+    catch { return $null }
+    if (-not $pre.cfa_blocking) { return $null }
+    return ('Stopped before moving anything: Windows Controlled ' +
+        'Folder Access is protecting this folder, and this app is ' +
+        'not in its allowed list yet. That protection is doing its ' +
+        'job -- do NOT turn it or Defender off. To allow WinTune ' +
+        'through: Windows Security > Virus & threat protection > ' +
+        'Ransomware protection > Allow an app through Controlled ' +
+        'folder access > add WinTune.exe (or powershell.exe for ' +
+        'the .bat path), then preview again. Your plan is unchanged.')
+}
+
+function Invoke-WTBridgeOrganise {
+    param($Req)
+    if ($Req.phase -eq 'plan') {
+        $label = ''
+        $invokeArgs = @{}
+        if ($Req.params.target -eq 'documents') {
+            $label = 'Documents'
+            $inventory = Get-WTDocumentsInventory
+            $planResult = Get-WTDocumentsPlan -Inventory $inventory
+        } else {
+            $folder = if ($Req.params.target -eq 'downloads') {
+                Join-Path $env:USERPROFILE 'Downloads'
+            } else { [string]$Req.params.path }
+            if (-not (Test-Path -LiteralPath $folder `
+                    -PathType Container)) {
+                return @{ ok = $false
+                    message = "Folder not found: $folder -- nothing done." }
+            }
+            $label = $folder
+            $inventory = Get-WTDriveInventory -Root $folder
+            $planResult = Get-WTDrivePlan -Inventory $inventory
+            $invokeArgs = @{
+                allowed_source_roots = @($inventory.root)
+                allowed_destination_roots = @(
+                    (Join-Path $inventory.root 'Organised'))
+            }
+        }
+        $plan = @($planResult.plan)
+        $summary = Get-WTBridgePlanSummary $plan `
+            "Organised\<Category>\<Year> under $label"
+        $summary.label = $label
+        $cfa = Test-WTBridgeCfa $plan
+        return @{ ok = $true; summary = $summary
+                  plan = @{ entries = $plan; invoke = $invokeArgs }
+                  message = if ($plan.Count -eq 0) {
+                      "Good news: no loose files to organise in $label. This folder is already tidy."
+                  } elseif ($cfa) { $cfa } else {
+                      "Preview only -- nothing has moved. Apply will file $($plan.Count) file(s) as shown, journal-first, with an Undo button afterwards."
+                  } }
+    }
+    $plan = @($Req.plan.entries)
+    $cfa = Test-WTBridgeCfa $plan
+    if ($cfa) { return @{ ok = $false; message = $cfa } }
+    $invokeArgs = @{}
+    if ($Req.plan.invoke.allowed_source_roots) {
+        $invokeArgs.AllowedSourceRoots =
+            @($Req.plan.invoke.allowed_source_roots)
+        $invokeArgs.AllowedDestinationRoots =
+            @($Req.plan.invoke.allowed_destination_roots)
+    }
+    $result = Invoke-WTStoragePlan -Plan $plan -Apply @invokeArgs
+    return @{ ok = $true; count = $result.count
+              journal_path = $result.journal_path
+              undo_kind = 'storage'
+              message = "Done: $($result.count) file(s) organised. Nothing was deleted; Undo puts everything back." }
+}
+
+function Invoke-WTBridgeDuplicates {
+    param($Req)
+    if ($Req.phase -eq 'plan') {
+        $folder = if ($Req.params.path) {
+            [string]$Req.params.path
+        } else { Join-Path $env:USERPROFILE 'Downloads' }
+        if (-not (Test-Path -LiteralPath $folder -PathType Container)) {
+            return @{ ok = $false
+                message = "Folder not found: $folder -- nothing done." }
+        }
+        $scan = Get-WTDuplicateScan -Roots @($folder)
+        $planResult = Get-WTDuplicatePlan -Scan $scan
+        $plan = @($planResult.plan)
+        $summary = Get-WTBridgePlanSummary $plan `
+            'WinTune-Quarantine on the same drive (a move, never a delete)'
+        $summary.groups = @($planResult.groups).Count
+        $summary.reclaimable_gb = $planResult.reclaimable_gb
+        $summary.label = $folder
+        $cfa = Test-WTBridgeCfa $plan
+        return @{ ok = $true; summary = $summary
+                  plan = @{ entries = $plan; folder = $folder }
+                  message = if ($plan.Count -eq 0) {
+                      'Good news: no verified duplicates found here. Nothing to quarantine.'
+                  } elseif ($cfa) { $cfa } else {
+                      "Preview only -- nothing has moved. One copy of each file always stays in place; Apply quarantines $($plan.Count) extra cop(ies). Space is reclaimed only when YOU later delete the quarantine folder."
+                  } }
+    }
+    $plan = @($Req.plan.entries)
+    $cfa = Test-WTBridgeCfa $plan
+    if ($cfa) { return @{ ok = $false; message = $cfa } }
+    $quarantineRoots = @($plan | ForEach-Object {
+        ([string]$_.to).Substring(0, 2) + '\WinTune-Quarantine'
+    } | Select-Object -Unique)
+    $result = Invoke-WTStoragePlan -Plan $plan -Apply `
+        -AllowedSourceRoots @([string]$Req.plan.folder) `
+        -AllowedDestinationRoots $quarantineRoots `
+        -AllowOrganisedSources
+    return @{ ok = $true; count = $result.count
+              journal_path = $result.journal_path
+              undo_kind = 'storage'
+              message = "Done: $($result.count) extra cop(ies) quarantined -- nothing deleted. Undo restores every copy." }
+}
+
+function Invoke-WTBridgeRelocate {
+    param($Req)
+    $source = [string]$Req.params.source
+    $destParent = [string]$Req.params.destination_parent
+    if ($Req.phase -eq 'plan') {
+        # Dry-run: validates + measures, moves nothing.
+        $dry = Move-WTFolder -Source $source `
+            -DestinationParent $destParent -LeaveShortcut
+        return @{ ok = $true
+                  summary = @{
+                      count = $dry.stats.file_count
+                      total_mb = [math]::Round(
+                          [double]$dry.stats.total_bytes / 1MB, 1)
+                      destination = [string]$dry.plan.destination
+                      label = $source
+                      preview = @(@{ from = $source
+                                     to = [string]$dry.plan.destination })
+                      more = 0 }
+                  plan = @{ source = $source
+                            destination_parent = $destParent }
+                  message = 'Preview only -- nothing has moved. Apply moves the whole folder, leaves a shortcut where it was, verifies, and offers Undo. Close apps using files inside it first; project files with absolute paths may need relinking.' }
+    }
+    $result = Move-WTFolder -Source $source `
+        -DestinationParent $destParent -LeaveShortcut -Apply
+    return @{ ok = $true; journal_path = $result.journal_path
+              undo_kind = 'relocate'
+              message = 'Done: folder moved and verified, shortcut left behind. Undo moves it back.' }
+}
+
+function Invoke-WTBridgeNetwork {
+    param($Req)
+    $change = [string]$Req.params.change
+    $dns = @('1.1.1.1', '9.9.9.9')
+    if ($Req.params.dns_servers) {
+        $dns = @($Req.params.dns_servers | ForEach-Object {
+            [string]$_ })
+    }
+    $what = switch ($change) {
+        'DnsServers' { "Set DNS to $($dns -join ', '). Menus/logins/browsing may feel faster; in-game ping does not change." }
+        'NetworkProfilePrivate' { 'Set your home network profile Public -> Private. Home network only -- keep Public on cafe/airport Wi-Fi.' }
+        'NicPowerSavingOff' { 'Stop Windows powering down the network adapter. WARNING: Wi-Fi may briefly disconnect/reconnect as the adapter resets.' }
+    }
+    if ($Req.phase -eq 'plan') {
+        # Dry-run prints the exact plan and changes nothing.
+        Invoke-WTNetworkApply -Change $change -DnsServers $dns | Out-Null
+        return @{ ok = $true
+                  summary = @{ count = 1; total_mb = 0
+                               destination = $what; label = $change
+                               preview = @(); more = 0 }
+                  plan = @{ change = $change; dns_servers = $dns }
+                  message = "Preview only -- nothing has changed. $what Journal written first on Apply; Undo restores the exact previous setting. DNS/NIC changes need admin: if Apply is refused, use the advanced command in an admin PowerShell instead." }
+    }
+    $journalDir = Join-Path $root 'backups\network'
+    $before = @()
+    if (Test-Path $journalDir) {
+        $before = @(Get-ChildItem $journalDir -Filter 'network-*.json' |
+            ForEach-Object { $_.FullName })
+    }
+    Invoke-WTNetworkApply -Change $change -DnsServers $dns -Apply |
+        Out-Null
+    $journalPath = $null
+    if (Test-Path $journalDir) {
+        $new = Get-ChildItem $journalDir -Filter 'network-*.json' |
+            Where-Object { $before -notcontains $_.FullName } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 1
+        if ($new) { $journalPath = $new.FullName }
+    }
+    return @{ ok = $true; journal_path = $journalPath
+              undo_kind = 'network'
+              message = "Done: $what Re-run the network check to prove it helped; Undo restores the previous setting." }
+}
+
+function Invoke-WTBridgeUndo {
+    param($Req)
+    $kind = [string]$Req.params.kind
+    $journal = [string]$Req.params.journal_path
+    switch ($kind) {
+        'storage' { Undo-WTStoragePlan -JournalPath $journal | Out-Null }
+        'relocate' { Undo-WTFolderMove -JournalPath $journal | Out-Null }
+        'network' { Undo-WTNetworkApply -JournalPath $journal | Out-Null }
+        default {
+            return @{ ok = $false
+                message = "Unknown undo type '$kind'. Nothing was changed." }
+        }
+    }
+    return @{ ok = $true
+              message = 'Undone: everything is back where it started.' }
+}
+
+try {
+    $result = switch ([string]$req.action) {
+        'organise' { Invoke-WTBridgeOrganise $req }
+        'duplicates' { Invoke-WTBridgeDuplicates $req }
+        'relocate' { Invoke-WTBridgeRelocate $req }
+        'network' { Invoke-WTBridgeNetwork $req }
+        'undo' { Invoke-WTBridgeUndo $req }
+        default {
+            @{ ok = $false
+               message = "Unknown action '$($req.action)'. Nothing was changed." }
+        }
+    }
+    Send-WTBridgeResult $result
+} catch {
+    Send-WTBridgeResult @{ ok = $false
+        message = "Stopped: $($_.Exception.Message) Nothing was changed unless a journal was written -- check the WinTune window; undo stays available from that journal." }
+}

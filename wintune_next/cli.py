@@ -654,6 +654,12 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--out", default="WinTune-Results.html")
     sp.add_argument("files", nargs="*",
                     help="results.txt / audit JSON / CSV files to embed")
+    sp = sub.add_parser("bridge",
+                        help="serve the dashboard locally (127.0.0.1, "
+                             "one-time token) with action buttons")
+    sp.add_argument("--work-dir", default=".")
+    sp.add_argument("--dashboard", default="WinTune-Results.html")
+    sp.add_argument("--no-open", action="store_true")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
@@ -680,6 +686,19 @@ def main(argv: list[str] | None = None) -> int:
               "embedded. Open it in a browser -- your grades and "
               "ranked fixes are already loaded. It contains your "
               "machine details: review before sharing.")
+        return 0
+
+    if args.cmd == "bridge":
+        import webbrowser
+        from .bridge import serve_bridge
+        dash = Path(args.dashboard)
+        if not dash.is_file():
+            print(f"Dashboard not found: {dash}")
+            return 1
+        serve_bridge(Path(args.work_dir),
+                     dash.read_text(encoding="utf-8"),
+                     open_browser=None if args.no_open
+                     else webbrowser.open)
         return 0
 
     if args.cmd == "profile":

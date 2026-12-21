@@ -25,7 +25,8 @@
 param(
     [switch]$SkipBufferbloat,
     [switch]$NoOpen,
-    [switch]$Actions
+    [switch]$Actions,
+    [switch]$NoBridge
 )
 
 $ErrorActionPreference = 'Continue'
@@ -162,7 +163,27 @@ Write-Host 'is a separate, reviewed step with preview, journal and undo.'
 Write-Host 'Privacy: WinTune-Results.html and the results files describe this'
 Write-Host 'machine -- read them before sharing with anyone.'
 
-if ($built -and -not $NoOpen) {
+if ($built -and -not $NoOpen -and -not $NoBridge) {
+    # Serve the dashboard from 127.0.0.1 with a one-time token so fix
+    # cards get Preview/Apply/Undo buttons -- no PowerShell needed.
+    # The file on disk never contains the token. Blocks until the
+    # user finishes / idle timeout / this window is closed. Any
+    # failure falls back to the plain file + actions menu below.
+    Write-Host ''
+    Write-Host 'Opening your dashboard with action buttons...' -ForegroundColor Cyan
+    Write-Host 'Preview a fix in the page, read the plan, click Apply --'
+    Write-Host 'or copy the advanced command instead. Keep this window'
+    Write-Host 'open while you use the buttons; close it to end.'
+    & $pyExe @($pyArgs + @('-u', '-m', 'wintune_next', 'bridge',
+        '--work-dir', $root, '--dashboard', $resultsHtml))
+    if ($LASTEXITCODE -eq 0) {
+        Write-Host 'Dashboard session ended. Nothing else changed.'
+        return
+    }
+    Write-Host 'Action buttons could not start; opening the plain'
+    Write-Host 'dashboard file instead (copy-command mode).'
+    try { Start-Process $resultsHtml } catch { }
+} elseif ($built -and -not $NoOpen) {
     Write-Host ''
     Write-Host 'Opening your dashboard in your browser...' -ForegroundColor Cyan
     try { Start-Process $resultsHtml }

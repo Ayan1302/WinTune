@@ -246,8 +246,12 @@ class CalmCardStaticTests(unittest.TestCase):
         self.assertIn("What to do, calmly", self.html)
         self.assertIn("Copy preview command (changes nothing)", self.html)
         self.assertIn("checks healthy", self.html)
-        # No direct execution path from the browser.
-        self.assertNotIn("fetch(", self.html)
+        # v1.12.0 bridge: exactly one fetch, only to the local
+        # token-authenticated bridge API; no upload path otherwise.
+        self.assertEqual(self.html.count("fetch("), 1)
+        self.assertIn("fetch(window.WINTUNE_BRIDGE.api", self.html)
+        self.assertIn('"X-WinTune-Token": window.WINTUNE_BRIDGE.token',
+                      self.html)
         self.assertNotIn("XMLHttpRequest", self.html)
 
 

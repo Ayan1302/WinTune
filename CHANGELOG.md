@@ -7,6 +7,28 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-22
+
+### Added
+
+- **Dashboard action buttons via local bridge:** WinTune.exe /
+  WinTune.bat now serve the results dashboard from 127.0.0.1 on a
+  random port with a one-time random token, so calm cards and the
+  fix catalogue get Preview plan -> summary -> Apply -> Undo
+  buttons (organise, duplicates quarantine, relocate, DNS/profile/
+  NIC network fixes) -- no PowerShell for non-technical users. The
+  advanced copy-preview command stays on every card; opened as a
+  plain file (demo/drag-drop/GitHub Pages) there are no buttons and
+  copy-command is exactly as before. Security: localhost-only bind,
+  token required on every request, Origin/Host checks, no CORS,
+  allowlisted actions only, server-side single-use plans (apply
+  needs the previewed plan ID + explicit confirm), path validation
+  in Python and again in lib/, journal-first apply, undo by
+  journal, idle timeout / window-close ends the session, nothing
+  uploaded. Threat model in `docs/dashboard-bridge.md`.
+  `--no-bridge` / `-NoBridge` forces plain-file mode; the typed
+  `APPLY` actions menu remains. 343 Python tests.
+
 ## [1.11.0] - 2026-12-22
 
 ### Added

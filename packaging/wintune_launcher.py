@@ -30,6 +30,10 @@ undo command printed, quarantine never deletes.
 No telemetry, no cloud, no account: everything stays on this PC.
 The results files describe your machine -- review before sharing.
 
+Dashboard buttons: the results page is served from 127.0.0.1 with a
+one-time token so fix cards can Preview/Apply/Undo without
+PowerShell (docs/dashboard-bridge.md). --no-bridge opens the plain
+file instead (copy-command mode).
 Advanced use:  WinTune.exe --skip-bufferbloat --no-open --actions
                (--actions jumps straight to the actions menu)
 Maintainer check (no collectors run):  WinTune.exe --self-test
@@ -51,6 +55,7 @@ from pathlib import Path
 # in the ZIP. Relative paths, forward slashes; converted per-OS.
 PAYLOAD_FILES = (
     "actions.ps1",
+    "bridge-actions.ps1",
     "collect-results.ps1",
     "collect-memory-storage.ps1",
     "collect-boot.ps1",
@@ -376,6 +381,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--work-dir",
                         help="folder for collectors/results "
                              "(default: WinTune-results next to the .exe)")
+    parser.add_argument("--no-bridge", action="store_true",
+                        help="open the dashboard as a plain file "
+                             "(copy-command mode, no action buttons)")
     parser.add_argument("--actions", action="store_true",
                         help="skip the audit; open the optional "
                              "actions menu (organise / duplicates "
@@ -451,6 +459,26 @@ def main(argv: list[str] | None = None) -> int:
         return _finish(1, args.no_pause)
     if args.no_open:
         print(f"\nYour dashboard is ready: {dashboard}")
+    elif not args.no_bridge:
+        # Serve the dashboard from 127.0.0.1 with a one-time token
+        # so fix cards get Preview/Apply/Undo buttons (no PowerShell
+        # for beginners). The file on disk never contains the token.
+        # Blocks until the user finishes / idle timeout / window
+        # closed; then the optional menu offer below still applies.
+        print("\nOpening your dashboard with action buttons...")
+        print("Preview a fix in the page, read the plan, click Apply "
+              "-- or copy the advanced command instead.")
+        try:
+            from wintune_next.bridge import serve_bridge
+            serve_bridge(work, dashboard.read_text(encoding="utf-8"),
+                         open_browser=webbrowser.open)
+            print("\nDashboard session ended. Nothing else changed.")
+            return _finish(0, args.no_pause)
+        except OSError as exc:
+            print(f"Action buttons could not start ({exc}); opening "
+                  "the plain dashboard file instead (copy-command "
+                  "mode).")
+            webbrowser.open(dashboard.as_uri())
     else:
         print("\nOpening your dashboard in your browser...")
         if not webbrowser.open(dashboard.as_uri()):

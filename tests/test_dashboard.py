@@ -24,8 +24,12 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("WinTune Dashboard", self.html)
         # Demo data must stay labelled synthetic.
         self.assertIn("synthetic, not your machine", self.html)
-        # No upload path: parsing is client-side only.
-        self.assertNotIn("fetch(", self.html)
+        # v1.12.0 bridge: exactly one fetch, only to the local
+        # token-authenticated bridge API; no upload path otherwise.
+        self.assertEqual(self.html.count("fetch("), 1)
+        self.assertIn("fetch(window.WINTUNE_BRIDGE.api", self.html)
+        self.assertIn('"X-WinTune-Token": window.WINTUNE_BRIDGE.token',
+                      self.html)
         self.assertNotIn("XMLHttpRequest", self.html)
 
     def test_processes_and_ranked_fixes_parsers_present(self):
