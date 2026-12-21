@@ -126,6 +126,36 @@ svg.chart{width:100%;height:auto;display:block}
 .tag.medium{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .tag.low{background:color-mix(in srgb,var(--accent2) 16%,transparent);color:var(--accent2)}
 .empty{color:var(--muted);border:1px dashed var(--line);border-radius:14px;padding:22px;text-align:center}
+/* ---- calm issue cards (dashboard v2) ---- */
+.calm-summary{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;
+  background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
+  border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 20px;margin-bottom:14px}
+.calm-summary .big{font-family:Rajdhani,sans-serif;font-size:23px;font-weight:700;line-height:1.15}
+.calm-summary p{margin:2px 0 0;color:var(--muted);font-size:13.5px;max-width:760px}
+.progress{margin-left:auto;text-align:right}
+.progress b{font-family:Rajdhani,sans-serif;font-size:30px;line-height:1;color:var(--accent2)}
+.progress span{display:block;color:var(--muted);font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
+  border-left:5px solid var(--faint);border-radius:14px;padding:17px 19px;box-shadow:var(--shadow)}
+.card.fix-first{border-left-color:var(--orange)}
+.card.worth-doing{border-left-color:var(--accent)}
+.card.ignore{border-left-color:var(--accent2);opacity:.92}
+.card h4{margin:0 0 8px;font-size:17px;line-height:1.3}
+.card .pills{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:11px}
+.pill{font-size:11.5px;font-weight:700;letter-spacing:.04em;border-radius:999px;padding:4px 11px;background:var(--chip);color:var(--muted)}
+.pill.sev-fix-first{background:color-mix(in srgb,var(--orange) 20%,transparent);color:var(--orange)}
+.pill.sev-worth-doing{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.pill.sev-ignore{background:color-mix(in srgb,var(--accent2) 16%,transparent);color:var(--accent2)}
+.card dl{margin:0;display:flex;flex-direction:column;gap:9px;font-size:13.5px}
+.card dt{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin-bottom:1px}
+.card dd{margin:0;color:var(--muted)}
+.card dd b{color:var(--ink)}
+.card ol{margin:2px 0 0;padding-left:19px;color:var(--muted)}
+.card ol li{margin:2px 0}
+.card .cmd{flex-direction:column;align-items:stretch}
+.card .cmd .copy{align-self:flex-start;padding:9px 16px}
+.card .next{font-size:12.5px;color:var(--faint);margin-top:8px}
 .startup{display:flex;flex-direction:column}
 .su{display:flex;gap:11px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line);font-size:13.5px}
 .su:last-child{border-bottom:none}
@@ -201,6 +231,13 @@ footer a{padding:6px 0;display:inline-block}
     </div>
     <div class="modules" id="moduleCards"></div>
   </div>
+
+  <section id="sec-recs">
+    <div class="sec-head"><h2>What to do, calmly</h2><span class="sub">Every finding as a plain-English card: what&rsquo;s wrong, why it matters, how to fix it, who fixes it, and the risk + undo. Nothing here changes your PC &mdash; WinTune fixes start as a copied preview command you review first.</span></div>
+    <div class="calm-summary" id="calmSummary" aria-live="polite"></div>
+    <div class="filters" id="recFilters" role="group" aria-label="Filter cards by module"></div>
+    <div class="cards" id="recList"></div>
+  </section>
 
   <section id="sec-network">
     <div class="sec-head"><h2>Network</h2><span class="sub" id="netSub"></span></div>
@@ -282,12 +319,6 @@ footer a{padding:6px 0;display:inline-block}
     </div>
   </section>
 
-  <section id="sec-recs">
-    <div class="sec-head"><h2>Recommendations</h2><span class="sub">Ranked by expected impact. Every fix is dry-run first, journalled, and undoable.</span></div>
-    <div class="filters" id="recFilters" role="group" aria-label="Filter recommendations by module"></div>
-    <div class="recs" id="recList"></div>
-  </section>
-
   <section id="sec-how">
     <div class="sec-head"><h2>Get your own audit</h2><span class="sub">Free, MIT-licensed, read-only collectors — nothing changes until you review a plan.</span></div>
     <div class="steps">
@@ -346,8 +377,8 @@ function demoData(){
         {name:"Cloudflare DNS", idle:14.2, loaded:38.6, jitter:2.1, loss:0, grade:"B"},
         {name:"CS2 Mumbai", idle:21.8, loaded:64.3, jitter:3.4, loss:0.1, grade:"B"},
         {name:"Valorant Mumbai", idle:26.5, loaded:71.9, jitter:4.2, loss:0.2, grade:"C"}],
-      dnsMs:22, wifiSignal:78, wifiBand:"5 GHz", linkMbps:866, profile:"Private",
-      bufferbloatMs:42.5, bufferbloatGrade:"C" },
+      dnsMs:68, wifiSignal:78, wifiBand:"5 GHz", linkMbps:866, profile:"Private",
+      bufferbloatMs:42.5, bufferbloatGrade:"C", nicAllowTurnOff:true },
     memory:{ source:"demo", totalMb:16384, usedMb:9510, availableMb:6874,
       commitUsedMb:12400, commitLimitMb:24576, pressure:"comfortable",
       top:[{name:"Browser",mb:2410},{name:"ChatApp",mb:1180},{name:"Game launcher",mb:640},
@@ -375,7 +406,7 @@ function demoData(){
     recommendations:[
       {module:"network",severity:"high",title:"Bufferbloat is adding ~43 ms under load",
        detail:"Loaded latency more than doubles idle. Enable SQM/fq_codel on the router if available, or cap upload at ~90% of line rate — the single biggest gaming-feel fix here."},
-      {module:"network",severity:"medium",title:"DNS resolves in 22 ms — a faster resolver exists",
+      {module:"network",severity:"medium",title:"DNS resolves in 68 ms — a faster resolver exists",
        detail:"Benchmark suggests a public resolver answers sooner than the router default. WinTune can apply it reversibly; your current servers are journalled for undo."},
       {module:"boot",severity:"medium",title:"Delay updater & maintenance tasks past logon",
        detail:"They contend for disk in the first minute after sign-in. Delaying (not disabling) keeps updates flowing and reclaims boot settling time."},
@@ -465,6 +496,458 @@ function headline(key, d){
     return "Boot history unavailable"+(d.startup&&d.startup.length?" — startup inventory loaded; re-run as admin for durations":" — re-run as admin for durations");
   }
   return "";
+}
+/* ============ calm issue cards (dashboard v2) ============
+   Every finding becomes one calm card: what's wrong / why it
+   matters / how to fix / who fixes it / risk + undo, with severity
+   in words (Fix first / Worth doing / Ignore). Cards NEVER apply
+   anything: a WinTune-can-fix card only copies the exact preview
+   (dry-run) command and explains the next steps. Applying stays a
+   separate reviewed preview -> journal -> verified-undo step in
+   PowerShell. No command below contains -Apply. */
+var WHO_LABELS = {
+  wintune: "🟢 WinTune can do this safely",
+  you: "🟡 You do this manually",
+  none: "🔵 No fix needed — this is normal"
+};
+var SEVERITY_LABELS = {
+  "fix-first": "Fix first", "worth-doing": "Worth doing", "ignore": "Ignore"
+};
+var PREVIEW_NEXT = "Paste it into PowerShell inside the WinTune folder. " +
+  "This preview changes nothing — it only prints exactly what would " +
+  "change. If you agree, re-run the same command with -Apply added " +
+  "(admin PowerShell): WinTune writes an undo journal first, applies, " +
+  "verifies, and prints the undo command. Changed your mind? Run that " +
+  "undo command and you are back where you started.";
+function netPreview(change, extra){
+  return ". .\\lib\\Network.ps1\nInvoke-WTNetworkApply -Change " + change +
+    (extra ? " " + extra : "") + "   # preview only — changes nothing";
+}
+function makeCard(id, module, severity, who, title, wrong, why, fix, risk, undo, command){
+  return { id:id, module:module, severity:severity,
+    severityLabel:SEVERITY_LABELS[severity], who:who,
+    whoLabel:WHO_LABELS[who], title:title, wrong:wrong, why:why,
+    fix:fix, risk:risk, undo:undo, command:command || null,
+    commandNote: command ? PREVIEW_NEXT : null };
+}
+function gatewayOf(n){
+  return (n.endpoints || []).filter(function(e){
+    return /gateway/i.test(e.name); })[0] || null;
+}
+function buildIssueCards(s){
+  var cards = [], covered = {};
+  function add(card){ cards.push(card); covered[card.id] = 1; }
+  var n = s.network, m = s.memory, st = s.storage, p = s.processes, b = s.boot;
+
+  /* ---- network ---- */
+  if(n){
+    var gw = gatewayOf(n);
+    var gwJitter = gw ? gw.jitter : null, gwLoss = gw ? gw.loss : null;
+    var linkShaky = (gwJitter != null && gwJitter > 5) ||
+                    (gwLoss != null && gwLoss > 0.5);
+    if(n.wifiBand && /^2\.4/.test(String(n.wifiBand))){
+      add(makeCard("wifi-24ghz", "network", linkShaky ? "fix-first" : "worth-doing", "you",
+        "You are on 2.4 GHz Wi-Fi — the crowded band",
+        "Your Wi-Fi connection is on the 2.4 GHz band" +
+          (n.wifiSignal != null ? " at " + fmt(n.wifiSignal, 0) + "% signal" : "") +
+          (gwJitter != null ? ", with " + fmt(gwJitter, 1) + " ms jitter to your own router" : "") + ".",
+        "2.4 GHz is shared with every neighbour's router, microwaves and Bluetooth. " +
+          "It is the classic cause of ping spikes and rubber-banding in games, " +
+          "even when a speed test looks fine. This is not your PC being broken.",
+        ["Best: plug in an Ethernet cable for gaming — it removes Wi-Fi jitter entirely.",
+         "Or join your router's 5 GHz network instead (often the same name with “5G” on the end; if there is only one name, check the router settings for a separate 5 GHz network).",
+         "Move closer to the router or into line-of-sight if you can, then re-run WinTune to compare."],
+        "None. These are connection choices, not system changes.",
+        "Switch back to the 2.4 GHz network any time — nothing to undo."));
+    } else if(n.wifiBand && n.wifiSignal != null && n.wifiSignal < 50){
+      add(makeCard("wifi-weak-signal", "network", "worth-doing", "you",
+        "Wi-Fi signal is weak (" + fmt(n.wifiSignal, 0) + "%)",
+        "Your " + n.wifiBand + " Wi-Fi signal measured " + fmt(n.wifiSignal, 0) + "%.",
+        "A weak signal means retransmissions, which feel like random lag spikes " +
+          "in games even at low average ping.",
+        ["Move the PC or router closer together, ideally line-of-sight.",
+         "For ranked games, an Ethernet cable beats any Wi-Fi position.",
+         "Re-run WinTune after moving anything and compare the jitter numbers."],
+        "None — furniture, not settings.",
+        "Move things back if it made no difference."));
+    }
+    if(n.profile && /public/i.test(n.profile)){
+      add(makeCard("network-profile-public", "network", "worth-doing", "wintune",
+        "Your home network is set to “Public”",
+        "Windows treats this connection as a public network (like café Wi-Fi).",
+        "On your own home network, Public mode blocks device discovery and " +
+          "sharing you probably expect to work. It does not change your ping, " +
+          "and your firewall stays on either way — so this is a comfort fix, not an emergency.",
+        "WinTune can switch it to Private with a preview first (button below). " +
+          "Only do this on a network you trust — keep Public on café/airport Wi-Fi.",
+        "Low. Firewall and Defender are untouched; only discovery/sharing rules change.",
+        "Fully reversible: WinTune journals the old profile first and prints " +
+          "the undo command; or flip it back in Settings > Network.",
+        netPreview("NetworkProfilePrivate")));
+    }
+    if(n.dnsMs != null && n.dnsMs > 60){
+      add(makeCard("dns-slow", "network", "worth-doing", "wintune",
+        "Web addresses resolve slowly (" + fmt(n.dnsMs, 0) + " ms DNS)",
+        "Looking up a website's address takes about " + fmt(n.dnsMs, 0) +
+          " ms — a fast resolver answers in roughly 5–20 ms.",
+        "Slow DNS makes menus, logins and browsing feel sluggish. Honestly: " +
+          "it does not change in-game ping at all, so treat this as a " +
+          "quality-of-life fix, not a gaming fix.",
+        "WinTune can switch DNS to Cloudflare (1.1.1.1) + Quad9 (9.9.9.9) " +
+          "with a preview first (button below).",
+        "Low. Only name lookups change; if a site ever misbehaves, undo is instant.",
+        "WinTune journals your current DNS servers before changing anything " +
+          "and prints the undo command that restores them exactly.",
+        netPreview("DnsServers", "-DnsServers 1.1.1.1,9.9.9.9")));
+    }
+    if(n.nicAllowTurnOff === true){
+      if((gwJitter != null && gwJitter > 3) || (gwLoss != null && gwLoss > 0)){
+        add(makeCard("nic-power-saving", "network", "worth-doing", "wintune",
+          "Network adapter power saving may add wake-up spikes",
+          "Windows is allowed to power down your network adapter to save " +
+            "energy, and your router jitter/loss is high enough that " +
+            "wake-up delays are a plausible (not proven) contributor.",
+          "When the adapter naps between packets, the first packet back can " +
+            "wait — a tiny spike you feel as inconsistency in games.",
+          "WinTune can turn the power saving off with a preview first " +
+            "(button below), then you re-run the checks to see if jitter " +
+            "actually improved. Keep it only if the numbers move.",
+          "Low, with one honest warning: changing this setting can briefly " +
+            "disconnect Wi-Fi while the adapter resets. It usually reconnects " +
+            "in seconds; worst case you reconnect manually from the taskbar.",
+          "WinTune journals the current setting first and prints the undo " +
+            "command; undoing may also briefly reset the adapter.",
+          netPreview("NicPowerSavingOff")));
+      } else {
+        add(makeCard("nic-power-saving", "network", "ignore", "none",
+          "Adapter power saving is on — and your numbers are clean",
+          "Windows may power down the network adapter, but measured jitter " +
+            "and loss show no problem from it.",
+          "This setting only matters if it causes spikes. Yours doesn't, " +
+            "so changing it would be a placebo tweak.",
+          "Nothing to do. If jitter ever appears, WinTune will flag this again.",
+          "None — leaving it alone is the safe option.",
+          "Nothing changed, nothing to undo."));
+      }
+    }
+    var bbGrade = n.bufferbloatGrade ? String(n.bufferbloatGrade).toUpperCase() : null;
+    var bbBad = (bbGrade && "CDF".indexOf(bbGrade) >= 0) ||
+                (n.bufferbloatMs != null && n.bufferbloatMs >= 30);
+    if(bbBad){
+      var bbSevere = (bbGrade && "DF".indexOf(bbGrade) >= 0) ||
+                     (n.bufferbloatMs != null && n.bufferbloatMs >= 60);
+      add(makeCard("bufferbloat", "network", bbSevere ? "fix-first" : "worth-doing", "you",
+        "Ping spikes when the connection is busy (bufferbloat" +
+          (bbGrade ? ", grade " + bbGrade : "") + ")",
+        "Under load your latency grows" +
+          (n.bufferbloatMs != null ? " by about +" + fmt(n.bufferbloatMs, 0) + " ms" : "") +
+          " — game packets queue behind uploads and streams.",
+        "This is the “fine in a speed test, rubber-banding in a match” " +
+          "problem, and usually the single biggest gaming-feel fix available. " +
+          "Your line speed is not the issue; the queue is.",
+        ["Open your router settings and look for SQM / Smart Queue / QoS. Enable it (CAKE if offered, otherwise fq_codel).",
+         "Set its download and upload limits to about 90% of your measured line speed.",
+         "No SQM on the ISP router? Cap uploads in the apps that saturate them (cloud backup, game updates) as a stopgap.",
+         "Re-run WinTune's bufferbloat check and compare the grade."],
+        "Low. SQM trades about 10% of peak speed for stable ping — that trade is the point.",
+        "Turn SQM/QoS back off in the router and you are exactly as before."));
+    } else if(bbGrade || n.bufferbloatMs != null){
+      add(makeCard("bufferbloat", "network", "ignore", "none",
+        "Latency under load looks healthy" + (bbGrade ? " (bufferbloat grade " + bbGrade + ")" : ""),
+        "Your ping stays stable" +
+          (n.bufferbloatMs != null ? " (about +" + fmt(n.bufferbloatMs, 0) + " ms under load)" : "") +
+          " even when the connection is busy.",
+        "Bufferbloat is the most common hidden cause of in-game spikes — " +
+          "and you don't have it. No router settings to chase.",
+        "Nothing to do. Re-check if your router or plan changes.",
+        "None.",
+        "Nothing changed, nothing to undo."));
+    }
+  }
+
+  /* ---- storage ---- */
+  if(st && st.drives && st.drives.length){
+    var worst = st.drives.slice().sort(function(a, c){
+      return a.freeGb / a.totalGb - c.freeGb / c.totalGb; })[0];
+    var pctFree = worst.totalGb ? worst.freeGb / worst.totalGb * 100 : null;
+    var reclaimGb = (st.reclaim || []).reduce(function(a, r){ return a + (r.gb || 0); }, 0);
+    if(pctFree != null && pctFree < 25){
+      add(makeCard("storage-tight", "storage", pctFree < 10 ? "fix-first" : "worth-doing", "wintune",
+        worst.name + " is getting full — " + Math.floor(pctFree) + "% free",
+        worst.name + " has " + fmt(worst.freeGb, 0) + " GB free of " +
+          fmt(worst.totalGb, 0) + " GB (" + Math.floor(pctFree) + "% free)" +
+          (reclaimGb ? ", and the scan found about " + fmt(reclaimGb, 1) +
+            " GB of reclaimable clutter (old installers, duplicates, caches)" : "") + ".",
+        "Windows, updates and SSDs all need breathing room; below roughly " +
+          "10–15% free, things genuinely slow down and updates can fail. " +
+          "Your files are not in danger — this is housekeeping, not an emergency.",
+        ["WinTune's storage scan (button below) is read-only and prints a " +
+           "preview plan: quarantine old installers/duplicates first, delete " +
+           "later only on your word. Nothing is ever auto-deleted.",
+         "Big games you are not playing are usually the real space — moving " +
+           "a game library to another drive beats deleting anything.",
+         "Aim to get " + worst.name + " back above ~15–20% free."],
+        "Low. Quarantine moves files to a holding folder with a journal; " +
+          "nothing is deleted by WinTune.",
+        "Every move is journalled with an undo command that puts files back " +
+          "exactly where they were.",
+        ".\\collect-drive.ps1 -Root '" + worst.name + "\\'   # read-only scan; it prints the preview (dry-run) command to review next"));
+    } else if(pctFree != null){
+      add(makeCard("storage-tight", "storage", "ignore", "none",
+        "Storage has comfortable headroom",
+        "Your tightest drive (" + worst.name + ") still has " +
+          Math.floor(pctFree) + "% free (" + fmt(worst.freeGb, 0) + " GB).",
+        "Windows and your SSD have the breathing room they need. " +
+          "No cleanup theatre required.",
+        "Nothing to do.",
+        "None.",
+        "Nothing changed, nothing to undo."));
+    }
+  }
+
+  /* ---- memory ---- */
+  if(m && m.totalMb){
+    var ratio = m.commitLimitMb ? (m.commitUsedMb || 0) / m.commitLimitMb
+                                : (m.usedMb || 0) / m.totalMb;
+    var pressure = String(m.pressure || "").toLowerCase();
+    var topName = m.top && m.top.length ? m.top[0].name : null;
+    if(pressure === "critical" || pressure === "high" || ratio > 0.85){
+      add(makeCard("memory-pressure", "memory",
+        (pressure === "critical" || ratio > 0.93) ? "fix-first" : "worth-doing", "you",
+        "Memory is under real pressure",
+        "Commit usage is about " + fmt(ratio * 100, 0) + "% of the limit" +
+          (topName ? ", with " + topName + " the biggest consumer" : "") + ".",
+        "At this level Windows pages to disk and everything stutters — " +
+          "including games. This one is worth acting on.",
+        ["Close or restart the biggest consumer" + (topName ? " (" + topName + ")" : "") +
+           " before gaming; browsers with many tabs are the usual suspect.",
+         "Trim startup apps (see the boot card) so less loads at sign-in.",
+         "If pressure stays high with only your normal apps open, more RAM " +
+           "is the honest fix — no “RAM cleaner” app will help."],
+        "None for closing apps. WinTune never kills processes for you.",
+        "Reopen whatever you closed; nothing permanent changed."));
+    } else if(pressure === "moderate" || ratio > 0.72){
+      add(makeCard("memory-pressure", "memory", "worth-doing", "you",
+        "Memory is busy, but coping",
+        "Commit usage is about " + fmt(ratio * 100, 0) + "%" +
+          (topName ? "; " + topName + " is the biggest consumer" : "") + ".",
+        "Not a problem yet, but headroom is thin — a game plus a browser " +
+          "plus chat can tip it into paging stutter.",
+        ["Close heavy apps before ranked games.",
+         "Trim startup apps so the baseline starts lower (see the boot card)."],
+        "None.",
+        "Reopen apps whenever you like."));
+    } else {
+      add(makeCard("memory-pressure", "memory", "ignore", "none",
+        "Memory is comfortable — leave it alone",
+        "Commit usage is about " + fmt(ratio * 100, 0) + "% with headroom to spare" +
+          (topName ? " (" + topName + " is the biggest consumer, which is normal)" : "") + ".",
+        "High “RAM used” numbers are usually Windows caching working as " +
+          "designed. Your pressure numbers say you are fine.",
+        "Nothing to do. Ignore “RAM cleaner” apps — they make this worse, not better.",
+        "None.",
+        "Nothing changed, nothing to undo."));
+    }
+  }
+
+  /* ---- processes ---- */
+  if(p && p.total){
+    var cats = p.categories || [];
+    var unknown = cats.filter(function(c){ return /unknown/i.test(c.name); })[0];
+    if(unknown && (unknown.ramMb || 0) > 500){
+      add(makeCard("processes-unknown", "processes", "worth-doing", "you",
+        "Some unrecognised processes hold " + fmt(unknown.ramMb, 0) + " MB",
+        fmt(p.total, 0) + " processes total, and the unrecognised group " +
+          "holds about " + fmt(unknown.ramMb, 0) + " MB of RAM.",
+        "The total count is normal for Windows; it is only worth a look " +
+          "because unidentified software is holding real memory.",
+        ["Open Task Manager, sort by Memory, and see if you recognise the big entries.",
+         "Anything you don't recognise: search its exact name before touching it. " +
+           "WinTune never kills processes or disables services for you."],
+        "Low if you only look. Don't end processes you can't identify.",
+        "Looking changes nothing."));
+    } else {
+      add(makeCard("processes-normal", "processes", "ignore", "none",
+        fmt(p.total, 0) + " processes is normal — really",
+        "Windows 11 typically runs 230–270 processes: the OS, drivers, " +
+          "your apps and their helpers. Yours fits that picture" +
+          (cats.length ? " across " + cats.length + " categories" : "") + ".",
+        "Process count alone is not a performance metric — RAM and CPU are. " +
+          "Tools promising a magic low number achieve it by breaking things.",
+        "Nothing to do. Judge by the memory card, not this count.",
+        "None.",
+        "Nothing changed, nothing to undo."));
+    }
+  }
+
+  /* ---- boot & startup ---- */
+  if(b){
+    var trims = (b.startup || []).filter(function(e){
+      return e.enabled && /disable-candidate|delay-candidate/.test(e.verdict || ""); });
+    if(b.medianSec == null && (b.note || (b.startup && b.startup.length))){
+      add(makeCard("boot-admin-needed", "boot", "worth-doing", "you",
+        "Boot times need one admin run to measure",
+        "WinTune could read your startup list, but Windows keeps real boot " +
+          "durations in a log that needs administrator rights" +
+          (b.note ? " (" + b.note + ")" : "") + ".",
+        "Without boot history we can't tell whether startup is actually " +
+          "slow or just feels that way — and WinTune won't guess.",
+        ["Right-click PowerShell and choose “Run as administrator”.",
+         "Go to the WinTune folder (for example: cd C:\\WinTune).",
+         "Run: Set-ExecutionPolicy -Scope Process Bypass",
+         "Then run: .\\collect-boot.ps1 — it only measures, and the new " +
+           "results will fill this card in properly."],
+        "None. The collector is read-only; admin is only for reading the log.",
+        "Nothing is changed, so nothing to undo."));
+    } else if(b.medianSec != null && b.medianSec > 60){
+      add(makeCard("boot-slow", "boot", b.medianSec > 110 ? "fix-first" : "worth-doing",
+        trims.length ? "wintune" : "you",
+        "Boot takes about " + fmt(b.medianSec, 0) + "s (median) — slower than it should be",
+        "Median boot is " + fmt(b.medianSec, 0) + "s" +
+          (b.latest != null ? ", latest " + fmt(b.latest, 0) + "s" : "") +
+          (b.history && b.history.length ? " over " + b.history.length + " recorded boots" : "") + ".",
+        "On an SSD, a healthy Windows boot settles much faster. The usual " +
+          "cause is startup apps and helpers all fighting at sign-in — " +
+          "fixable without touching services or security.",
+        trims.length
+          ? ["WinTune found " + trims.length + " startup entr" +
+               (trims.length === 1 ? "y" : "ies") + " worth trimming (" +
+               trims.slice(0, 3).map(function(e){ return e.name; }).join(", ") +
+               (trims.length > 3 ? ", …" : "") + ").",
+             "Copy the preview command below: it prints the exact plan and changes nothing.",
+             "Protected and essential entries are never in the plan; services are never touched."]
+          : ["Open Task Manager > Startup apps and disable launchers/chat apps you don't need at sign-in.",
+             "Leave security, audio and driver entries alone.",
+             "Re-run WinTune after a few boots and compare the median."],
+        "Low. Trimming autostart only stops an app launching itself; the app still works when you open it.",
+        trims.length
+          ? "The plan is journal-first: apply prints an undo command that restores every entry exactly."
+          : "Re-enable any entry in Task Manager > Startup apps.",
+        trims.length
+          ? ". .\\lib\\Boot.ps1\n$audit = Get-WTBootAudit\n$plan = Get-WTBootPlan -Audit $audit\nInvoke-WTProcessReductionPlan -Plan $plan   # preview only — changes nothing"
+          : null));
+    } else if(b.medianSec != null){
+      add(makeCard("boot-slow", "boot", "ignore", "none",
+        "Boot time is fine (" + fmt(b.medianSec, 0) + "s median)",
+        "Median boot is " + fmt(b.medianSec, 0) + "s" +
+          (b.history && b.history.length ? " over " + b.history.length + " boots" : "") + ".",
+        "That is a healthy settle time. Chasing seconds here would mean " +
+          "disabling things you actually use.",
+        "Nothing to do.",
+        "None.",
+        "Nothing changed, nothing to undo."));
+    }
+    if(trims.length && !(b.medianSec != null && b.medianSec > 60)){
+      add(makeCard("startup-trims", "boot", "worth-doing", "wintune",
+        trims.length + " startup app" + (trims.length === 1 ? "" : "s") +
+          " could wait until you open them",
+        "Enabled at sign-in and safe to trim: " +
+          trims.slice(0, 4).map(function(e){ return e.name; }).join(", ") +
+          (trims.length > 4 ? ", …" : "") + ".",
+        "Each one adds sign-in contention and idle RAM. Delaying or " +
+          "disabling autostart keeps the app fully usable on demand.",
+        ["Copy the preview command below — it prints the exact plan and changes nothing.",
+         "Review it, then apply only if you agree (next steps under the button).",
+         "Protected/essential entries and Windows services are never in the plan."],
+        "Low. Apps still open normally when you launch them yourself.",
+        "Journal-first apply prints an undo command restoring every entry exactly.",
+        ". .\\lib\\Boot.ps1\n$audit = Get-WTBootAudit\n$plan = Get-WTBootPlan -Audit $audit\nInvoke-WTProcessReductionPlan -Plan $plan   # preview only — changes nothing"));
+    }
+  }
+
+  /* ---- ranked fixes / recommendations not already covered ---- */
+  var topicOf = function(text){
+    var t = text.toLowerCase();
+    if(/2\.4|wi-?fi band|ethernet for ranked/.test(t)) return "wifi-24ghz";
+    if(/dns|resolver/.test(t)) return "dns-slow";
+    if(/profile is public|public profile|network profile|set to .public.|home network.*public/.test(t))
+      return "network-profile-public";
+    if(/nic|power saving|allow.*turn off/.test(t)) return "nic-power-saving";
+    if(/bufferbloat|sqm|fq_codel|queue/.test(t)) return "bufferbloat";
+    if(/storage|drive|duplicate|installer|quarantine|reclaim/.test(t)) return "storage-tight";
+    if(/memory|ram|commit/.test(t)) return "memory-pressure";
+    if(/process/.test(t)) return "processes-normal";
+    if(/boot|startup|autostart|logon/.test(t)) return "boot-slow";
+    return null;
+  };
+  (s.recommendations || []).forEach(function(r, i){
+    var topic = topicOf((r.title || "") + " " + (r.detail || ""));
+    if(topic && covered[topic]) return;
+    if(topic === "processes-normal" && covered["processes-unknown"]) return;
+    if(topic === "boot-slow" && (covered["startup-trims"] || covered["boot-admin-needed"])) return;
+    var calm = /comfortable|normal|leave it|no fix|healthy|fine/.test(
+      ((r.title || "") + " " + (r.detail || "")).toLowerCase());
+    var severity = calm || r.severity === "low" ? "ignore"
+      : r.severity === "high" ? "fix-first" : "worth-doing";
+    var who = calm ? "none"
+      : topic === "dns-slow" ? "wintune"
+      : topic === "network-profile-public" ? "wintune"
+      : topic === "nic-power-saving" ? "wintune"
+      : topic === "storage-tight" ? "wintune"
+      : topic === "boot-slow" ? "wintune" : "you";
+    var command = who !== "wintune" ? null
+      : topic === "dns-slow" ? netPreview("DnsServers", "-DnsServers 1.1.1.1,9.9.9.9")
+      : topic === "network-profile-public" ? netPreview("NetworkProfilePrivate")
+      : topic === "nic-power-saving" ? netPreview("NicPowerSavingOff")
+      : topic === "storage-tight"
+        ? ".\\collect-drive.ps1   # read-only scan; it prints the preview (dry-run) command to review next"
+      : topic === "boot-slow"
+        ? ". .\\lib\\Boot.ps1\n$audit = Get-WTBootAudit\n$plan = Get-WTBootPlan -Audit $audit\nInvoke-WTProcessReductionPlan -Plan $plan   # preview only — changes nothing"
+      : null;
+    add(makeCard("rec-" + i, r.module || "network", severity, who,
+      r.title,
+      r.detail || "WinTune's analysis flagged this from your measurements.",
+      severity === "ignore"
+        ? "This is reassurance, not a task: the numbers say it is fine."
+        : "Ranked by expected impact from your own measurements — evidence first, no placebo tweaks.",
+      who === "wintune"
+        ? "WinTune can do this safely, preview first (button below). Nothing runs from this page."
+        : who === "you"
+          ? "Follow the steps in the finding above, then re-run WinTune to verify the change helped."
+          : "Nothing to do.",
+      who === "none" ? "None." :
+        "Low. WinTune fixes are preview-first and journalled; manual steps here are reversible settings.",
+      who === "none" ? "Nothing changed, nothing to undo." :
+        "Journal-first apply prints a verified undo command; manual changes can be flipped back.",
+      command));
+    if(topic) covered[topic] = 1;
+  });
+
+  var rank = { "fix-first":0, "worth-doing":1, "ignore":2 };
+  return cards.sort(function(a, c){ return rank[a.severity] - rank[c.severity]; });
+}
+function summarizeCards(s, cards){
+  var scores = MODULES.map(function(mod){
+    return { key:mod.key, label:mod.label, score:mod.score(s[mod.key]) };
+  }).filter(function(x){ return x.score != null; });
+  var healthy = scores.filter(function(x){ return x.score >= 75; }).length;
+  var fixFirst = cards.filter(function(c){ return c.severity === "fix-first"; }).length;
+  var worth = cards.filter(function(c){ return c.severity === "worth-doing"; }).length;
+  var overall = scores.length
+    ? Math.round(scores.reduce(function(a, x){ return a + x.score; }, 0) / scores.length)
+    : null;
+  var headline, sub;
+  if(!scores.length){
+    headline = "Run the checks and your calm action list appears here";
+    sub = "Double-click WinTune.bat, or drop audit files above. Nothing is changed or uploaded.";
+  } else if(fixFirst === 0 && worth === 0){
+    headline = "Your PC is healthy — nothing needs fixing";
+    sub = "Every measured check is in good shape. The cards below are " +
+      "reassurance, so you can stop worrying about the usual scare numbers.";
+  } else if(fixFirst === 0){
+    headline = "Your PC is healthy overall — a few small wins available";
+    sub = worth + " worth-doing item" + (worth === 1 ? "" : "s") +
+      ", nothing urgent. Do them when convenient, in card order, and " +
+      "re-run WinTune to see the numbers move.";
+  } else {
+    headline = "Mostly fine — " + fixFirst + " thing" +
+      (fixFirst === 1 ? "" : "s") + " worth fixing first";
+    sub = "Start with the “Fix first” card" + (fixFirst === 1 ? "" : "s") +
+      "; everything else can wait. Each card says who fixes it, the risk, and how to undo.";
+  }
+  return { headline:headline, sub:sub, healthy:healthy,
+    checked:scores.length, total:MODULES.length, overall:overall,
+    fixFirst:fixFirst, worth:worth };
 }
 </script>
 <script>
@@ -736,29 +1219,83 @@ function renderBoot(){
     esc(b.culprits.slice().sort(function(a,c){return (c.sec||0)-(a.sec||0);}).slice(0,3)
       .map(function(c){return c.name+" +"+fmt(c.sec,1)+"s";}).join(" · "))+'</span></div>' : "");
 }
+function copyText(text, btn, label){
+  function done(){ btn.textContent = "Copied — paste into PowerShell";
+    setTimeout(function(){ btn.textContent = label; }, 2200); }
+  function fallback(){
+    var ta = document.createElement("textarea"); ta.value = text;
+    ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand("copy"); done(); }catch(e){}
+    document.body.removeChild(ta);
+  }
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done, fallback);
+  } else fallback();
+}
+function cardHTML(c){
+  var modLabel = (MODULES.filter(function(m){return m.key===c.module;})[0]||{}).label || c.module;
+  var fix = Array.isArray(c.fix)
+    ? "<ol>" + c.fix.map(function(step){ return "<li>" + esc(step) + "</li>"; }).join("") + "</ol>"
+    : esc(c.fix);
+  var cmd = "";
+  if(c.command){
+    cmd = '<div><dt>Preview command — copy, review, then decide</dt><dd>' +
+      '<div class="cmd"><code>' + esc(c.command) + '</code>' +
+      '<button class="copy" type="button" data-copy-cmd="' + esc(c.command) + '">' +
+      'Copy preview command (changes nothing)</button></div>' +
+      '<p class="next">' + esc(c.commandNote) + '</p></dd></div>';
+  }
+  return '<article class="card ' + esc(c.severity) + '" data-card="' + esc(c.id) + '">' +
+    '<h4>' + esc(c.title) + '</h4>' +
+    '<div class="pills"><span class="pill sev-' + esc(c.severity) + '">' + esc(c.severityLabel) + '</span>' +
+    '<span class="pill">' + esc(c.whoLabel) + '</span>' +
+    '<span class="pill">' + esc(modLabel) + '</span>' +
+    (state.demo ? '<span class="pill">demo data</span>' : "") + '</div>' +
+    '<dl>' +
+    '<div><dt>What&rsquo;s wrong</dt><dd>' + esc(c.wrong) + '</dd></div>' +
+    '<div><dt>Why it matters</dt><dd>' + esc(c.why) + '</dd></div>' +
+    '<div><dt>How to fix it</dt><dd>' + fix + '</dd></div>' +
+    '<div><dt>Risk</dt><dd>' + esc(c.risk) + '</dd></div>' +
+    '<div><dt>Undo</dt><dd>' + esc(c.undo) + '</dd></div>' +
+    cmd + '</dl></article>';
+}
 function renderRecs(){
-  var recs = state.recommendations || [];
+  var cards = buildIssueCards(state);
+  var summary = summarizeCards(state, cards);
+  $("calmSummary").innerHTML =
+    '<div><div class="big">' + esc(summary.headline) + '</div>' +
+    '<p>' + esc(summary.sub) + '</p></div>' +
+    (summary.checked
+      ? '<div class="progress"><b>' + summary.healthy + ' of ' + summary.checked +
+        '</b><span>checks healthy' +
+        (summary.checked < summary.total
+          ? ' (' + summary.checked + ' of ' + summary.total + ' measured)' : "") +
+        '</span></div>'
+      : "");
   var mods = ["all"].concat(MODULES.map(function(m){return m.key;})
-    .filter(function(k){ return recs.some(function(r){return r.module===k;}); }));
-  if(mods.indexOf(recFilter)<0) recFilter="all";
+    .filter(function(k){ return cards.some(function(c){return c.module===k;}); }));
+  if(mods.indexOf(recFilter) < 0) recFilter = "all";
   $("recFilters").innerHTML = mods.map(function(k){
-    var label = k==="all" ? "All modules" : MODULES.filter(function(m){return m.key===k;})[0].label;
-    return '<button type="button" class="fbtn" data-filter="'+k+'" aria-pressed="'+(recFilter===k)+'">'+label+'</button>';
+    var label = k === "all" ? "All cards"
+      : MODULES.filter(function(m){return m.key===k;})[0].label;
+    return '<button type="button" class="fbtn" data-filter="' + k +
+      '" aria-pressed="' + (recFilter === k) + '">' + label + '</button>';
   }).join("");
   Array.prototype.forEach.call($("recFilters").querySelectorAll("[data-filter]"), function(btn){
-    btn.addEventListener("click", function(){ recFilter=btn.getAttribute("data-filter"); renderRecs(); });
+    btn.addEventListener("click", function(){
+      recFilter = btn.getAttribute("data-filter"); renderRecs(); });
   });
-  var sevRank={high:0,medium:1,low:2};
-  var shown=recs.filter(function(r){return recFilter==="all"||r.module===recFilter;})
-    .slice().sort(function(a,b){return (sevRank[a.severity]||1)-(sevRank[b.severity]||1);});
-  $("recList").innerHTML = shown.length ? shown.map(function(r,i){
-    var modLabel=(MODULES.filter(function(m){return m.key===r.module;})[0]||{}).label||r.module;
-    return '<article class="rec"><div class="rank">'+(i+1)+'</div><div>'+
-      '<h4>'+esc(r.title)+'</h4>'+(r.detail?'<p>'+esc(r.detail)+'</p>':"")+
-      '<div class="tags"><span class="tag '+esc(r.severity||"medium")+'">'+esc(r.severity||"medium")+' impact</span>'+
-      '<span class="tag">'+esc(modLabel)+'</span>'+
-      (state.demo?'<span class="tag">demo</span>':"")+'</div></div></article>';
-  }).join("") : '<div class="empty">No recommendations in the loaded files. WinTune collectors print ranked recommendations in their <span class="mono">*-results.txt</span> transcripts — drop one of those.</div>';
+  var shown = cards.filter(function(c){
+    return recFilter === "all" || c.module === recFilter; });
+  $("recList").innerHTML = shown.length ? shown.map(cardHTML).join("")
+    : '<div class="empty">No cards yet — run <span class="mono">WinTune.bat</span> ' +
+      'or drop audit files above, and each finding becomes a calm card here.</div>';
+  Array.prototype.forEach.call($("recList").querySelectorAll("[data-copy-cmd]"), function(btn){
+    btn.addEventListener("click", function(){
+      copyText(btn.getAttribute("data-copy-cmd"), btn,
+        "Copy preview command (changes nothing)"); });
+  });
 }
 </script>
 <script>
@@ -792,7 +1329,10 @@ function mergeModule(key, data, sourceName){
   var cur = state[key];
   if(cur && key==="network"){
     /* adapter audit + probe results complement each other */
-    var merged = Object.assign({}, cur, data);
+    var clean = {};
+    Object.keys(data).forEach(function(k){
+      if(data[k] !== null && data[k] !== undefined) clean[k] = data[k]; });
+    var merged = Object.assign({}, cur, clean);
     if(cur.endpoints && cur.endpoints.length && !(data.endpoints&&data.endpoints.length))
       merged.endpoints = cur.endpoints;
     if(cur.bufferbloatGrade && !data.bufferbloatGrade){
@@ -884,6 +1424,13 @@ function parseNetworkJSON(j){
   var up = adapters.filter(function(a){return /up/i.test(String(a.status||""));})[0] || adapters[0];
   if(up) out.linkMbps = pickNum(up,["link_speed_mbps","speed_mbps","link_mbps"]);
   out.profile = pick(j,["network_profile","profile"]);
+  out.wifiConnected = pick(wifi,["connected"]);
+  var nic = pick(j,["nic"]) || {};
+  var allowTurnOff = pick(nic,["allow_turn_off","allowTurnOff"]);
+  out.nicAllowTurnOff = allowTurnOff === true || allowTurnOff === "True" ||
+    allowTurnOff === "Enabled" ? true
+    : allowTurnOff === false || allowTurnOff === "False" ||
+      allowTurnOff === "Disabled" ? false : null;
   out.mtu = pickNum(j,["mtu"]);
   out.gameMode = pick(j,["game_mode","gameMode"]);
   out.hags = pick(j,["hags","hardware_gpu_scheduling"]);
@@ -1057,7 +1604,14 @@ function parseTextFile(text, name){
   if(m) net.dnsMs=num(m[1]);
   m=text.match(/signal[:\s]*(\d+)\s*%/i);
   if(m) net.wifiSignal=num(m[1]);
-  if(eps.length || net.bufferbloatGrade || net.dnsMs!=null){
+  m=text.match(/Wi-Fi:\s*([\d.]+\s*GHz)[^\n]*signal\s*(\d+)\s*%/i);
+  if(m){ net.wifiBand=m[1].replace(/\s+/," "); net.wifiSignal=num(m[2]); }
+  m=text.match(/Profile:\s*(Public|Private)\b/i);
+  if(m) net.profile=m[1];
+  m=text.match(/NIC power saving \(allow turn off\):\s*(True|False)\b/i);
+  if(m) net.nicAllowTurnOff=/true/i.test(m[1]);
+  if(eps.length || net.bufferbloatGrade || net.dnsMs!=null ||
+     net.wifiBand || net.profile || net.nicAllowTurnOff!=null){
     if(mergeModule("network",net,name)) found.push("network");
   }
   /* memory */

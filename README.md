@@ -8,7 +8,7 @@
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.8.1** · **MIT licence** · **277 Python tests** · **CI green**
+> **v1.9.0** · **MIT licence** · **286 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
@@ -79,7 +79,12 @@ bufferbloat; it explains the upload test in plain English and lets
 you skip it), memory/storage/processes, boot/startup — continuing
 past any single failure, then opens **`WinTune-Results.html`** in
 your browser: the dashboard with *your* grades, charts, headline
-verdict and ranked fixes already loaded. No PowerShell, no
+verdict and ranked fixes already loaded. Dashboard v2 (1.9.0) turns
+every finding into a calm plain-English card — what's wrong, why it
+matters, how to fix it, who fixes it (🟢 WinTune safely / 🟡 you
+manually / 🔵 no fix needed), risk + undo, severity in words
+(Fix first / Worth doing / Ignore). WinTune cards only copy a
+preview (dry-run) command; nothing runs from the browser. No PowerShell, no
 execution-policy step, no dragging files. **Nothing is applied or
 changed**; applying a fix is always a separate, reviewed step with
 preview, journal and undo. If Python is missing, the launcher says
@@ -119,7 +124,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 270 tests
+python -m unittest discover -s tests -v    # 286 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -260,7 +265,7 @@ mid-apply leaves a journal, not a mystery.
 | **Declarative** (`lib/Declarative.ps1`, `declarative.py`) | Desired state as code: plan/diff, journal-first apply, verified undo, drift severity | ✅ Implemented |
 | **Budgets** (`wintune_next/budgets.py`) | Performance SLOs (boot, idle RAM/CPU, jitter, bufferbloat…) with breach attribution | ✅ Implemented |
 | **Bundle / bootstrap** (`lib/Bootstrap.ps1`, `bundle.py`) | Reproducibility bundle (config + winget apps + settings); fresh-install bootstrap, dry-run default | ✅ Implemented |
-| **One-click launcher + Dashboard** (`WinTune.bat`, `dashboard.html`) | Double-click: read-only checks run, pre-loaded results dashboard opens itself. Manual drop-in still works; parsed entirely in your browser, offline, nothing uploaded | ✅ New in 1.8.0 (dashboard 1.7.0); demo data labelled synthetic |
+| **One-click launcher + Dashboard** (`WinTune.bat`, `dashboard.html`) | Double-click: read-only checks run, pre-loaded results dashboard opens itself. Manual drop-in still works; parsed entirely in your browser, offline, nothing uploaded | ✅ Calm issue cards in 1.9.0 (launcher 1.8.0, dashboard 1.7.0); demo data labelled synthetic |
 
 Two layers, deliberately: a **Python core** (`wintune_next/`,
 stdlib-only, cross-platform, unit-tested) for statistics and planning,
@@ -294,7 +299,7 @@ Full text: [docs/safety.md](docs/safety.md).
 
 - **PowerShell validation is uneven.** The network module is
   hardware-verified on the author's laptop, and all modules run in CI
-  (PSScriptAnalyzer + Pester on Windows, 277 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 286 Python tests on Linux).
   But memory/storage/processes are new in 1.1.x and their **first real
   laptop run is still pending** — treat their first outing as a test
   flight: read-only collectors first, dry-run everything.

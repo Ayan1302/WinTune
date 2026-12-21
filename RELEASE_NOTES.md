@@ -1,4 +1,4 @@
-# WinTune v1.8.1 — measure, decide, apply with undo
+# WinTune v1.9.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -24,19 +24,27 @@ auto-uninstalled.
 ## Quickstart
 
 1. Install Python 3.10+ from python.org (tick "Add python.exe to
-   PATH"), download `WinTune-v1.8.1.zip` and unzip it.
+   PATH"), download `WinTune-v1.9.0.zip` and unzip it.
 2. **Double-click `WinTune.bat`.** Read-only checks run, then your
    results dashboard opens in your browser with grades and ranked
    fixes already loaded. Nothing is changed or uploaded.
 
-## What's new in v1.8.1
+## What's new in v1.9.0
 
-- **Real-hardware dashboard fixes:** embedded audit JSON no longer
-  shows red "could not parse" chips (PowerShell UTF-8 BOM stripped),
-  quoted `network-probes.csv` parses by endpoint with idle/loaded
-  medians and loss, boot median/latest display correctly (and say
-  honestly when boot history needs admin), storage headline shows
-  % free. One-click `WinTune.bat` from v1.8.0 unchanged otherwise.
+- **Dashboard v2 — calm issue cards:** every finding is now a
+  plain-English card (what's wrong / why it matters / how to fix /
+  who fixes it — 🟢 WinTune safely, 🟡 you manually, 🔵 no fix
+  needed / risk + undo), severity in words (Fix first / Worth
+  doing / Ignore), a "checks healthy" progress summary and
+  healthy-PC reassurance when true. WinTune cards only copy the
+  exact preview (dry-run) command with next steps explained —
+  nothing runs from the browser; applying stays preview ->
+  journal -> verified undo. Covers 2.4 GHz Wi-Fi, Public profile,
+  slow DNS, NIC power saving, bufferbloat, tight storage, memory
+  pressure, normal processes, boot admin-needed and startup trims.
+- Includes the v1.8.1 real-hardware dashboard fixes (BOM, quoted
+  CSV, boot median, storage % free) and the v1.8.0 one-click
+  `WinTune.bat` unchanged.
 
 Explainer videos (horizontal and vertical) are attached to the GitHub
 release as assets; their scripts live in [`video/`](video/).

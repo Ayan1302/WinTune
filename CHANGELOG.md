@@ -7,6 +7,30 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-22
+
+### Added
+
+- **Dashboard v2 — calm issue cards:** every finding/recommendation
+  in `dashboard.html` (and the one-click `WinTune-Results.html`) is
+  now a plain-English card: what's wrong / why it matters / how to
+  fix / who fixes it (🟢 WinTune can do safely / 🟡 you do manually,
+  steps given / 🔵 no fix needed, normal) / risk + undo stated
+  plainly. Severity is in words (Fix first / Worth doing / Ignore),
+  with a reassuring progress summary ("3 of 5 checks healthy",
+  "your PC is healthy" when true) and no alarm-red for non-urgent
+  items. Covers 2.4 GHz Wi-Fi, Public network profile, slow DNS,
+  NIC power saving, bufferbloat, tight storage (% free), memory
+  pressure, normal-process reassurance, boot admin-needed and
+  startup trims, plus any ranked fixes not already covered.
+  WinTune-can-fix cards show a clearly labelled button that copies
+  the exact preview (dry-run) command and explains the next steps —
+  no direct execution from the browser, no `-Apply` in any copied
+  command; applying stays preview -> journal -> verified undo.
+  Demo data shows cards too; drag-drop and embedded pre-load
+  unchanged (BOM/CSV/boot-median fixes from 1.8.1 intact).
+  286 Python tests.
+
 ## [1.8.1] - 2026-12-22
 
 ### Fixed
