@@ -1,6 +1,7 @@
 # WinTune
 
 [![CI](https://github.com/Ayan1302/WinTune/actions/workflows/ci.yml/badge.svg)](https://github.com/Ayan1302/WinTune/actions/workflows/ci.yml)
+[![CodeQL](https://github.com/Ayan1302/WinTune/actions/workflows/codeql.yml/badge.svg)](https://github.com/Ayan1302/WinTune/actions/workflows/codeql.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/releases)
 [![Downloads](https://img.shields.io/github/downloads/Ayan1302/WinTune/total)](https://github.com/Ayan1302/WinTune/releases)
