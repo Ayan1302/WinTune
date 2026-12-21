@@ -1,0 +1,43 @@
+# WinTune CodeQL: GitHub's free code scanner.
+#
+# MAINTAINER NOTE: this file is a TEMPLATE. It only takes effect when
+# copied to .github/workflows/codeql.yml (Add file -> Create new file,
+# name it codeql.yml, paste this entire file, commit). See
+# packaging/README.md, "CodeQL (security scanning)".
+#
+# After the first successful run, results appear under the repo's
+# Security tab -> Code scanning. A status badge can then be added to
+# README.md:
+#   [![CodeQL](https://github.com/Ayan1302/WinTune/actions/workflows/codeql.yml/badge.svg)](https://github.com/Ayan1302/WinTune/actions/workflows/codeql.yml)
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly, Monday 03:17 UTC (off-peak, odd minute on purpose).
+    - cron: "17 3 * * 1"
+
+permissions:
+  contents: read
+  security-events: write
+  actions: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [python, actions]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:${{ matrix.language }}"

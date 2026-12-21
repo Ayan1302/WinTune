@@ -1,0 +1,17 @@
+# Dependabot: weekly update PRs for the few things WinTune depends on.
+# WinTune itself has zero runtime dependencies; this covers GitHub
+# Actions versions and the pinned build-time PyInstaller only.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
+  - package-ecosystem: "pip"
+    directory: "/packaging"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"

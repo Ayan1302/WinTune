@@ -78,3 +78,23 @@ git pull
 Needs Python 3.12 on the build machine only. `dist/` and `build/`
 are build output — never commit the exe binary to git; it belongs on
 the Release page, built by the workflow from the tag.
+
+## CodeQL (security scanning)
+
+`codeql-workflow-template.yml` in this folder is a ready-to-paste
+GitHub CodeQL workflow (Python + Actions analysis on push, pull
+request, and weekly). Like the release template, it does nothing
+sitting in `packaging/`; the repo owner activates it once:
+
+1. On GitHub, open `.github/workflows/` in `Ayan1302/WinTune`.
+2. **Add file → Create new file**, name it `codeql.yml`.
+3. Paste the **entire contents** of
+   `packaging/codeql-workflow-template.yml` and commit.
+4. Watch **Actions → CodeQL**. After the first green run, findings
+   (if any) live under **Security → Code scanning**, and the CodeQL
+   badge line in the template's header comment can be added to
+   `README.md` next to the CI badge. Don't add the badge before the
+   first run — it would show as broken.
+
+Dependabot is already configured in `.github/dependabot.yml`
+(weekly GitHub Actions + build-time pip updates); no paste needed.
