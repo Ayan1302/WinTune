@@ -66,8 +66,13 @@ jobs:
         shell: pwsh
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $version = $tag.TrimStart('v')
-          $code = python -c "import re,pathlib; print(re.search(r'__version__ = \"([^\"]+)\"', pathlib.Path('wintune_next/__init__.py').read_text()).group(1))"
+          $version = $tag -replace '^v', ''
+          $init = Get-Content -Raw -Path 'wintune_next/__init__.py'
+          if ($init -notmatch '__version__\s*=\s*"([^"]+)"') {
+            Write-Host "::error::Could not find __version__ in wintune_next/__init__.py."
+            exit 1
+          }
+          $code = $Matches[1]
           if ($version -ne $code) {
             Write-Host "::error::Tag $tag does not match __version__ $code in wintune_next/__init__.py. Bump the version first, then re-tag."
             exit 1
