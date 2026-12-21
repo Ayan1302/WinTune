@@ -37,6 +37,14 @@ class DashboardTests(unittest.TestCase):
         # Ranked fixes with Do: lines surface as recommendations.
         self.assertIn("Ranked fixes:", self.html)
 
+    def test_footer_leads_with_exe_and_no_literal_unicode_escapes(self):
+        # v1.10.1: footer showed literal \u201c escapes and old ZIP steps.
+        self.assertNotIn(r"\u201c", self.html)
+        self.assertNotIn(r"\u201d", self.html)
+        self.assertIn("Download WinTune.exe", self.html)
+        self.assertIn("Double-click WinTune.exe", self.html)
+        self.assertIn("More info", self.html)
+
     def test_no_personal_data_in_dashboard(self):
         for pattern in (r"@gmail\.com", r"C:\\\\Users\\\\", r"\b192\.168\.",
                         r"\b10\.\d+\.\d+\.\d+\b"):

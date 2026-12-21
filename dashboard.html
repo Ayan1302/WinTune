@@ -324,19 +324,19 @@ footer a{padding:6px 0;display:inline-block}
     <div class="steps">
       <div class="panel step">
         <div class="n">STEP 1 · DOWNLOAD</div>
-        <h3>Grab WinTune</h3>
-        <p class="note">Download the ZIP from GitHub and unzip it (Python 3.10+ from python.org, tick \u201cAdd python.exe to PATH\u201d).</p>
-        <div class="cmd"><code>git clone https://github.com/Ayan1302/WinTune.git</code><button class="copy" type="button" data-copy="git clone https://github.com/Ayan1302/WinTune.git">Copy</button></div>
+        <h3>Download WinTune.exe</h3>
+        <p class="note">From the latest release on GitHub, download <span class="mono">WinTune.exe</span> under Assets. No Python install, no unzip, no admin rights.</p>
+        <div class="cmd"><code>github.com/Ayan1302/WinTune/releases</code><button class="copy" type="button" data-copy="https://github.com/Ayan1302/WinTune/releases">Copy</button></div>
       </div>
       <div class="panel step">
         <div class="n">STEP 2 · MEASURE</div>
-        <h3>Double-click WinTune.bat</h3>
-        <p class="note">That is the whole job: read-only checks run (network, memory, storage, processes, boot), then this dashboard opens in your browser with your data already loaded as <span class="mono">WinTune-Results.html</span>. No PowerShell, no dragging files. Advanced users can still run <span class="mono">collect-*.ps1</span> manually.</p>
+        <h3>Double-click WinTune.exe</h3>
+        <p class="note">That is the whole job: read-only checks run (network, memory, storage, processes, boot), then this dashboard opens in your browser with your data already loaded. Windows SmartScreen may warn because the exe is unsigned for now — choose <b>More info → Run anyway</b> only for a file downloaded from the official repo above. Advanced alternative: ZIP + <span class="mono">WinTune.bat</span> (needs Python 3.10+), or run <span class="mono">collect-*.ps1</span> manually.</p>
       </div>
       <div class="panel step">
         <div class="n">STEP 3 · VISUALISE</div>
         <h3>Read your headline result</h3>
-        <p class="note">Grades and ranked fixes are already on screen. Manual option: drag <span class="mono">data\*.json</span> (and the <span class="mono">*-results.txt</span> transcripts) onto this page. Review the grades, then apply only what you agree with — WinTune prints an undo command for every change.</p>
+        <p class="note">Your headline result and calm fix cards are already on screen. Manual option: drag <span class="mono">data\*.json</span> (and the <span class="mono">*-results.txt</span> transcripts) onto this page. Review the grades, then apply only what you agree with — WinTune prints an undo command for every change.</p>
         <button class="btn primary" type="button" id="pickBtn2">Choose audit files</button>
       </div>
     </div>
@@ -929,7 +929,7 @@ function summarizeCards(s, cards){
   var headline, sub;
   if(!scores.length){
     headline = "Run the checks and your calm action list appears here";
-    sub = "Double-click WinTune.bat, or drop audit files above. Nothing is changed or uploaded.";
+    sub = "Double-click WinTune.exe, or drop audit files above. Nothing is changed or uploaded.";
   } else if(fixFirst === 0 && worth === 0){
     headline = "Your PC is healthy — nothing needs fixing";
     sub = "Every measured check is in good shape. The cards below are " +
@@ -1000,7 +1000,7 @@ function renderSummary(){
     ? "Fix this first: "+top.title+(top.action?" — "+top.action:"")
     : "No ranked fixes in these results — nothing measured needs changing.";
   $("summaryIgnore").textContent="Ignore: process-count scare numbers and "+
-    "registry/TCP \u201coptimiser\u201d tweaks. WinTune filters those placebos "+
+    "registry/TCP ‘optimiser’ tweaks. WinTune filters those placebos "+
     "out; every real fix below is preview-first, journalled and undoable.";
 }
 function renderFiles(){
@@ -1289,7 +1289,7 @@ function renderRecs(){
   var shown = cards.filter(function(c){
     return recFilter === "all" || c.module === recFilter; });
   $("recList").innerHTML = shown.length ? shown.map(cardHTML).join("")
-    : '<div class="empty">No cards yet — run <span class="mono">WinTune.bat</span> ' +
+    : '<div class="empty">No cards yet — run <span class="mono">WinTune.exe</span> ' +
       'or drop audit files above, and each finding becomes a calm card here.</div>';
   Array.prototype.forEach.call($("recList").querySelectorAll("[data-copy-cmd]"), function(btn){
     btn.addEventListener("click", function(){

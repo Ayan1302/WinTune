@@ -6,19 +6,21 @@ synthetic data, read-only, and shows the whole idea in two minutes.
 
 ## 0. On your Windows laptop, no git needed (5 minutes)
 
-1. Install Python 3.10+ from python.org (tick "Add python.exe to
-   PATH" during install).
-2. On GitHub, click the green **Code** button -> **Download ZIP**,
-   and unzip it somewhere simple (e.g. `C:\WinTune`).
-3. **Double-click `WinTune.bat`.** That's it. Read-only checks run
+1. Download `WinTune.exe` from the latest release on GitHub
+   (Releases -> Assets). No Python install, no unzip, no admin.
+2. **Double-click `WinTune.exe`.** That's it. Read-only checks run
    (network, memory/storage/processes, boot/startup), then your
-   results dashboard (`WinTune-Results.html`) opens in your browser
-   with grades, headline verdict and ranked fixes already loaded.
-   Nothing is applied, changed or uploaded. SmartScreen may warn
-   about a downloaded `.bat` -- More info -> Run anyway, only if it
-   came from this repo.
-4. Privacy: the results dashboard/files describe your machine
+   results dashboard opens in your browser with grades, headline
+   verdict and calm fix cards already loaded. Nothing is applied,
+   changed or uploaded. SmartScreen may warn because the exe is
+   unsigned for now -- More info -> Run anyway, only if it came
+   from this repo (see `exe-and-smartscreen.md`).
+3. Privacy: the results dashboard/files describe your machine
    (file names, Wi-Fi name, process names) -- read before sharing.
+
+Alternative ZIP path: install Python 3.10+ from python.org (tick
+"Add python.exe to PATH"), Download ZIP from the green **Code**
+button, unzip (e.g. `C:\WinTune`), double-click `WinTune.bat`.
 
 Advanced/manual: open PowerShell in the folder,
 `Set-ExecutionPolicy -Scope Process Bypass`, run

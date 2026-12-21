@@ -1,4 +1,4 @@
-# WinTune v1.10.0 — measure, decide, apply with undo
+# WinTune v1.10.1 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -32,9 +32,17 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.10.0.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.10.1.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.10.1
+
+- **Dashboard footer now leads with `WinTune.exe`** (download from
+  Releases, double-click, SmartScreen explained calmly) instead of
+  the old ZIP + Python + `WinTune.bat` steps, and a literal
+  unicode-escape rendering bug in that footer is fixed. ZIP/.bat
+  remains the documented alternative. 322 Python tests.
 
 ## What's new in v1.10.0
 

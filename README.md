@@ -7,14 +7,14 @@
 [![Stars](https://img.shields.io/github/stars/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/commits/main)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)](https://github.com/Ayan1302/WinTune/releases)
-[![Tests: 321](https://img.shields.io/badge/tests-321%20passing-brightgreen)](tests/)
+[![Tests: 322](https://img.shields.io/badge/tests-322%20passing-brightgreen)](tests/)
 
 ![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
 
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.10.0** · **MIT licence** · **321 Python tests** · **CI green**
+> **v1.10.1** · **MIT licence** · **322 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
@@ -71,20 +71,15 @@ a plan and ask first, every time.
 
 ## Quickstart (beginners, Windows)
 
-**Easiest, once it's attached to a release: `WinTune.exe`.** From
-v1.10.0 the release workflow builds a one-file `WinTune.exe`
-(PyInstaller, built by GitHub from this source) and attaches it to
-the release with a SHA256 checksum: download, double-click, checks
-run, dashboard opens — no `.bat`, no Python install, no admin
-rights. It is unsigned for now, so SmartScreen will warn; read
+**Easiest: `WinTune.exe`.** Download it from the
+[latest release](https://github.com/Ayan1302/WinTune/releases)
+(under Assets, with a SHA256 checksum), double-click, checks run,
+dashboard opens — no `.bat`, no Python install, no admin rights.
+It is unsigned for now, so SmartScreen will warn; read
 [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) before
 clicking *More info → Run anyway*, and verify the checksum.
-**Honest status:** the exe only exists on a release once that
-release is published with it attached — if the latest release has
-no `WinTune.exe` under Assets, use the ZIP path below, which works
-today.
 
-**ZIP path (works today).** You need: Windows, Python 3.10+ from
+**Alternative ZIP path.** You need: Windows, Python 3.10+ from
 [python.org](https://www.python.org/downloads/) (tick
 *"Add python.exe to PATH"* during install). No git required.
 
@@ -143,7 +138,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 321 tests
+python -m unittest discover -s tests -v    # 322 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -319,7 +314,7 @@ Full text: [docs/safety.md](docs/safety.md).
 
 - **PowerShell validation is uneven.** The network module is
   hardware-verified on the author's laptop, and all modules run in CI
-  (PSScriptAnalyzer + Pester on Windows, 321 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 322 Python tests on Linux).
   But memory/storage/processes are new in 1.1.x and their **first real
   laptop run is still pending** — treat their first outing as a test
   flight: read-only collectors first, dry-run everything.

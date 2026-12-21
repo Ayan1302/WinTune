@@ -7,6 +7,18 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-22
+
+### Fixed
+
+- **Dashboard footer outdated + unicode escapes:** the "Get your
+  own audit" steps in `dashboard.html` still led with ZIP + Python
+  + `WinTune.bat` and showed literal `\u201c`/`\u201d` escapes.
+  Now leads with `WinTune.exe` from Releases (SmartScreen
+  More info -> Run anyway, unsigned explained calmly), ZIP/.bat
+  kept as the alternative; README and getting-started aligned.
+  Regression guard added. 322 Python tests.
+
 ## [1.10.0] - 2026-12-22
 
 ### Added
