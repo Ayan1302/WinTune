@@ -1,10 +1,24 @@
-# WinTune Next CI: Python analytics tests on Linux,
+# WinTune CI: Python analytics tests on Linux,
 # PowerShell lint + Pester on Windows.
+#
+# MAINTAINER NOTE: this file is a TEMPLATE. It only takes effect when
+# copied over .github/workflows/ci.yml (open ci.yml on GitHub, pencil
+# Edit, select all, paste this entire file, commit). See
+# packaging/README.md, "CI workflow permissions".
+#
+# permissions: contents: read is the least privilege CI needs
+# (checkout + tests; nothing is written back). CodeQL flagged the
+# missing block ("Workflow does not contain permissions") because the
+# default GITHUB_TOKEN permissions are broader than this workflow
+# uses. No job here needs more, so no job overrides it.
 name: CI
 
 on:
   push:
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   python:
