@@ -33,7 +33,13 @@ Security design (see docs/dashboard-bridge.md for the threat model):
   plan lives server-side, then per-app ``winget upgrade --id``
   for IDs from that preview only (unknown/pinned excluded, never
   --all/--silent, honestly NOT undoable -- a note is kept, no
-  Undo is offered). Parameters are validated here and
+  Undo is offered). Battery + Wi-Fi (v1.20.0) add exactly two
+  read-only checks: a battery health audit (CIM/powercfg, no
+  serials collected) and a live Wi-Fi sample (one fixed
+  ``netsh wlan show interfaces`` argv, rate-limited server-side;
+  the SSID is returned for local display only and never stored).
+  Neither accepts parameters, and neither can change anything.
+  Parameters are validated here and
   again by the PowerShell lib/ safety checks (protected paths,
   shortcuts, game/app/system folders refused).
 * Apply requires a server-side ``plan_id`` issued by the plan phase
@@ -70,6 +76,9 @@ BRIDGE_PLACEHOLDER = "/*__WINTUNE_BRIDGE__*/null"
 PLAN_TTL_SECONDS = 15 * 60
 IDLE_TIMEOUT_SECONDS = 30 * 60
 MAX_BODY_BYTES = 64 * 1024
+# Wi-Fi walk-around polling floor: the dashboard polls every ~3 s;
+# samples younger than this are served from cache (v1.20.0).
+WIFI_MIN_INTERVAL = 1.5
 
 # The complete allowlist. Anything else is refused, always.
 ACTIONS = ("organise", "duplicates", "relocate", "network")
@@ -644,7 +653,8 @@ class Bridge:
                  executor=None, idle_timeout: float = IDLE_TIMEOUT_SECONDS,
                  elevated: bool | None = None,
                  relaunch_elevated=None,
-                 app_collector=None, app_upgrader=None):
+                 app_collector=None, app_upgrader=None,
+                 battery_collector=None, wifi_sampler=None):
         self.work_dir = Path(work_dir)
         self.dashboard_html = dashboard_html
         self.executor = executor or PowerShellExecutor(self.work_dir)
@@ -661,6 +671,20 @@ class Bridge:
             app_upgrader = app_upgrader or run_upgrades
         self.app_collector = app_collector
         self.app_upgrader = app_upgrader
+        # Battery + Wi-Fi (v1.20.0) are read-only Python checks:
+        # fixed argv inside battery.py / wifi.py, no parameters
+        # accepted from the browser. Injectable for tests.
+        if battery_collector is None or wifi_sampler is None:
+            from .battery import collect_battery
+            from .wifi import collect_wifi_sample
+            battery_collector = battery_collector or collect_battery
+            wifi_sampler = wifi_sampler or collect_wifi_sample
+        self.battery_collector = battery_collector
+        self.wifi_sampler = wifi_sampler
+        # Walk-around polling is expected every few seconds; the
+        # cache keeps a misbehaving page (or a second tab) from
+        # spawning netsh in a tight loop.
+        self._wifi_cache: tuple[float, dict] | None = None
         self.token = secrets.token_urlsafe(32)
         self.idle_timeout = idle_timeout
         self.last_activity = time.monotonic()
@@ -722,6 +746,10 @@ class Bridge:
             return self._history(payload)
         if action == "app-updates" and phase == "plan":
             return self._app_updates_plan(payload)
+        if action == "battery":
+            return self._battery_check(payload)
+        if action == "wifi":
+            return self._wifi_sample(payload)
         # Mutating phases: one at a time, ever (double-click /
         # refresh / second tab cannot double-apply; v1.16.0).
         if phase == "apply" or action in ("undo", "undo-all"):
@@ -1390,6 +1418,64 @@ class Bridge:
                            "Windows permission prompt may appear. "
                            + NOT_UNDOABLE}
 
+
+    # -- battery + Wi-Fi (v1.20.0): read-only, no parameters -------
+    def _refuse_params(self, payload, what):
+        params = payload.get("params")
+        if params not in (None, {}):
+            raise BridgeError(
+                400, f"The {what} check takes no parameters. "
+                     "Nothing was changed.")
+
+    def _battery_check(self, payload):
+        if payload.get("phase") != "check":
+            raise BridgeError(
+                400, "Battery phase must be 'check' (read-only). "
+                     "Nothing was changed.")
+        self._refuse_params(payload, "battery")
+        try:
+            audit = self.battery_collector()
+        except Exception as exc:
+            message, code = calm_error(exc)
+            raise BridgeError(500, message, details=str(exc),
+                              error_code=code)
+        if not isinstance(audit, dict):
+            raise BridgeError(500, "The battery check did not "
+                                   "return a readable result. "
+                                   "Nothing was changed.")
+        out = dict(audit)
+        out["ok"] = True
+        return out
+
+    def _wifi_sample(self, payload):
+        if payload.get("phase") != "sample":
+            raise BridgeError(
+                400, "Wi-Fi phase must be 'sample' (read-only). "
+                     "Nothing was changed.")
+        self._refuse_params(payload, "Wi-Fi")
+        now = time.monotonic()
+        with self._lock:
+            cached = self._wifi_cache
+        if cached is not None and now - cached[0] < WIFI_MIN_INTERVAL:
+            out = dict(cached[1])
+            out["cached"] = True
+            return out
+        try:
+            sample = self.wifi_sampler()
+        except Exception as exc:
+            message, code = calm_error(exc)
+            raise BridgeError(500, message, details=str(exc),
+                              error_code=code)
+        if not isinstance(sample, dict):
+            raise BridgeError(500, "The Wi-Fi check did not return "
+                                   "a readable sample. Nothing was "
+                                   "changed.")
+        out = dict(sample)
+        out["ok"] = True
+        out["cached"] = False
+        with self._lock:
+            self._wifi_cache = (time.monotonic(), dict(out))
+        return out
 
     def _undo(self, payload: dict) -> dict:
         if payload.get("confirm") is not True:

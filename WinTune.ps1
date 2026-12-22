@@ -98,7 +98,10 @@ $steps = @(
        Output = 'data\boot-results.txt' },
     @{ Name = 'App updates check (winget, read-only list)';
        Script = 'collect-app-updates.ps1'; Args = @();
-       Output = 'data\app-updates.json' }
+       Output = 'data\app-updates.json' },
+    @{ Name = 'Battery health check (read-only; desktops: no battery)';
+       Script = 'collect-battery.ps1'; Args = @();
+       Output = 'data\battery.json' }
 )
 $failed = @()
 $stepNo = 0
@@ -130,7 +133,7 @@ $resultFiles = @(
     'data\network-audit.json', 'data\boot-audit.json',
     'data\memory-audit.json', 'data\storage-scan.json',
     'data\process-census.json', 'data\network-probes.csv',
-    'data\app-updates.json'
+    'data\app-updates.json', 'data\battery.json'
 ) | ForEach-Object { Join-Path $root $_ } |
     Where-Object { Test-Path $_ }
 

@@ -101,6 +101,22 @@ first installer runs. **App updates are NOT undoable by WinTune**
 and no Undo is offered; they are also excluded from Fix what's
 safe. Details: [app-updates.md](app-updates.md).
 
+## Battery + Wi-Fi (v1.20.0)
+
+Two read-only bridge actions, neither accepting parameters (any
+`params` payload is refused): `battery`/`check` runs the battery
+health audit (CIM classes, `powercfg /batteryreport` fallback;
+serial numbers never collected), and `wifi`/`sample` runs exactly
+one fixed command server-side -- `netsh wlan show interfaces` --
+for the Wi-Fi walk-around tab, which polls it every ~3 seconds.
+Samples are rate-limited server-side (1.5 s floor, cached) so a
+second tab cannot spawn netsh in a tight loop. The SSID in a
+sample is returned for local display only; it is never stored,
+and the copied summary/history carry numbers only. Neither action
+can change anything: no power-plan edits, no Wi-Fi
+connect/disconnect, no profile changes. Details:
+[battery-wifi.md](battery-wifi.md).
+
 Open `dashboard.html` / `WinTune-Results.html` as a plain file
 instead (demo data, drag-drop, GitHub Pages) and there are **no
 buttons** — the page can change nothing, and cards offer the

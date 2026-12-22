@@ -9,11 +9,11 @@ synthetic data, read-only, and shows the whole idea in two minutes.
 1. Download `WinTune.exe` from the latest release on GitHub
    (Releases -> Assets). No Python install, no unzip, no admin.
    Honest note: the published exe may lag the code in this repo
-   (v1.10.0 published; v1.19.0 code) -- the ZIP + `WinTune.bat`
+   (v1.10.0 published; v1.20.0 code) -- the ZIP + `WinTune.bat`
    path below always has the newest dashboard.
 2. **Double-click `WinTune.exe`.** That's it. Read-only checks run
    (network, memory/storage/processes, boot/startup, app updates
-   list via winget), then your
+   list via winget, battery health), then your
    results dashboard opens in your browser with grades, headline
    verdict and calm fix cards already loaded. Nothing is applied,
    changed or uploaded. SmartScreen may warn because the exe is
@@ -60,7 +60,13 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    is Preview -> tick -> warnings -> confirm, one app at a time,
    never silent -- and honestly **not undoable by WinTune**
    (unknown-version/pinned apps excluded from one-click; see
-   `app-updates.md`).
+   `app-updates.md`). The **Battery** tab (v1.20.0) shows wear
+   (design vs full-charge capacity), cycles when reported, and
+   charge -- desktops calmly show "no battery". The **Wi-Fi** tab
+   is a walk-around mode: Start, carry the laptop, mark spots,
+   compare signal honestly (under ~5 points apart is noise),
+   Stop; your network name stays on the page only (see
+   `battery-wifi.md`).
 4. Privacy: the results dashboard/files describe your machine
    (file names, Wi-Fi name, process names) -- read before sharing.
 

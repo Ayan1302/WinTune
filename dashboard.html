@@ -182,6 +182,12 @@ img,svg{max-width:100%}
 .welcome-screen{animation:welcome-in .25s ease}
 @keyframes welcome-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.welcome-screen{animation:none}}
+.wifi-big{font-size:56px;font-weight:700;line-height:1.05}
+.wifi-big small{font-size:20px;font-weight:600;color:var(--muted)}
+.spot-row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line)}
+.spot-row.best{font-weight:600}
+.spot-row .grow{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
+.battery-verdict{font-size:16px;line-height:1.55}
 @media (max-width:560px){.welcome{padding:18px 14px}.welcome h2{font-size:25px}
   .welcome-bar .btn{flex:1 1 auto}.welcome-dots{margin-right:0;width:100%}}
 </style>
@@ -199,7 +205,7 @@ img,svg{max-width:100%}
     </div>
   </div>
 
-  <nav aria-label="Views"><a href="#overview">Overview</a><a href="#history">History</a><a href="#updates">App updates</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Get audit</a></nav>
+  <nav aria-label="Views"><a href="#overview">Overview</a><a href="#history">History</a><a href="#updates">App updates</a><a href="#battery">Battery</a><a href="#wifi">Wi-Fi</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Get audit</a></nav>
 
   <div class="drop" id="dropZone">
     <div>
@@ -305,6 +311,16 @@ img,svg{max-width:100%}
     <div id="updatesBody" aria-live="polite"></div>
   </section>
 
+  <section id="sec-battery">
+    <div class="sec-head"><h2>Battery</h2><span class="sub">How much charge your battery still holds compared with when it was new (design capacity vs full-charge capacity), its cycle count when Windows reports it, and the charge right now. Read-only &mdash; WinTune never edits power plans or charge limits. A desktop with no battery gets a calm &ldquo;nothing to check&rdquo;, not an error.</span></div>
+    <div id="batteryBody" aria-live="polite"></div>
+  </section>
+
+  <section id="sec-wifi">
+    <div class="sec-head"><h2>Wi-Fi placement</h2><span class="sub">Walk-around mode: carry the laptop, watch the live signal update every few seconds, mark spots, and compare them honestly (differences under about 5 points are noise). Your network name is shown only on this page, on this PC &mdash; it is never put in the copied summary or history.</span></div>
+    <div id="wifiBody" aria-live="polite"></div>
+  </section>
+
   <section id="sec-recs">
     <div class="sec-head"><h2>What to do, calmly</h2><span class="sub">Every finding as a plain-English card: what&rsquo;s wrong, why it matters, how to fix it, who fixes it, and the risk + undo. WinTune fixes start as a plan you review first: use the Preview/Apply buttons when WinTune opened this page, or copy the advanced preview command.</span></div>
     <div class="calm-summary" id="calmSummary" aria-live="polite"></div>
@@ -324,6 +340,7 @@ img,svg{max-width:100%}
       <button type="button" class="fbtn" data-cat-filter="Boot">Boot</button>
       <button type="button" class="fbtn" data-cat-filter="Memory">Memory</button>
       <button type="button" class="fbtn" data-cat-filter="Processes">Processes</button>
+      <button type="button" class="fbtn" data-cat-filter="Battery">Battery</button>
     </div>
     <div class="cards" id="catalogueList">
       <article class="card catalogue-card" data-cat="Network">
@@ -394,6 +411,26 @@ img,svg{max-width:100%}
           <div><dt>How</dt><dd>Open the <b>App updates</b> tab: Preview list (changes nothing), tick apps, read the warnings, confirm. Opened as a plain file, use the copy-command per app instead.</dd></div>
           <div><dt>Who fixes it</dt><dd><b>WinTune can do this, with your confirmation</b></dd></div>
           <div><dt>Risk + undo</dt><dd><b>Not undoable by WinTune.</b> The app maker controls the installer; WinTune keeps a note of what changed, but a note is a record, not an undo. Consider a Windows restore point first, and close the apps being updated.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Battery">
+        <h4>Battery health check</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Battery</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Measures wear honestly: design capacity vs full-charge capacity (health % and wear %), cycle count when the firmware reports it, current charge/status, and a rough drain estimate with its limits stated. Desktops get a calm &ldquo;no battery&rdquo; result.</dd></div>
+          <div><dt>How</dt><dd>Open the <b>Battery</b> tab. It fills in automatically when WinTune.exe / WinTune.bat runs; opened as a plain file, copy the collector command there instead. Serial numbers are never collected.</dd></div>
+          <div><dt>Who fixes it</dt><dd><b>No fix needed</b> &mdash; this is measurement. Lost capacity cannot be tweaked back; a worn battery is a replacement decision, and WinTune says so plainly.</dd></div>
+          <div><dt>Risk + undo</dt><dd>None. Read-only; no power-plan or charge-limit changes, ever.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Network">
+        <h4>Wi-Fi placement walk-around</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Network</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Live signal %, band, channel and link rate while you carry the laptop around. Mark spots (desk, doorway, router shelf) and compare averages, with the noise limit stated: under ~5 points apart is a tie, not a winner.</dd></div>
+          <div><dt>How</dt><dd>Open the <b>Wi-Fi</b> tab and press <b>Start walk-around</b> when WinTune opened this page. Opened as a plain file, use the copy-command or the labelled demo walk-around instead. Your network name stays on this page only &mdash; summaries and history carry numbers, never the SSID.</dd></div>
+          <div><dt>Who fixes it</dt><dd><b>You do this manually</b> &mdash; furniture and band choice; WinTune measures before/after</dd></div>
+          <div><dt>Risk + undo</dt><dd>None to your PC. Read-only sampling; Stop ends it, and nothing about your connection is changed.</dd></div>
         </dl>
       </article>
       <article class="card catalogue-card" data-cat="Storage">
@@ -890,6 +927,49 @@ function buildIssueCards(s){
     }
   }
 
+  /* ---- battery (v1.20.0; real audit only, never demo) ---- */
+  if(typeof batteryState !== "undefined" && batteryState &&
+     batteryState.batteries && batteryState.batteries.length){
+    var bb = batteryState.batteries.slice().sort(function(a, c){
+      return (a.health_pct == null ? 999 : a.health_pct) -
+             (c.health_pct == null ? 999 : c.health_pct); })[0];
+    if(bb.health_pct != null && bb.health_pct < 80){
+      add(makeCard("battery-worn", "battery", "worth-doing", "you",
+        "Battery is worn (" + fmt(bb.health_pct, 0) +
+          "% of design capacity)",
+        "Your battery now holds about " + fmt(bb.full_charge_wh, 1) +
+          " Wh of the " + fmt(bb.design_wh, 1) +
+          " Wh it was designed for" +
+          (bb.cycle_count ? ", after " + bb.cycle_count +
+            " charge cycles" : "") + ".",
+        "Below about 80% is the usual worn marker: unplugged time " +
+          "feels much shorter and sudden shutdowns near empty get " +
+          "more likely. This is ageing, not a settings problem.",
+        ["Keep the charger nearby for long sessions.",
+         "If the laptop is otherwise worth keeping, price a " +
+           "replacement battery from the maker or a reputable shop.",
+         "Swollen or bulging battery? Stop using it and get it " +
+           "serviced -- that is safety, not settings."],
+        "None from measuring. Replacement is a hardware decision.",
+        "Nothing changed, nothing to undo."));
+    } else if(bb.health_pct != null){
+      add(makeCard("battery-worn", "battery", "ignore", "none",
+        "Battery wear is normal (" + fmt(bb.health_pct, 0) +
+          "% of design capacity)",
+        "Your battery holds about " + fmt(bb.health_pct, 0) +
+          "% of its design capacity" +
+          (bb.cycle_count ? " after " + bb.cycle_count +
+            " cycles" : "") + ".",
+        "That is expected ageing, not a fault. Health readings " +
+          "wobble a few points between checks; the trend over " +
+          "weeks is what matters (see History).",
+        "Nothing to do. No calibration ritual or power tweak " +
+          "restores capacity.",
+        "None -- leaving it alone is the safe option.",
+        "Nothing changed, nothing to undo."));
+    }
+  }
+
   /* ---- storage ---- */
   if(st && st.drives && st.drives.length){
     var worst = st.drives.slice().sort(function(a, c){
@@ -1207,7 +1287,7 @@ function render(){
     $("modeText").textContent = "Your audit — "+n+" file"+(n===1?"":"s")+" loaded, parsed locally";
   }
   renderFiles(); renderSummary(); renderHero(); renderNetwork(); renderMemory();
-  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe(); renderHistory(); renderAppUpdates();
+  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe(); renderHistory(); renderAppUpdates(); renderBattery(); renderWifi();
 }
 function redactSummaryText(text){
   return String(text || "")
@@ -1251,6 +1331,27 @@ function shortSummaryText(){
     lines.push("App updates waiting: " + (appUpdatesState.counts.ready || 0) +
       " ready, " + (appUpdatesState.counts.excluded || 0) +
       " excluded (unknown version or pinned). App updates are not undoable by WinTune.");
+  }
+  if(!state.demo && batteryState){
+    if(batteryState.status === "no-battery"){
+      lines.push("Battery: none found (normal for a desktop).");
+    } else {
+      (batteryState.batteries || []).forEach(function(b){
+        var part = b.health_pct != null
+          ? "Battery health about " + Math.round(b.health_pct) +
+            "% (" + Math.round(b.wear_pct || 0) + "% wear" +
+            (b.cycle_count ? ", " + b.cycle_count + " cycles" : "") + ")"
+          : "Battery present; Windows did not report wear";
+        if(b.charge_pct != null)
+          part += ", currently " + b.charge_pct + "% (" +
+            (b.status || "unknown") + ")";
+        lines.push(part + ".");
+      });
+    }
+  }
+  if(!state.demo){
+    var wifiLine = wifiSummaryLine();
+    if(wifiLine) lines.push(wifiLine);
   }
   lines.push("Every WinTune fix is preview-first, journalled and undoable; nothing is auto-deleted. App updates are the honest exception: preview + confirm, not undoable.");
   return redactSummaryText(lines.join("\n"));
@@ -1808,6 +1909,520 @@ document.addEventListener("change", function(ev){
     appUpdatesAck = ack.checked;
     renderAppUpdates();
   }
+});
+
+
+
+/* ============ battery health (v1.20.0) ============
+   Read-only verdict card/tab: design vs full-charge capacity wear,
+   cycle count when reported, charge/status, rough drain estimate
+   with limits. Desktop/no-battery is a calm state. Serial numbers
+   are never collected; the shareable summary carries numbers only.
+   Bridge refresh is one allowlisted read-only check; plain-file
+   mode degrades to the collector copy-command. Demo is labelled
+   synthetic and kept separate from real results. */
+var batteryState = null;   /* audit dict from collector/bridge */
+var batteryMsg = "";
+var batteryBusy = false;
+
+function demoBattery(){
+  return { demo:true, status:"ok", source:"demo",
+    message:"Demo data \u2014 a synthetic example, not your machine. " +
+      "Normal wear: the battery holds about 87% of its design " +
+      "capacity. You will notice somewhat shorter unplugged time " +
+      "than when new, but this is expected ageing, not a fault.",
+    batteries:[{ name:"Example battery", manufacturer:"Example",
+      design_wh:56.0, full_charge_wh:48.7, health_pct:87.0,
+      wear_pct:13.0, cycle_count:412, charge_pct:76,
+      status:"discharging", level:"normal-wear",
+      verdict:"Normal wear: the battery holds about 87% of its " +
+        "design capacity. You will notice somewhat shorter " +
+        "unplugged time than when new, but this is expected " +
+        "ageing, not a fault.",
+      drain_estimate:{ kind:"time-left", hours:4.5, rate_w:8.2 } }],
+    health_caveat:"Health is an estimate from the battery's own " +
+      "fuel gauge, not a lab measurement. It can wobble a few " +
+      "points between checks. Judge the trend over weeks, not " +
+      "one reading.",
+    cycle_note:"Cycle count is only shown when the battery " +
+      "firmware reports it. Most laptop batteries are rated for " +
+      "roughly 300-1,000 full cycles before reaching about 80% " +
+      "health; your maker's rating is the one that counts.",
+    drain_limits:"Drain estimates are rough and right-now only: " +
+      "brightness, a game, or a background update can halve or " +
+      "double the real time." };
+}
+function batteryLevelLabel(level){
+  return { good:"Healthy", "normal-wear":"Normal wear",
+    worn:"Noticeably worn", replace:"Heavily worn",
+    unknown:"Wear unknown" }[level] || level || "";
+}
+function renderBattery(){
+  var body = $("batteryBody");
+  if(!body) return;
+  var isDemo = state.demo;
+  var audit = isDemo ? demoBattery() : batteryState;
+  var bridge = !!window.WINTUNE_BRIDGE && !isDemo;
+  var html = "";
+  if(isDemo){
+    html += '<p class="note"><b>Demo battery</b> \u2014 a labelled ' +
+      'synthetic example, not your machine. Run WinTune.exe / ' +
+      'WinTune.bat on the real PC and this tab shows your actual ' +
+      'battery (or a calm “no battery” on a desktop).</p>';
+  }
+  if(!audit){
+    html += '<div class="empty">No battery check loaded yet. ' +
+      'WinTune.exe / WinTune.bat runs it automatically ' +
+      '(read-only), or drop <span class="mono">data\\battery.json</span> ' +
+      'onto this page.</div>';
+  } else if(audit.status === "no-battery"){
+    html += '<div class="panel"><p class="battery-verdict">' +
+      esc(audit.message) + '</p></div>';
+  } else if(!(audit.batteries || []).length){
+    html += '<div class="panel"><p class="battery-verdict">' +
+      esc(audit.message || "Battery check unavailable.") +
+      '</p></div>';
+  } else {
+    audit.batteries.forEach(function(b){
+      html += '<div class="panel">';
+      html += '<p class="battery-verdict"><b>' +
+        esc(batteryLevelLabel(b.level)) + '.</b> ' +
+        esc(b.verdict || audit.message || "") + '</p>';
+      html += '<div class="stat-row">';
+      if(b.health_pct != null)
+        html += stat(fmt(b.health_pct, 0) + "%",
+          "battery health (full-charge vs design capacity)");
+      if(b.wear_pct != null)
+        html += stat(fmt(b.wear_pct, 0) + "%", "wear so far");
+      if(b.design_wh != null && b.full_charge_wh != null)
+        html += stat(fmt(b.full_charge_wh, 1) + " / " +
+          fmt(b.design_wh, 1) + " Wh",
+          "holds now / designed to hold");
+      html += stat(b.cycle_count != null ? fmt(b.cycle_count, 0)
+          : "not reported",
+        "charge cycles (only when firmware reports it)");
+      if(b.charge_pct != null)
+        html += stat(fmt(b.charge_pct, 0) + "%",
+          "charge now (" + (b.status || "unknown") + ")");
+      var est = b.drain_estimate;
+      if(est && est.hours != null)
+        html += stat("~" + fmt(est.hours, 1) + " h",
+          (est.kind === "time-to-full" ? "to full" :
+            "left at current drain") +
+          " \u2014 rough, right-now estimate");
+      html += '</div>';
+      if(b.name || b.manufacturer)
+        html += '<p class="note">' +
+          esc([b.manufacturer, b.name].filter(Boolean).join(" \u00b7 ")) +
+          ' (shown locally only; serial numbers are never ' +
+          'collected).</p>';
+      html += '</div>';
+    });
+    html += '<p class="note">' + esc(audit.health_caveat || "") +
+      '</p><p class="note">' + esc(audit.cycle_note || "") +
+      '</p><p class="note">' + esc(audit.drain_limits || "") + '</p>';
+  }
+  if(batteryMsg)
+    html += '<p class="note" role="status">' + esc(batteryMsg) + '</p>';
+  if(bridge){
+    html += '<div class="bridge-panel"><div class="row">' +
+      '<button class="bridge-btn" type="button" data-battery-refresh' +
+      (batteryBusy ? " disabled" : "") + '>' +
+      (audit ? "Check battery again (read-only)"
+             : "Check battery now (read-only)") +
+      '</button></div></div>';
+  } else if(!isDemo){
+    html += '<p class="note">Opened as a plain file, this page ' +
+      'cannot check the battery itself. Copy-command instead ' +
+      '(run it in PowerShell inside the WinTune folder, then drop ' +
+      '<span class="mono">data\\battery.json</span> here):</p>' +
+      '<div class="cmd"><code>.\\collect-battery.ps1</code>' +
+      '<button class="copy" type="button" ' +
+      'data-battery-copy=".\\collect-battery.ps1">Copy command</button></div>';
+  }
+  body.innerHTML = html;
+}
+
+/* ============ Wi-Fi placement walk-around (v1.20.0) ============
+   Live polling through the bridge: one allowlisted read-only
+   sample action (fixed netsh argv server-side, rate-limited),
+   every ~3 seconds, with an explicit Stop. Mark spots to compare
+   averages; under ~5 points apart is noise, not a winner. The
+   SSID is shown locally only and never enters the copied summary
+   or history. No bridge: copy-command + labelled demo walk-around
+   (synthetic samples, clearly marked, nothing real measured). */
+var wifiState = { running:false, demo:false, sample:null,
+  recent:[], spots:[], msg:"", timer:null, startedAt:0,
+  inFlight:false, labelDraft:"", demoTick:0 };
+var WIFI_POLL_MS = 3000;
+var WIFI_MAX_MS = 15 * 60 * 1000;
+
+function wifiQuality(signal){
+  if(signal == null) return "unknown";
+  if(signal >= 80) return "excellent";
+  if(signal >= 65) return "good";
+  if(signal >= 50) return "fair";
+  if(signal >= 35) return "weak";
+  return "poor";
+}
+function demoWifiSample(){
+  /* Synthetic drift so marking spots in the demo actually differs.
+     Labelled demo everywhere; never presented as a measurement. */
+  wifiState.demoTick += 1;
+  var t = wifiState.demoTick;
+  var signal = Math.round(68 + 18 * Math.sin(t / 4) +
+    (t % 3) - 1);
+  signal = clamp(signal, 30, 96);
+  return { demo:true, status:"connected", connected:true,
+    ssid:"ExampleHomeWiFi", band:"5 GHz", channel:44,
+    radio:"802.11ax", signal_pct:signal,
+    quality:wifiQuality(signal),
+    receive_mbps: signal >= 75 ? 866 : signal >= 55 ? 433 : 144,
+    transmit_mbps: signal >= 75 ? 866 : signal >= 55 ? 433 : 144,
+    guidance:["Demo guidance: 5 GHz is far less crowded than " +
+      "2.4 GHz but fades faster through walls."],
+    message:"Demo data \u2014 synthetic signal, not your machine." };
+}
+function wifiLiveHTML(){
+  var s = wifiState.sample;
+  if(!s){
+    if(wifiState.running)
+      return '<p class="note">Measuring\u2026 first reading in a ' +
+        'moment. Walk slowly; let each spot settle a few seconds ' +
+        'before marking it.</p>';
+    return "";
+  }
+  var html = "";
+  if(s.demo)
+    html += '<p class="note"><b>Demo walk-around</b> \u2014 ' +
+      'synthetic signal, not your machine. Nothing real is being ' +
+      'measured.</p>';
+  if(!s.connected){
+    html += '<div class="panel"><p class="battery-verdict">' +
+      esc(s.message || "Wi-Fi is not connected.") + '</p></div>';
+    return html;
+  }
+  html += '<div class="panel">';
+  html += '<div class="wifi-big">' +
+    (s.signal_pct != null ? fmt(s.signal_pct, 0) + "%" : "\u2014") +
+    ' <small>signal (' + esc(s.quality || wifiQuality(s.signal_pct)) +
+    ')</small></div>';
+  html += '<div class="stat-row">';
+  if(s.band) html += stat(s.band, "band" +
+    (s.channel != null ? " \u00b7 channel " + s.channel : ""));
+  if(s.radio) html += stat(s.radio, "radio type");
+  if(s.receive_mbps != null || s.transmit_mbps != null)
+    html += stat(fmt(s.receive_mbps, 0) + " / " +
+      fmt(s.transmit_mbps, 0) + " Mbps",
+      "link rate receive / transmit (negotiated ceiling, not " +
+      "internet speed)");
+  html += '</div>';
+  if(s.ssid)
+    html += '<p class="note">Network: <b>' + esc(s.ssid) +
+      '</b> (shown only on this page, on this PC \u2014 never in ' +
+      'the copied summary or history).</p>';
+  (s.guidance || []).forEach(function(g){
+    html += '<p class="note">' + esc(g) + '</p>'; });
+  html += '</div>';
+  return html;
+}
+function wifiSpotsHTML(){
+  var spots = wifiState.spots;
+  if(!spots.length) return "";
+  var ranked = spots.slice().sort(function(a, b){
+    return b.signal_pct - a.signal_pct; });
+  var best = ranked[0];
+  var html = '<div class="panel"><h3>Marked spots</h3>';
+  ranked.forEach(function(spot, i){
+    html += '<div class="spot-row' + (i === 0 ? " best" : "") + '">' +
+      '<span class="grow">' + esc(spot.label) +
+      (i === 0 ? " \u2014 best so far" : "") + '</span>' +
+      '<span>' + fmt(spot.signal_pct, 0) + "% (" +
+      esc(wifiQuality(spot.signal_pct)) + ")</span>" +
+      '<span>' + esc(spot.band || "") +
+      (spot.channel != null ? " ch " + spot.channel : "") +
+      '</span>' +
+      '<span>' + (i === 0 ? "" :
+        fmt(spot.signal_pct - best.signal_pct, 0) +
+        " pts vs best") + '</span>' +
+      '<span class="note">avg of ' + spot.readings +
+      ' reading(s)</span></div>';
+  });
+  if(ranked.length === 1){
+    html += '<p class="note">One spot marked. Mark at least one ' +
+      'more place \u2014 nearer the router, or where you actually ' +
+      'game \u2014 to compare.</p>';
+  } else {
+    var gap = best.signal_pct - ranked[1].signal_pct;
+    if(gap < 5){
+      html += '<p class="note"><b>' + esc(best.label) + '</b> and ' +
+        '<b>' + esc(ranked[1].label) + '</b> are within noise of ' +
+        'each other (under 5 points). Pick by comfort, or re-mark ' +
+        'both after a minute to see if the gap is real.</p>';
+    } else {
+      html += '<p class="note">Best so far: <b>' +
+        esc(best.label) + '</b> at ' + fmt(best.signal_pct, 0) +
+        '% \u2014 ' + fmt(gap, 0) + ' points ahead of ' +
+        esc(ranked[1].label) + '. That gap is bigger than the ' +
+        'usual wobble, so it is probably real.</p>';
+    }
+    if(best.band && /^2\.4/.test(best.band)){
+      var five = ranked.slice(1).filter(function(sp){
+        return sp.band && /^[56]/.test(sp.band); })[0];
+      if(five && best.signal_pct - five.signal_pct <= 10)
+        html += '<p class="note">Honest nuance: <b>' +
+          esc(five.label) + '</b> is on ' + esc(five.band) +
+          ' at ' + fmt(five.signal_pct, 0) + '%. Within about 10 ' +
+          'points, the less crowded band usually games better ' +
+          'than the stronger 2.4 GHz spot \u2014 try a match ' +
+          'from each.</p>';
+    }
+  }
+  if(best.signal_pct < 50)
+    html += '<p class="note">Even the best spot is under 50%. ' +
+      'Placement alone may not save this: router nearer the ' +
+      'gaming spot, a mesh node/access point, or an Ethernet ' +
+      'cable are the real fixes.</p>';
+  html += '<p class="note">Signal wobbles a few points even ' +
+    'standing still. Differences under about 5 points between ' +
+    'spots are noise, not a winner.</p>';
+  html += '<div class="cmd"><button class="copy" type="button" ' +
+    'data-wifi-copy-summary>Copy redacted Wi-Fi summary ' +
+    '(no network or spot names)</button></div>';
+  html += '</div>';
+  return html;
+}
+function wifiSummaryLine(){
+  /* Shareable: numbers only -- never SSID, never spot labels. */
+  if(wifiState.spots.length){
+    var ranked = wifiState.spots.slice().sort(function(a, b){
+      return b.signal_pct - a.signal_pct; });
+    var best = ranked[0];
+    return "Wi-Fi walk-around: best spot measured " +
+      Math.round(best.signal_pct) + "% signal" +
+      (best.band ? " on " + best.band : "") + " across " +
+      ranked.length + " marked spot(s) (network name and spot " +
+      "names hidden).";
+  }
+  var s = wifiState.sample;
+  if(s && !s.demo && s.connected && s.signal_pct != null)
+    return "Wi-Fi signal " + s.signal_pct + "% (" +
+      (s.quality || wifiQuality(s.signal_pct)) + ")" +
+      (s.band ? " on " + s.band : "") + " (network name hidden).";
+  return null;
+}
+function renderWifi(){
+  var body = $("wifiBody");
+  if(!body) return;
+  var bridge = !!window.WINTUNE_BRIDGE && !state.demo;
+  var html = "";
+  if(state.demo)
+    html += '<p class="note"><b>Demo Wi-Fi</b> \u2014 a labelled ' +
+      'synthetic example. The demo walk-around below uses made-up ' +
+      'signal values so you can see how marking spots works.</p>';
+  if(!wifiState.running && !wifiState.sample &&
+     state.network && state.network.wifiSignal != null &&
+     !state.demo){
+    html += '<p class="note">Last audit measured Wi-Fi signal ' +
+      fmt(state.network.wifiSignal, 0) + '%' +
+      (state.network.wifiBand ? " on " +
+        esc(state.network.wifiBand) : "") +
+      '. Start the walk-around for live readings.</p>';
+  }
+  html += '<div id="wifiLive">' + wifiLiveHTML() + '</div>';
+  if(wifiState.msg)
+    html += '<p class="note" role="status">' +
+      esc(wifiState.msg) + '</p>';
+  html += '<div class="bridge-panel"><div class="row">';
+  if(wifiState.running){
+    html += '<label>Spot name <input type="text" id="wifiSpotLabel" ' +
+      'maxlength="60" placeholder="e.g. Desk, Doorway, Router shelf" ' +
+      'value="' + esc(wifiState.labelDraft) + '"></label> ' +
+      '<button class="bridge-btn" type="button" data-wifi-mark>' +
+      'Mark this spot</button> ' +
+      '<button class="bridge-btn secondary" type="button" ' +
+      'data-wifi-stop>Stop walk-around</button>';
+  } else if(bridge){
+    html += '<button class="bridge-btn" type="button" ' +
+      'data-wifi-start>Start walk-around (live signal, ' +
+      'read-only)</button>';
+  } else {
+    html += '<button class="bridge-btn" type="button" ' +
+      'data-wifi-demo-start>Try the labelled demo walk-around ' +
+      '(synthetic)</button>';
+  }
+  if(wifiState.spots.length && !wifiState.running)
+    html += ' <button class="bridge-btn secondary" type="button" ' +
+      'data-wifi-clear>Clear marked spots</button>';
+  html += '</div></div>';
+  if(!bridge && !wifiState.running){
+    html += '<p class="note">Opened as a plain file, this page ' +
+      'cannot measure live signal. Run WinTune.exe / WinTune.bat ' +
+      'for the real walk-around, or copy-command for one raw ' +
+      'reading in a terminal:</p>' +
+      '<div class="cmd"><code>netsh wlan show interfaces</code>' +
+      '<button class="copy" type="button" ' +
+      'data-wifi-copy="netsh wlan show interfaces">Copy command' +
+      '</button></div>';
+  }
+  html += wifiSpotsHTML();
+  body.innerHTML = html;
+}
+function updateWifiLive(){
+  var live = $("wifiLive");
+  if(live) live.innerHTML = wifiLiveHTML();
+}
+function wifiStop(message){
+  if(wifiState.timer) clearInterval(wifiState.timer);
+  wifiState.timer = null;
+  wifiState.running = false;
+  wifiState.inFlight = false;
+  if(message) wifiState.msg = message;
+  renderWifi();
+}
+function wifiAcceptSample(sample){
+  wifiState.sample = sample;
+  if(sample && sample.connected && sample.signal_pct != null){
+    wifiState.recent.push(sample.signal_pct);
+    if(wifiState.recent.length > 5) wifiState.recent.shift();
+  }
+  updateWifiLive();
+}
+function wifiPoll(){
+  if(!wifiState.running) return;
+  if(Date.now() - wifiState.startedAt > WIFI_MAX_MS){
+    wifiStop("Walk-around stopped automatically after 15 " +
+      "minutes. Marked spots are kept below; start again any time.");
+    return;
+  }
+  if(wifiState.demo){
+    wifiAcceptSample(demoWifiSample());
+    return;
+  }
+  if(wifiState.inFlight) return;
+  wifiState.inFlight = true;
+  bridgeCall({action:"wifi", phase:"sample"}).then(function(res){
+    wifiState.inFlight = false;
+    if(!wifiState.running) return;
+    if(res && res.kind === "wifi-sample"){
+      wifiAcceptSample(res);
+    } else {
+      wifiStop((res && res.message) ||
+        "The Wi-Fi check did not return a reading. " +
+        "Walk-around stopped; marked spots are kept.");
+    }
+  }, function(){
+    wifiState.inFlight = false;
+    if(wifiState.running)
+      wifiStop("Could not reach WinTune on this PC. Is the " +
+        "WinTune window still open? Walk-around stopped; marked " +
+        "spots are kept.");
+  });
+}
+function wifiStart(demo){
+  wifiState.running = true;
+  wifiState.demo = !!demo;
+  wifiState.recent = [];
+  wifiState.msg = demo
+    ? "Demo walk-around running (synthetic signal). Mark spots " +
+      "to see the comparison; Stop ends it."
+    : "Walk-around running: live signal every few seconds. " +
+      "Carry the laptop, let each spot settle, mark it. Stop " +
+      "ends measuring; nothing about your connection changes.";
+  wifiState.startedAt = Date.now();
+  renderWifi();
+  wifiPoll();
+  wifiState.timer = setInterval(wifiPoll, WIFI_POLL_MS);
+}
+function wifiMarkSpot(){
+  var s = wifiState.sample;
+  if(!s || !s.connected || s.signal_pct == null ||
+     !wifiState.recent.length){
+    wifiState.msg = "No live reading yet \u2014 wait for the " +
+      "signal to appear, then mark the spot.";
+    renderWifi();
+    return;
+  }
+  var label = (wifiState.labelDraft || "").trim() ||
+    ("Spot " + (wifiState.spots.length + 1));
+  var avg = wifiState.recent.reduce(function(a, v){
+    return a + v; }, 0) / wifiState.recent.length;
+  wifiState.spots.push({ label:label.slice(0, 60),
+    signal_pct:Math.round(avg * 10) / 10, band:s.band || null,
+    channel:(s.channel != null ? s.channel : null),
+    receive_mbps:(s.receive_mbps != null ? s.receive_mbps : null),
+    readings:wifiState.recent.length });
+  wifiState.labelDraft = "";
+  wifiState.recent = [];
+  wifiState.msg = "Marked “" + label + "” at " +
+    Math.round(avg) + "% (average of the last few readings). " +
+    "Walk to the next spot.";
+  renderWifi();
+}
+document.addEventListener("input", function(ev){
+  if(ev.target && ev.target.id === "wifiSpotLabel")
+    wifiState.labelDraft = ev.target.value;
+});
+document.addEventListener("click", function(ev){
+  var t = ev.target.closest ? ev.target : null;
+  if(!t) return;
+  var copyBtn = t.closest("[data-battery-copy],[data-wifi-copy]");
+  if(copyBtn){
+    copyText(copyBtn.getAttribute("data-battery-copy") ||
+      copyBtn.getAttribute("data-wifi-copy"), copyBtn,
+      "Copy command");
+    return;
+  }
+  if(t.closest("[data-wifi-copy-summary]")){
+    var line = wifiSummaryLine();
+    if(line) copyText(line, t.closest("[data-wifi-copy-summary]"),
+      "Copy redacted Wi-Fi summary (no network or spot names)");
+    return;
+  }
+  if(t.closest("[data-wifi-start]")){ wifiStart(false); return; }
+  if(t.closest("[data-wifi-demo-start]")){ wifiStart(true); return; }
+  if(t.closest("[data-wifi-stop]")){
+    wifiStop("Walk-around stopped. Marked spots are kept below; " +
+      "nothing about your connection was changed.");
+    return;
+  }
+  if(t.closest("[data-wifi-mark]")){ wifiMarkSpot(); return; }
+  if(t.closest("[data-wifi-clear]")){
+    wifiState.spots = [];
+    wifiState.msg = "Marked spots cleared.";
+    renderWifi();
+    return;
+  }
+  if(t.closest("[data-battery-refresh]")){
+    if(state.demo || !window.WINTUNE_BRIDGE || batteryBusy) return;
+    batteryBusy = true;
+    batteryMsg = "Asking Windows about the battery " +
+      "(read-only)\u2026";
+    renderBattery();
+    bridgeCall({action:"battery", phase:"check"}).then(
+      function(res){
+        batteryBusy = false;
+        if(res && res.kind === "battery"){
+          batteryState = res;
+          batteryMsg = "";
+        } else {
+          batteryMsg = (res && res.message) ||
+            "The battery check did not return a result. " +
+            "Nothing was changed.";
+        }
+        renderBattery(); renderSummary();
+      }, function(){
+        batteryBusy = false;
+        batteryMsg = "Could not reach WinTune on this PC. Is " +
+          "the WinTune window still open? Nothing was changed.";
+        renderBattery();
+      });
+  }
+});
+window.addEventListener("hashchange", function(){
+  if(wifiState.running && location.hash !== "#wifi")
+    wifiStop("Walk-around stopped because you left the Wi-Fi " +
+      "tab. Marked spots are kept there.");
 });
 
 
@@ -3173,6 +3788,14 @@ function parseJSONFile(j, name){
      (j.schema === 1 || j.exported_by)){
     historyState = {entries:j.entries, fix_events:j.fix_events || []};
     return ["history"];
+  }
+  if(j && j.kind === "battery" && Array.isArray(j.batteries)){
+    batteryState = j;
+    return ["battery"];
+  }
+  if(j && j.kind === "wifi-sample"){
+    wifiState.sample = j;
+    return ["wifi"];
   }
   if(j && j.kind === "app-updates" && Array.isArray(j.updates)){
     appUpdatesState = j; appUpdatesPlanId = null;

@@ -66,6 +66,15 @@ explicitly not an undo journal, and no Undo is offered. App
 updates are never batched into "Fix what's safe". See
 [app-updates.md](app-updates.md).
 
+**Battery + Wi-Fi checks (v1.20.0) are read-only measurement.**
+Battery health reads CIM/`powercfg` capacities (serial numbers
+never collected) and never edits power plans or charge limits;
+the Wi-Fi walk-around samples one fixed
+`netsh wlan show interfaces` command and never connects,
+disconnects or edits profiles. The SSID is shown locally only and
+kept out of summaries/history/exports. See
+[battery-wifi.md](battery-wifi.md).
+
 ## Config safety
 
 - Desired state is code (`wintune.json` + profiles + bundle). If it isn't

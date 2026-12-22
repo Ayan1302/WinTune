@@ -48,6 +48,14 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
     python -m wintune_next app-updates [--out data/app-updates.json]
         # read-only winget outdated audit (lists only; updating is
         # dashboard-bridge only, preview + confirm, NOT undoable)
+    python -m wintune_next battery [--out data/battery.json]
+        # read-only battery health: design vs full-charge capacity
+        # wear %, cycle count if reported, charge/status, honest
+        # drain estimate; calm no-battery state on desktops
+    python -m wintune_next wifi [--json] [--redact]
+        # one read-only Wi-Fi sample (signal/band/channel/link
+        # rate); SSID shown locally only, --redact hides it; the
+        # walk-around mode lives in the dashboard Wi-Fi tab
 """
 from __future__ import annotations
 
@@ -694,6 +702,30 @@ def main(argv: list[str] | None = None) -> int:
                          "instead of running winget (testing)")
     sp.add_argument("--json", action="store_true",
                     help="print audit JSON instead of plain text")
+    sp = sub.add_parser("battery",
+                        help="read-only battery health audit "
+                             "(wear %, cycles, charge; desktop-safe)")
+    sp.add_argument("--out", help="write audit JSON here "
+                                  "(e.g. data/battery.json)")
+    sp.add_argument("--from-file",
+                    help="parse saved CIM JSON or powercfg "
+                         "/batteryreport XML instead of asking "
+                         "Windows (testing)")
+    sp.add_argument("--json", action="store_true",
+                    help="print audit JSON instead of plain text")
+    sp = sub.add_parser("wifi",
+                        help="one read-only Wi-Fi sample "
+                             "(signal/band/channel/link rate)")
+    sp.add_argument("--out", help="write sample JSON here "
+                                  "(e.g. data/wifi.json)")
+    sp.add_argument("--from-file",
+                    help="parse saved 'netsh wlan show interfaces' "
+                         "output instead of running netsh (testing)")
+    sp.add_argument("--json", action="store_true",
+                    help="print sample JSON instead of plain text")
+    sp.add_argument("--redact", action="store_true",
+                    help="hide the network name (SSID) in output; "
+                         "use this for anything you share")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
@@ -747,6 +779,54 @@ def main(argv: list[str] | None = None) -> int:
                            encoding="utf-8")
         print(json.dumps(audit, indent=2) if args.json
               else format_audit(audit))
+        if args.out and not args.json:
+            print(f"Wrote {args.out}")
+        return 0
+
+    if args.cmd == "battery":
+        from .battery import (build_battery_audit, collect_battery,
+                              format_audit as format_battery,
+                              parse_battery_cim,
+                              parse_battery_report_xml)
+        if args.from_file:
+            text = Path(args.from_file).read_text(
+                encoding="utf-8-sig", errors="replace")
+            raw = (parse_battery_report_xml(text)
+                   if text.lstrip().startswith("<")
+                   else parse_battery_cim(text))
+            audit = build_battery_audit(raw, source="file")
+        else:
+            audit = collect_battery()
+        if args.out:
+            out = Path(args.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(audit, indent=2) + "\n",
+                           encoding="utf-8")
+        print(json.dumps(audit, indent=2) if args.json
+              else format_battery(audit))
+        if args.out and not args.json:
+            print(f"Wrote {args.out}")
+        return 0
+
+    if args.cmd == "wifi":
+        from .wifi import (collect_wifi_sample, format_sample,
+                           parse_netsh_interfaces, redact_sample)
+        if args.from_file:
+            sample = parse_netsh_interfaces(
+                Path(args.from_file).read_text(
+                    encoding="utf-8-sig", errors="replace"))
+        else:
+            sample = collect_wifi_sample()
+        shown = redact_sample(sample) if args.redact else sample
+        if args.out:
+            out = Path(args.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            # The file on disk is local, like the other results;
+            # --redact still wins when the user asked for it.
+            out.write_text(json.dumps(shown, indent=2) + "\n",
+                           encoding="utf-8")
+        print(json.dumps(shown, indent=2) if args.json
+              else format_sample(sample, redact=args.redact))
         if args.out and not args.json:
             print(f"Wrote {args.out}")
         return 0

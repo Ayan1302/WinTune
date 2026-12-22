@@ -11,10 +11,11 @@ What an entry holds (allowlist only -- see ``build_entry``):
 
 * timestamp + WinTune version,
 * overall + per-module scores/grades (same scoring as dashboard.html),
-* a handful of key metrics: DNS timing + *kind*, Wi-Fi signal/band,
-  network profile, NIC power-saving flag, bufferbloat grade, memory
-  commit %, drive free space (letter + GB), process total, boot
-  median, enabled-startup count,
+* a handful of key metrics: DNS timing + *kind*, Wi-Fi signal/band
+  (never the SSID), network profile, NIC power-saving flag,
+  bufferbloat grade, memory commit %, drive free space (letter +
+  GB), process total, boot median, enabled-startup count, battery
+  health/wear % + cycle count (v1.20.0; never serials or names),
 * fixes applied since the previous check (friendly names only, read
   from journal *metadata* -- never file paths).
 
@@ -424,6 +425,7 @@ def build_entry(work_dir: Path | str, *, when: datetime | None = None,
     sto = _read_json(data / "storage-scan.json")
     proc = _read_json(data / "process-census.json")
     boot = _read_json(data / "boot-audit.json")
+    battery = _read_json(data / "battery.json")
     endpoints = _probe_endpoints(data / "network-probes.csv")
 
     metrics: dict = {}
@@ -447,6 +449,14 @@ def build_entry(work_dir: Path | str, *, when: datetime | None = None,
     band = str(wifi.get("band") or "").strip()
     if band in ("2.4 GHz", "5 GHz", "6 GHz"):
         metrics["wifi_band"] = band
+    # Channel + link rate are numbers, safe to trend; the SSID in
+    # the same audit dict is never copied (privacy by construction).
+    channel = _num(wifi.get("channel"))
+    if channel is not None and 1 <= channel <= 233:
+        metrics["wifi_channel"] = int(channel)
+    link = _num(wifi.get("receive_rate_mbps"))
+    if link is not None and link > 0:
+        metrics["wifi_link_mbps"] = round(link, 0)
     profile = str(net.get("network_profile") or "").strip().title()
     if profile in ("Public", "Private"):
         metrics["network_profile"] = profile
@@ -516,6 +526,28 @@ def build_entry(work_dir: Path | str, *, when: datetime | None = None,
         metrics["startup_total"] = len(startup)
         metrics["startup_fingerprints"] = sorted(filter(None, (
             _fingerprint([e.get("name") or ""]) for e in enabled)))
+
+    # --- battery (v1.20.0): wear trend, numbers only ---
+    # Worst battery wins (multi-battery laptops); charge % is
+    # transient and deliberately not trended. No-battery desktops
+    # record the calm fact so drift never invents a disappearance.
+    if battery.get("kind") == "battery" and not battery.get("demo"):
+        if battery.get("status") == "no-battery":
+            metrics["battery_present"] = False
+        bats = [b for b in battery.get("batteries") or []
+                if isinstance(b, dict)]
+        if bats:
+            metrics["battery_present"] = True
+            healths = [_num(b.get("health_pct")) for b in bats]
+            healths = [h for h in healths if h is not None]
+            if healths:
+                metrics["battery_health_pct"] = round(min(healths), 1)
+                metrics["battery_wear_pct"] = round(
+                    max(0.0, 100 - min(healths)), 1)
+            cycles = [_num(b.get("cycle_count")) for b in bats]
+            cycles = [c for c in cycles if c]
+            if cycles:
+                metrics["battery_cycle_count"] = int(max(cycles))
 
     scores = {
         "network": _score_network(net, endpoints),
@@ -925,6 +957,47 @@ def _drift_between(latest: dict, other: dict, label: str) -> list[dict]:
             f"Commit {old_commit:.0f}% → {new_commit:.0f}% since "
             f"{label}. That is workload, not a leak by default -- "
             "the Memory section names the real consumers.")
+
+    # Battery wear trend (fuel-gauge wobble is a few points, so
+    # only a >=5 point health drop is called drift)
+    new_health = _metric(latest, "battery_health_pct")
+    old_health = _metric(other, "battery_health_pct")
+    if (new_health is not None and old_health is not None
+            and old_health - new_health >= 5):
+        worn = new_health < 80
+        add("battery", "watch" if worn else "info",
+            f"Battery health {old_health:.0f}% → {new_health:.0f}%",
+            f"Full-charge capacity fell since {label}. A few points "
+            "of wobble between checks is normal gauge behaviour; a "
+            "steady fall is real wear. "
+            + ("Below ~80% is the usual 'worn' marker -- shorter "
+               "unplugged time is expected, and a replacement "
+               "battery is the only capacity fix."
+               if worn else
+               "Still in the normal-wear range; judge the trend "
+               "over weeks, not one reading."))
+    new_cycles = _metric(latest, "battery_cycle_count")
+    old_cycles = _metric(other, "battery_cycle_count")
+    if (new_cycles is not None and old_cycles is not None
+            and new_cycles - old_cycles >= 100):
+        add("battery", "info",
+            f"Battery cycles {old_cycles} → {new_cycles}",
+            f"About {new_cycles - old_cycles} full cycles since "
+            f"{label}. Most laptop batteries are rated for roughly "
+            "300-1,000 cycles before ~80% health.")
+
+    # Wi-Fi signal much weaker than before (placement/band change,
+    # new neighbour, router moved) -- signal only, never the SSID.
+    new_sig = _metric(latest, "wifi_signal_pct")
+    old_sig = _metric(other, "wifi_signal_pct")
+    if (new_sig is not None and old_sig is not None
+            and old_sig - new_sig >= 20):
+        add("wifi", "info",
+            f"Wi-Fi signal {old_sig:.0f}% → {new_sig:.0f}%",
+            f"Much weaker than {label}. Router moved, band "
+            "switched (5 GHz fades faster through walls), or a new "
+            "neighbour on your channel. The Wi-Fi tab's walk-around "
+            "mode finds the best spot by measurement.")
 
     # Process count (calm: information, not alarm)
     new_proc = _metric(latest, "process_total")

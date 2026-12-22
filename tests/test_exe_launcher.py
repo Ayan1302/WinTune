@@ -200,9 +200,11 @@ class DashboardAndRunTests(unittest.TestCase):
                     "x", encoding="utf-8")
                 (work / "data" / "app-updates.json").write_text(
                     "{}", encoding="utf-8")
+                (work / "data" / "battery.json").write_text(
+                    "{}", encoding="utf-8")
 
             failed = launcher.run_checks(work, runner=fake_runner)
-            self.assertEqual(len(calls), 4)
+            self.assertEqual(len(calls), 5)
             self.assertEqual(
                 failed, ["Memory, storage and processes check"])
 

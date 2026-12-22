@@ -7,6 +7,45 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.20.0] - 2026-12-22
+
+### Added
+
+- **Battery health + Wi-Fi placement:** new read-only battery
+  collector (`collect-battery.ps1`, part of the normal exe/.bat
+  audit, `data/battery.json`; CLI `python -m wintune_next
+  battery`) and dashboard **Battery tab**: design vs full-charge
+  capacity wear % (CIM `root\wmi` classes, `powercfg
+  /batteryreport` XML fallback), cycle count when the firmware
+  reports it (missing/zero shown as "not reported", never
+  invented), current charge/status, and a rough drain estimate
+  that always carries its limits. Plain verdict bands (healthy /
+  normal wear / worn / heavily worn, swollen-battery safety note);
+  desktop/no-battery is a calm state, not an error. Battery serial
+  numbers are never collected (CIM query does not request them;
+  the powercfg parser drops them unread). Bridge refresh is one
+  allowlisted read-only check with no parameters.
+- **Wi-Fi walk-around mode:** dashboard **Wi-Fi tab** polls one
+  allowlisted read-only bridge sample (`wifi`/`sample`, fixed
+  `netsh wlan show interfaces` argv server-side, 1.5 s rate-limit
+  cache) every ~3 seconds: live signal %, band, channel, radio
+  and link rate (labelled a negotiated ceiling, not internet
+  speed). Mark spots (label + average of last readings), compare
+  with the noise limit stated (under ~5 points is a tie), 2.4 vs
+  5/6 GHz guidance, Stop button (also stops after 15 minutes or
+  on leaving the tab). Privacy: the SSID is shown locally only
+  and never enters the copied summary, history or exports; spot
+  labels stay in the page; the BSSID is never collected.
+  Plain-file mode degrades to the netsh copy-command plus a
+  labelled synthetic demo walk-around; no-adapter/disconnected
+  are calm states.
+- **History + summary:** entries now trend battery health/wear %
+  and cycle count plus Wi-Fi channel/link rate (numbers only);
+  drift watch flags a >=5-point health drop, +100 cycles, or a
+  >=20-point signal drop. The copyable short summary gains a
+  battery line and a redacted Wi-Fi walk-around line. See
+  `docs/battery-wifi.md`. 474 Python tests.
+
 ## [1.19.0] - 2026-12-22
 
 ### Added

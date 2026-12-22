@@ -21,11 +21,14 @@ next to `WinTune.exe`.
 
 An entry holds only an allowlist: timestamp, WinTune version,
 overall + per-module grades/scores, and a few key metrics (DNS
-timing and *kind*, Wi-Fi signal/band, network profile, adapter
-power-saving flag, bufferbloat grade, memory commit %, drive free
-space as letter + GB, process total, boot median, enabled-startup
-count) plus friendly names of fixes applied since the previous
-check.
+timing and *kind*, Wi-Fi signal/band/channel/link rate (never the
+network name), network profile, adapter power-saving flag,
+bufferbloat grade, memory commit %, drive free space as letter +
+GB, process total, boot median, enabled-startup count, battery
+health/wear % + cycle count since v1.20.0 -- never battery names
+or serials) plus friendly names of fixes applied since the
+previous check. Drift watch also flags a >=5-point battery-health
+drop, +100 cycles, or a >=20-point Wi-Fi signal drop.
 
 **Never stored:** file paths, usernames, computer names, Wi-Fi
 network names, app/startup names, or IP addresses. DNS servers and
