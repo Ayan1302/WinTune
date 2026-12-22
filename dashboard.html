@@ -3772,22 +3772,29 @@ document.addEventListener("click", function(ev){
         var copied = res.copied_bytes != null && res.total_bytes
           ? bridgeFmtGb(res.copied_bytes) + " of " +
             bridgeFmtGb(res.total_bytes) + " copied" : "";
+        var files = res.total_files
+          ? (res.done_files || 0) + " of " + res.total_files +
+            " files" : "";
+        var prog = res.progress || {};
         result.textContent = "";
         var main = document.createElement("div");
-        main.textContent = "Copying every byte\u2026 " +
-          [pct, copied,
+        main.setAttribute("aria-live", "polite");
+        main.textContent = (res.label || prog.stage || "Working") +
+          "\u2026 " +
+          [files, pct, copied,
+           res.current_file ? "now: " + res.current_file : "",
            "elapsed " + bridgeFmtElapsed(res.elapsed_seconds)]
-            .filter(Boolean).join(" \u00b7 ") + ". " +
-          (res.message || "");
+            .filter(Boolean).join(" \u00b7 ") +
+          ". Keep this tab and the WinTune window open.";
         result.appendChild(main);
         if(res.percent != null){
           var bar = document.createElement("progress");
           bar.className = "bridge-progress";
           bar.max = 100; bar.value = res.percent;
-          bar.setAttribute("aria-label", "Copy progress");
+          bar.setAttribute("aria-label", "Apply progress");
           result.appendChild(bar);
         }
-        setTimeout(function(){ pollJob(jobId, done); }, 2000);
+        setTimeout(function(){ pollJob(jobId, done); }, 1000);
       } else { done(res); }
     }, function(err){
       /* Tab/server hiccup: the copy may still be running in the
@@ -3883,7 +3890,7 @@ document.addEventListener("click", function(ev){
     busy(crossApply
       ? "Starting the cross-drive copy\u2026 keep this tab and " +
         "the WinTune window open."
-      : "Applying journal-first\u2026 keep this tab and the WinTune window open.");
+      : "Starting\u2026 progress (files done, current file, elapsed) will appear here.");
     bridgeCall({action: action, phase: "apply", confirm: true,
                 acknowledge_cross_drive: crossApply,
                 plan_id: panel.getAttribute("data-bridge-plan")})
@@ -3912,7 +3919,7 @@ document.addEventListener("click", function(ev){
     busy(crossUndo
       ? "Starting the copy back\u2026 keep this tab and the " +
         "WinTune window open."
-      : "Undoing from the journal\u2026");
+      : "Starting undo\u2026 progress will appear here.");
     bridgeCall({action: "undo", phase: "apply", confirm: true,
                 acknowledge_cross_drive: crossUndo,
                 kind: panel.getAttribute("data-bridge-undo-kind"),

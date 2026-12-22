@@ -19,7 +19,14 @@ The version's single source of truth is `wintune_next/__init__.py`.
   `$chunks = @($head)`, and `@()` enumerates a `byte[]` into
   single bytes, so no chunk ever contained the text -- chunks
   are an ArrayList now. Apply/undo failure was downstream of
-  the HEIC date miss. 662 Python tests pass.
+  the HEIC date miss.
+- **Live apply progress:** every file-moving dashboard apply/undo
+  (organiser, duplicates, relocate, merge, photos) is now a
+  polled job showing files done/total, current file, elapsed
+  time and a progress bar; PowerShell streams per-file
+  `WINTUNE-PROGRESS` lines. Same-drive applies no longer block
+  on a static "Applying journal-first" line. 663 Python tests
+  pass.
 
 ## [1.25.0] - 2026-12-22
 

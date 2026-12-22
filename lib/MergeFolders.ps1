@@ -647,10 +647,16 @@ function Invoke-WTMergePlan {
     # Journal FIRST, before anything moves.
     Write-WTMergeJournal -Journal $journal -Path $journalPath
     $done = 0
+    $progressTotal = @($journal.entries |
+        Where-Object { $_.action -in @('move', 'duplicate') }).Count
     Start-WTSleepGuard
     try {
+        Write-WTProgress -Done 0 -Total $progressTotal `
+            -Stage 'Applying journal-first'
         foreach ($entry in @($journal.entries |
                 Where-Object { $_.action -in @('move', 'duplicate') })) {
+            Write-WTProgress -Done $done -Total $progressTotal `
+                -Current ([string]$entry.from) -Stage 'Moving files'
             $parent = Split-Path ([string]$entry.to) -Parent
             if (-not (Test-Path -LiteralPath $parent)) {
                 New-Item -ItemType Directory -Path $parent -Force |
@@ -698,6 +704,8 @@ function Invoke-WTMergePlan {
             }
             $entry.status = 'applied'
             $done++
+            Write-WTProgress -Done $done -Total $progressTotal `
+                -Current ([string]$entry.from) -Stage 'Moving files'
             if ($done % 25 -eq 0) {
                 Write-WTMergeJournal -Journal $journal `
                     -Path $journalPath
@@ -844,7 +852,13 @@ function Undo-WTMergeFolders {
         }
         $reversed = @($movable)
         [array]::Reverse($reversed)
+        Write-WTProgress -Done 0 -Total @($movable).Count `
+            -Stage 'Undoing from the journal'
         foreach ($entry in $reversed) {
+            Write-WTProgress -Done $restored `
+                -Total @($movable).Count `
+                -Current ([string]$entry.to) `
+                -Stage 'Moving files back'
             if (Test-Path -LiteralPath $entry.from -PathType Leaf) {
                 $entry.status = 'undone'
                 continue  # already back in place
@@ -870,6 +884,10 @@ function Undo-WTMergeFolders {
             }
             $entry.status = 'undone'
             $restored++
+            Write-WTProgress -Done $restored `
+                -Total @($movable).Count `
+                -Current ([string]$entry.to) `
+                -Stage 'Moving files back'
             if ($restored % 25 -eq 0) {
                 Write-WTMergeJournal -Journal $journal `
                     -Path $JournalPath

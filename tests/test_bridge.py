@@ -31,7 +31,7 @@ class FakeExecutor:
         self.work = work
         self.calls = []
 
-    def __call__(self, request):
+    def __call__(self, request, progress=None):
         self.calls.append(request)
         action, phase = request["action"], request["phase"]
         if action == "organise" and phase == "plan":
@@ -50,7 +50,11 @@ class FakeExecutor:
             journal_dir.mkdir(parents=True, exist_ok=True)
             journal = journal_dir / "storage-test.json"
             journal.write_text(json.dumps(entries))
-            for e in entries:
+            for i, e in enumerate(entries):
+                if progress:
+                    progress({"done": i, "total": len(entries),
+                              "current": Path(e["from"]).name,
+                              "stage": "Moving files"})
                 Path(e["to"]).parent.mkdir(parents=True, exist_ok=True)
                 shutil.move(e["from"], e["to"])
             return {"ok": True, "count": len(entries),
@@ -232,7 +236,12 @@ class TestPlanApplyUndoFlow(BridgeServerCase):
             "action": "organise", "phase": "apply", "confirm": True,
             "plan_id": plan["plan_id"]})
         self.assertEqual(status, 200)
-        applied = json.loads(body)
+        started = json.loads(body)
+        # Same-drive apply is a polled job with live progress.
+        self.assertEqual(started["status"], "running")
+        self.assertEqual(started["total_files"], 2)
+        applied = self._poll_job(started["job_id"])
+        self.assertTrue(applied["ok"])
         self.assertTrue((folder / "Organised" / "a.txt").exists())
 
         # Plan is single-use.
@@ -246,7 +255,45 @@ class TestPlanApplyUndoFlow(BridgeServerCase):
             "kind": applied["undo_kind"],
             "journal_path": applied["journal_path"]})
         self.assertEqual(status, 200)
+        undone = self._poll_job(json.loads(body)["job_id"])
+        self.assertTrue(undone["ok"])
         self.assertTrue((folder / "a.txt").exists())
+
+    def _poll_job(self, job_id):
+        import time as _time
+        for _ in range(100):
+            status, body, _ = self.request("POST", "/api/action", {
+                "action": "job-status", "phase": "plan",
+                "job_id": job_id})
+            self.assertEqual(status, 200)
+            out = json.loads(body)
+            if out.get("status") == "done":
+                return out
+            self.assertIn("progress", out)
+            self.assertIn("elapsed_seconds", out)
+            _time.sleep(0.02)
+        self.fail("job did not finish")
+
+
+class TestApplyProgress(unittest.TestCase):
+    def test_dashboard_and_ps_progress_wired(self):
+        for needle in ("done_files", "total_files",
+                       "current_file", "Apply progress",
+                       "files done, current file, elapsed"):
+            self.assertIn(needle, DASHBOARD)
+        common = (ROOT / "lib" / "Common.ps1").read_text(
+            encoding="utf-8")
+        self.assertIn("function Write-WTProgress", common)
+        self.assertIn("WINTUNE-PROGRESS:", common)
+        for lib in ("Storage.ps1", "MergeFolders.ps1",
+                    "PhotoOrganiser.ps1", "Relocate.ps1"):
+            text = (ROOT / "lib" / lib).read_text(
+                encoding="utf-8")
+            self.assertIn("Write-WTProgress", text, lib)
+        bridge_py = (ROOT / "wintune_next" / "bridge.py").read_text(
+            encoding="utf-8")
+        self.assertIn("_run_streaming", bridge_py)
+        self.assertIn('"done_files"', bridge_py)
 
 
 class TestDashboardDegrade(unittest.TestCase):

@@ -49,6 +49,23 @@ function Get-WTPath {
     $path
 }
 
+function Write-WTProgress {
+    # Live dashboard progress (v1.25.1): one flushed JSON line the
+    # bridge executor streams while PowerShell works. Basename only
+    # -- never a full path -- so progress cannot leak folders.
+    param([int]$Done = 0, [int]$Total = 0,
+          [string]$Current = '', [string]$Stage = 'Working')
+    try {
+        $name = if ($Current) {
+            [IO.Path]::GetFileName($Current) } else { '' }
+        $payload = [ordered]@{ done = $Done; total = $Total
+            current = $name; stage = $Stage } |
+            ConvertTo-Json -Compress
+        [Console]::Out.WriteLine("WINTUNE-PROGRESS:$payload")
+        [Console]::Out.Flush()
+    } catch { }
+}
+
 function Get-WTMedian {
     # Median of a numeric list; $null for empty input. The robust centre
     # every verdict in WinTune is built on (one freak value cannot move it).

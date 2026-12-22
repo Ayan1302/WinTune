@@ -1012,7 +1012,14 @@ function Invoke-WTStoragePlan {
     $skippedCount = 0
     Start-WTSleepGuard
     try {
+        $progressTotal = @($journalEntries).Count
+        $progressDone = 0
+        Write-WTProgress -Done 0 -Total $progressTotal `
+            -Stage 'Applying journal-first'
         foreach ($entry in $journalEntries) {
+            Write-WTProgress -Done $progressDone `
+                -Total $progressTotal -Current ([string]$entry.from) `
+                -Stage 'Moving files'
             if (-not (Test-Path -LiteralPath $entry.from -PathType Leaf)) {
                 throw "Source no longer exists: $($entry.from)"
             }
@@ -1062,6 +1069,10 @@ function Invoke-WTStoragePlan {
             $appliedCount++
             $journal.applied = $true
             Write-WTStorageJournal -Journal $journal -Path $journalPath
+            $progressDone++
+            Write-WTProgress -Done $progressDone `
+                -Total $progressTotal -Current ([string]$entry.from) `
+                -Stage 'Moving files'
             Write-Host ("Moved ({0}): {1} -> {2}" -f `
                 $entry.action, $entry.from, $destination)
         }
@@ -1200,7 +1211,11 @@ function Undo-WTStoragePlan {
     }
     [array]::Reverse($landed)
     $restored = 0
+    Write-WTProgress -Done 0 -Total @($landed).Count `
+        -Stage 'Undoing from the journal'
     foreach ($entry in $landed) {
+        Write-WTProgress -Done $restored -Total @($landed).Count `
+            -Current ([string]$entry.to) -Stage 'Moving files back'
         $current = [string]$entry.to
         $original = [string]$entry.from
         # Re-check identity + absence immediately before the move.
@@ -1235,6 +1250,8 @@ function Undo-WTStoragePlan {
         }
         $entry.status = 'undone'
         $restored++
+        Write-WTProgress -Done $restored -Total @($landed).Count `
+            -Current $current -Stage 'Moving files back'
         Write-Host "Moved back: $current -> $original"
         Write-WTStorageJournal -Journal $journal -Path $JournalPath
     }

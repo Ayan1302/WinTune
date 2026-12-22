@@ -706,11 +706,11 @@ class PowerShellExecutor:
         self.runner = runner
         self._lock = threading.Lock()
 
-    def __call__(self, request: dict) -> dict:
+    def __call__(self, request: dict, progress=None) -> dict:
         with self._lock:
-            return self._call_locked(request)
+            return self._call_locked(request, progress=progress)
 
-    def _call_locked(self, request: dict) -> dict:
+    def _call_locked(self, request: dict, progress=None) -> dict:
         script = self.work_dir / "bridge-actions.ps1"
         if not script.is_file():
             raise BridgeError(500, "bridge-actions.ps1 is missing from "
@@ -725,12 +725,16 @@ class PowerShellExecutor:
                 json.dump(request, fh)
                 fh.flush()
                 os.fsync(fh.fileno())
-            proc = self.runner(
-                [powershell_exe(), "-NoProfile", "-ExecutionPolicy",
-                 "Bypass", "-File", str(script),
-                 "-RequestPath", str(req_path)],
-                cwd=str(self.work_dir), capture_output=True, text=True,
-                timeout=3600)
+            argv = [powershell_exe(), "-NoProfile",
+                    "-ExecutionPolicy", "Bypass", "-File",
+                    str(script), "-RequestPath", str(req_path)]
+            if progress is not None and \
+                    self.runner is subprocess.run:
+                proc = self._run_streaming(argv, progress)
+            else:
+                proc = self.runner(
+                    argv, cwd=str(self.work_dir),
+                    capture_output=True, text=True, timeout=3600)
         except (OSError, subprocess.TimeoutExpired) as exc:
             message, code = calm_error(exc)
             raise BridgeError(500, message, details=str(exc),
@@ -750,6 +754,57 @@ class PowerShellExecutor:
         message, code = calm_error(raw)
         raise BridgeError(500, message, details=raw or None,
                           error_code=code)
+
+    def _run_streaming(self, argv, progress):
+        """Run PowerShell, forwarding WINTUNE-PROGRESS lines live.
+
+        Progress payloads are re-validated here (ints + short
+        basename/stage strings) so a crafted filename cannot inject
+        markup or paths into the dashboard.
+        """
+        proc = subprocess.Popen(
+            argv, cwd=str(self.work_dir), stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True,
+            encoding="utf-8", errors="replace")
+        timer = threading.Timer(3600, proc.kill)
+        timer.daemon = True
+        timer.start()
+        lines = []
+        try:
+            for line in proc.stdout:
+                lines.append(line)
+                if line.startswith("WINTUNE-PROGRESS:"):
+                    try:
+                        event = json.loads(
+                            line.split(":", 1)[1])
+                    except ValueError:
+                        continue
+                    if not isinstance(event, dict):
+                        continue
+                    def _int(key):
+                        value = event.get(key)
+                        return value if isinstance(value, int) \
+                            and 0 <= value <= 10_000_000 else 0
+                    current = event.get("current")
+                    stage = event.get("stage")
+                    progress({
+                        "done": _int("done"),
+                        "total": _int("total"),
+                        "current": (str(current)[:120]
+                                    if isinstance(current, str)
+                                    else None),
+                        "stage": (str(stage)[:80]
+                                  if isinstance(stage, str)
+                                  else "Working"),
+                    })
+            proc.wait()
+        finally:
+            timer.cancel()
+            if proc.stdout:
+                proc.stdout.close()
+        return subprocess.CompletedProcess(
+            argv, proc.returncode, stdout="".join(lines),
+            stderr="")
 
 
 
@@ -1494,6 +1549,11 @@ class Bridge:
                 # it ticked, and cannot invent a cross-drive plan.
                 "cross_drive": bool(summary.get("cross_drive")),
                 "total_bytes": summary.get("total_bytes"),
+                "total_files": next(
+                    (summary[k] for k in
+                     ("count", "move_count", "duplicate_count",
+                      "file_count", "files")
+                     if isinstance(summary.get(k), int)), None),
                 "source": summary.get("source"),
                 "destination": summary.get("destination"),
                 "expires": time.monotonic() + PLAN_TTL_SECONDS,
@@ -1542,20 +1602,30 @@ class Bridge:
             raise BridgeError(
                 400, "That preview has expired or was already used. "
                      "Preview the plan again -- nothing was changed.")
-        if action in ("relocate", "merge", "photos") and \
-                stored.get("cross_drive"):
+        if action in ("organise", "duplicates", "relocate",
+                      "merge", "photos"):
+            # Every file-moving apply is a polled job (v1.25.1):
+            # same-drive moves used to block with a static
+            # "Applying journal-first" line and no progress.
+            cross = bool(stored.get("cross_drive"))
+            labels = {
+                "organise": "Organising files",
+                "duplicates": "Keeping duplicate copies aside",
+                "relocate": "Moving folder",
+                "merge": "Merging folders",
+                "photos": "Organising photos",
+            }
+            label = labels[action] + (
+                " across drives -- copying every byte"
+                if cross else "")
             return self._start_job(
                 {"action": action, "phase": "apply",
                  "params": stored["params"], "plan": stored["plan"]},
                 total_bytes=stored.get("total_bytes"),
+                total_files=stored.get("total_files"),
+                cross_drive=cross,
                 watch_path=stored.get("destination"),
-                label=("Merging folders across drives -- "
-                       "copying every byte"
-                       if action == "merge" else
-                       "Organising photos across drives -- "
-                       "copying every byte"
-                       if action == "photos" else
-                       "Copying every byte to the other drive"))
+                label=label)
         result = normalise_result(self.executor(
             {"action": action, "phase": "apply",
              "params": stored["params"], "plan": stored["plan"]}))
@@ -1572,11 +1642,17 @@ class Bridge:
 
     # -- long-running jobs (cross-drive copy progress, v1.15.0) --
     def _start_job(self, request: dict, *, total_bytes,
-                   watch_path, label: str) -> dict:
+                   watch_path, label: str, total_files=None,
+                   cross_drive=False) -> dict:
         job_id = secrets.token_urlsafe(24)
         job = {"status": "running", "label": label,
                "started": time.monotonic(),
                "total_bytes": total_bytes,
+               "total_files": total_files,
+               "cross_drive": cross_drive,
+               "progress": {"done": 0, "total": total_files or 0,
+                            "current": None,
+                            "stage": "Starting"},
                "watch_path": watch_path, "result": None}
         with self._lock:
             self._prune_jobs()
@@ -1588,8 +1664,25 @@ class Bridge:
             # lands, so the result/Undo stays reachable for a
             # full idle window after a long copy.
             self.last_activity = time.monotonic()
+            def _progress(event):
+                with self._lock:
+                    merged = dict(job.get("progress") or {})
+                    merged.update(event)
+                    if not merged.get("total") and total_files:
+                        merged["total"] = total_files
+                    job["progress"] = merged
             try:
-                result = normalise_result(self.executor(request))
+                try:
+                    import inspect as _inspect
+                    takes_progress = "progress" in \
+                        _inspect.signature(
+                            self.executor).parameters
+                except (TypeError, ValueError):
+                    takes_progress = False
+                raw = (self.executor(request, progress=_progress)
+                       if takes_progress
+                       else self.executor(request))
+                result = normalise_result(raw)
                 result.setdefault("ok", True)
             except BridgeError as exc:
                 result = exc.payload()
@@ -1616,12 +1709,15 @@ class Bridge:
 
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True, "job_id": job_id, "status": "running",
-                "cross_drive": True, "total_bytes": total_bytes,
+                "cross_drive": cross_drive,
+                "total_bytes": total_bytes,
+                "total_files": total_files,
+                "progress": job["progress"],
                 "message": label + ". Keep this tab and the "
                            "WinTune window open. Closing the tab "
-                           "does not cancel the copy; closing the "
+                           "does not cancel it; closing the "
                            "WinTune window interrupts it and may "
-                           "leave a partial copy -- nothing is "
+                           "leave a partial result -- nothing is "
                            "auto-deleted and the journal records "
                            "the state."}
 
@@ -1660,20 +1756,37 @@ class Bridge:
                     "permission prompt may appear."}
         copied = _dir_size(snapshot.get("watch_path"))
         total = snapshot.get("total_bytes")
+        prog = snapshot.get("progress") or {}
+        done_files = prog.get("done") or 0
+        total_files = prog.get("total") or \
+            snapshot.get("total_files") or 0
         percent = None
-        if copied is not None and total:
+        if total_files:
+            percent = min(99, int(100 * done_files / total_files))
+        elif copied is not None and total:
             percent = min(99, int(100 * copied / total))
+        stage = prog.get("stage") or "Working"
+        bits = [stage + "\u2026"]
+        if total_files:
+            bits.append(f"{done_files} of {total_files} files")
+        if prog.get("current"):
+            bits.append(str(prog["current"]))
+        bits.append(f"{elapsed}s elapsed")
         return {"ok": True, "status": "running",
                 "label": snapshot["label"],
                 "elapsed_seconds": elapsed,
+                "progress": prog,
+                "done_files": done_files,
+                "total_files": total_files or None,
+                "current_file": prog.get("current"),
                 "copied_bytes": copied, "total_bytes": total,
                 "percent": percent,
-                "message": "Copying\u2026 keep this tab and the "
-                           "WinTune window open. Closing the tab "
-                           "does not cancel; closing the WinTune "
-                           "window interrupts and may leave a "
-                           "partial copy (journalled, never "
-                           "auto-deleted)."}
+                "message": " \u00b7 ".join(bits) +
+                           ". Keep this tab and the WinTune "
+                           "window open. Closing the tab does "
+                           "not cancel; closing the WinTune "
+                           "window interrupts it (journalled, "
+                           "never auto-deleted)."}
 
     def _prune_jobs(self) -> None:
         # Prune from *finish* time: a copy that ran longer than
@@ -2188,17 +2301,25 @@ class Bridge:
                                "take a long time. Confirm you "
                                "understand, then click Undo again. "
                                "Nothing was moved."}
-            if cross:
-                return self._start_job(
-                    {"action": "undo", "phase": "apply",
-                     "params": {"kind": kind,
-                                "journal_path": journal}},
-                    total_bytes=info.get("total_bytes"),
-                    watch_path=(info.get("destination")
-                                if kind in ("merge", "photos")
-                                else info.get("source")),
-                    label="Copying every byte back to the "
-                          "original drive")
+            return self._start_job(
+                {"action": "undo", "phase": "apply",
+                 "params": {"kind": kind,
+                            "journal_path": journal}},
+                total_bytes=info.get("total_bytes"),
+                cross_drive=cross,
+                watch_path=(info.get("destination")
+                            if kind in ("merge", "photos")
+                            else info.get("source")),
+                label=("Copying every byte back to the "
+                       "original drive" if cross
+                       else "Undoing from the journal"))
+        if kind == "storage":
+            return self._start_job(
+                {"action": "undo", "phase": "apply",
+                 "params": {"kind": kind,
+                            "journal_path": journal}},
+                total_bytes=None, watch_path=None,
+                label="Undoing from the journal")
         result = normalise_result(self.executor(
             {"action": "undo", "phase": "apply",
              "params": {"kind": kind, "journal_path": journal}}))

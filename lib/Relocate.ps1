@@ -431,8 +431,14 @@ function Move-WTFolder {
                 -PathType Container)) {
             throw "Source folder vanished since preview: $($plan.source) -- nothing moved."
         }
+        Write-WTProgress -Done 0 -Total 1 `
+            -Current ([string]$plan.source) `
+            -Stage 'Moving folder'
         Move-Item -LiteralPath $plan.source `
             -Destination $plan.destination -ErrorAction Stop
+        Write-WTProgress -Done 1 -Total 1 `
+            -Current ([string]$plan.source) `
+            -Stage 'Verifying'
     } catch {
         $journal.status = 'failed'
         $journal | Add-Member -NotePropertyName error `
@@ -555,8 +561,14 @@ function Undo-WTFolderMove {
         throw ("Original location was occupied during undo: " +
             "$($journal.source) -- refusing to merge/overwrite.")
     }
+    Write-WTProgress -Done 0 -Total 1 `
+        -Current ([string]$journal.destination) `
+        -Stage 'Moving folder back'
     Move-Item -LiteralPath $journal.destination `
         -Destination $journal.source -ErrorAction Stop
+    Write-WTProgress -Done 1 -Total 1 `
+        -Current ([string]$journal.destination) `
+        -Stage 'Verifying'
     if (-not (Test-Path -LiteralPath $journal.source -PathType Container)) {
         throw ("Undo move did not land at $($journal.source) -- " +
             'inspect both locations; journal unchanged.')

@@ -46,7 +46,11 @@ Nothing is changed or uploaded either way.
   Exif TIFF block inside real iPhone HEIC files (iloc/idat
   layout, no `Exif` prefix), and MOV `creationdate` reading no
   longer splits the file head into single bytes. Caught by CI
-  Pester on v1.25.0. 662 Python tests.
+  Pester on v1.25.0.
+- **Live progress:** dashboard applies/undos (organiser, merge,
+  photos, relocate, duplicates) now show files done/total,
+  current file, elapsed time and a progress bar while they run.
+  663 Python tests.
 
 ## What's new in v1.25.0
 
