@@ -1,4 +1,4 @@
-# WinTune v1.23.0 — measure, decide, apply with undo
+# WinTune v1.23.1 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -35,9 +35,16 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.23.0.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.23.1.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.23.1
+
+- **Merge folders fix:** empty source folders with equal-length
+  paths (e.g. `Photos 2` and `Photos 3`) are now all removed
+  after a verified merge -- a PowerShell `Sort-Object -Unique`
+  by-length dedupe dropped one. Same fix in Undo cleanup.
 
 ## What's new in v1.23.0
 

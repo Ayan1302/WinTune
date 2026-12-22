@@ -630,11 +630,15 @@ function Invoke-WTMergePlan {
     # Remove source folders only when truly empty now (skipped
     # files keep their folder). Deepest first, journalled.
     $removed = [System.Collections.ArrayList]@()
+    # Dedupe by path value first, then deepest-first. (Sort-Object
+    # { $_.Length } -Unique would dedupe BY LENGTH: 'Photos 2' and
+    # 'Photos 3' have equal length, so one empty source folder was
+    # dropped from removal -- v1.23.0 Pester failure.)
     $candidateDirs = @(
         @($Plan.directories | ForEach-Object {
             Join-Path ([string]$_.source) ([string]$_.rel) }) +
-        @($Plan.sources)
-    ) | Sort-Object { $_.Length } -Descending -Unique
+        @($Plan.sources) | Select-Object -Unique
+    ) | Sort-Object { $_.Length } -Descending
     foreach ($dir in $candidateDirs) {
         if ((Test-Path -LiteralPath $dir -PathType Container) -and
                 @(Get-ChildItem -LiteralPath $dir -Force `
@@ -807,8 +811,8 @@ function Undo-WTMergeFolders {
     foreach ($dir in @($journal.created_directories)) {
         [void]$cleanup.Add([string]$dir)
     }
-    foreach ($dir in @($cleanup | Sort-Object { $_.Length } `
-            -Descending -Unique)) {
+    foreach ($dir in @($cleanup | Select-Object -Unique |
+            Sort-Object { $_.Length } -Descending)) {
         if ((Test-Path -LiteralPath $dir -PathType Container) -and
                 @(Get-ChildItem -LiteralPath $dir -Force `
                     -ErrorAction SilentlyContinue).Count -eq 0) {

@@ -210,6 +210,16 @@ class MergeWiringTests(unittest.TestCase):
         self.assertIn("MergeFolders.ps1", commands)
         self.assertIn("Merge-WTFolders", commands)
 
+    def test_no_sort_unique_by_length(self):
+        # Regression (v1.23.0 Pester failure): Sort-Object
+        # { $_.Length } -Unique dedupes BY LENGTH, so equal-length
+        # paths ('Photos 2' / 'Photos 3') collapsed to one and an
+        # empty source folder survived apply (and undo cleanup).
+        lib = (ROOT / "lib" / "MergeFolders.ps1").read_text(
+            encoding="utf-8")
+        self.assertNotIn("-Descending -Unique", lib)
+        self.assertEqual(lib.count("Select-Object -Unique"), 2)
+
     def test_payload_includes_merge_files(self):
         launcher = (ROOT / "packaging" /
                     "wintune_launcher.py").read_text(

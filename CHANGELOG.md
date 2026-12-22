@@ -7,6 +7,19 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.23.1] - 2026-12-22
+
+### Fixed
+
+- **Merge folders empty-folder removal (CI Pester failure):**
+  `Sort-Object { $_.Length } -Unique` dedupes *by length*, so
+  equal-length source paths (`Photos 2` / `Photos 3`) collapsed
+  to one entry and an empty source folder survived apply; the
+  same pattern in Undo cleanup could leave a created folder
+  behind. Both now dedupe by path value (`Select-Object
+  -Unique`) before sorting deepest-first. Regression guard in
+  `tests/test_merge_folders.py`.
+
 ## [1.23.0] - 2026-12-22
 
 ### Added
