@@ -8,16 +8,45 @@ render first, focus never stolen on auto-show), keyboard/reduced
 motion/responsive/print, and bridge independence (no new bridge
 action, no token use in the welcome script).
 """
-import re
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DASH = (ROOT / "dashboard.html").read_text(encoding="utf-8")
 
 
+class _ScriptCollector(HTMLParser):
+    """Collect <script> bodies with a real HTML parser.
+
+    (No regex HTML filtering -- CodeQL "Bad HTML filtering regexp",
+    and a parser cannot be fooled by `</script >`-style variants.)
+    """
+
+    def __init__(self):
+        super().__init__(convert_charrefs=False)
+        self.scripts = []
+        self._current = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script":
+            self._current = []
+
+    def handle_data(self, data):
+        if self._current is not None:
+            self._current.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self._current is not None:
+            self.scripts.append("".join(self._current))
+            self._current = None
+
+
 def welcome_script():
-    for block in re.findall(r"<script>(.*?)</script>", DASH, re.S):
+    parser = _ScriptCollector()
+    parser.feed(DASH)
+    parser.close()
+    for block in parser.scripts:
         if "guided first run" in block:
             return block
     raise AssertionError("welcome script not found")

@@ -13,7 +13,6 @@ ci.yml (workflow files cannot be edited via the GitHub App).
 """
 
 import itertools
-import re
 import time
 import unittest
 from pathlib import Path
@@ -21,7 +20,26 @@ from pathlib import Path
 from wintune_next.bundle import _is_winget_id
 
 ROOT = Path(__file__).resolve().parent.parent
-OLD_RE = re.compile(r"^[\w.+-]+(\.[\w.+-]+)+$")
+
+
+def _old_language(s):
+    """Reference check for the old regex's language, without the regex.
+
+    The old pattern (kept out of the code on purpose -- CodeQL flags
+    it as an inefficient regular expression, which is the whole
+    point) accepted: one or more word/dot/plus/hyphen characters,
+    then one or more groups of a dot followed by one or more of the
+    same. Equivalently: every character is in that set and some dot
+    has a non-empty run on both sides. Stated as an explicit
+    partition search so the test stays an independent spec.
+    """
+    def allowed(ch):
+        return ch.isalnum() or ch in "_.+-"
+
+    if not s or not all(allowed(ch) for ch in s):
+        return False
+    return any(ch == "." and 0 < i < len(s) - 1
+               for i, ch in enumerate(s))
 
 
 class WingetIdTests(unittest.TestCase):
@@ -31,7 +49,7 @@ class WingetIdTests(unittest.TestCase):
         for n in range(7):
             for chars in itertools.product("a._+- ", repeat=n):
                 s = "".join(chars)
-                self.assertEqual(bool(OLD_RE.match(s)), _is_winget_id(s), s)
+                self.assertEqual(_old_language(s), _is_winget_id(s), s)
 
     def test_typical_ids(self):
         for good in ("Git.Git", "Microsoft.VisualStudioCode",
@@ -61,7 +79,7 @@ class WorkflowPermissionsTests(unittest.TestCase):
     def test_ci_template_least_privilege(self):
         text = self._template("ci-workflow-template.yml")
         # Top-level (unindented) permissions block, read-only.
-        self.assertRegex(text, r"(?m)^permissions:\n  contents: read$")
+        self.assertIn("\npermissions:\n  contents: read\n", text)
         self.assertNotIn("contents: write", text)
         # Both jobs from the live ci.yml are preserved.
         self.assertIn("python -m unittest discover -s tests", text)
@@ -69,11 +87,11 @@ class WorkflowPermissionsTests(unittest.TestCase):
 
     def test_release_and_codeql_templates_have_permissions(self):
         release = self._template("release-workflow-template.yml")
-        self.assertRegex(release, r"(?m)^permissions:\n  contents: read$")
+        self.assertIn("\npermissions:\n  contents: read\n", release)
         # Write is scoped to the release job only.
         self.assertEqual(release.count("contents: write"), 1)
         codeql = self._template("codeql-workflow-template.yml")
-        self.assertRegex(codeql, r"(?m)^permissions:\n  contents: read$")
+        self.assertIn("\npermissions:\n  contents: read\n", codeql)
         self.assertIn("security-events: write", codeql)
 
 

@@ -7,6 +7,12 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.22.3] - 2026-12-22
+
+### Fixed
+
+- Last two CodeQL High findings, both in tests: `test_welcome.py` now extracts the dashboard welcome script with `html.parser` instead of a regex ("Bad HTML filtering regexp"), and `test_codeql_fixes.py` states the old winget-id language as an explicit partition check instead of compiling the inefficient pattern it guards against. Test-only; no behaviour change.
+
 ## [1.22.2] - 2026-12-22
 
 ### Fixed
