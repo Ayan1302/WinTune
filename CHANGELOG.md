@@ -7,6 +7,34 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-22
+
+### Added
+
+- **History + drift watch:** every WinTune.exe / WinTune.bat run
+  appends one small entry (timestamp, overall + per-module grades,
+  key metrics, fixes applied since the previous check) to
+  `backups/history/history.json` in the WinTune folder -- the same
+  machine-local, git-ignored `backups/` tree as the undo journals.
+  Local only, no telemetry/upload; allowlisted metrics only, so no
+  file paths, usernames, SSIDs, startup names or IP addresses are
+  stored (DNS/startup are fingerprints + kind/count, stripped from
+  exports and the embedded dashboard copy). Demo data never records;
+  the dashboard demo history is a separate labelled synthetic
+  series. New dashboard **History tab**: grade-over-time chart,
+  per-module trend, monthly (last-30-days) health summary, recent
+  checks, and calm plain-language drift versus the previous check
+  and a ~30-day baseline ("DNS changed back", startup creep,
+  storage filling, grade change, profile/NIC quietly reverting,
+  boot/bufferbloat/memory/process changes). **Export history**
+  (redacted JSON, re-droppable onto the dashboard) and **Delete
+  history** (confirmation; bridge token-gated; deletes exactly the
+  one history file; plain-file page degrades to instructions).
+  Bridge allowlist gains only `history export|delete`; applied/
+  undone fixes are recorded as friendly-name events. CLI:
+  `python -m wintune_next history show|drift|export|record|delete`.
+  See `docs/history.md`. 407 Python tests.
+
 ## [1.16.0] - 2026-12-22
 
 ### Added

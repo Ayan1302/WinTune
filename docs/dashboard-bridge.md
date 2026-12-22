@@ -105,8 +105,13 @@ No. Four independent reasons, any one of which is enough:
 - **There is no "run a command" button to abuse.** The API only
   accepts an allowlist: organise, duplicates, relocate, the three
   network fixes (DNS / profile / NIC), undo-by-journal, the
-  read-only `measure` proof check, and `fix-safe`/`undo-all`
-  (whose fix list is itself allowlisted to the five safe fixes).
+  read-only `measure` proof check, `fix-safe`/`undo-all`
+  (whose fix list is itself allowlisted to the five safe fixes),
+  and `history` with exactly two phases: `export` (returns the
+  redacted local history) and `delete` (explicit confirmation,
+  removes only `backups/history/history.json` -- the browser
+  cannot name any other file). Applied/undone fixes are recorded
+  into history as friendly names only, never paths.
   Parameters are validated server-side (DNS must be real IPs,
   drive roots and system/app/game folders refused), then validated
   again by the same PowerShell `lib/` safety checks the menu uses.

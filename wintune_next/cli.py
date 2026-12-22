@@ -42,6 +42,9 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
     python -m wintune_next relocate-plan --input relocate.json
     python -m wintune_next boot-audit --audit boot-audit.json
     python -m wintune_next boot-myths
+    python -m wintune_next history show|drift|export|record|delete
+        # local history + drift watch (backups/history/history.json,
+        # on this PC only, nothing uploaded)
 """
 from __future__ import annotations
 
@@ -652,6 +655,12 @@ def main(argv: list[str] | None = None) -> int:
                              "-> pre-loaded WinTune-Results.html")
     sp.add_argument("--dashboard", default="dashboard.html")
     sp.add_argument("--out", default="WinTune-Results.html")
+    sp.add_argument("--work-dir", default=".",
+                    help="WinTune folder holding backups/history "
+                         "(default: current folder)")
+    sp.add_argument("--record-history", action="store_true",
+                    help="record this audit into local history first "
+                         "(used by WinTune.bat; demo never records)")
     sp.add_argument("files", nargs="*",
                     help="results.txt / audit JSON / CSV files to embed")
     sp = sub.add_parser("bridge",
@@ -660,6 +669,18 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--work-dir", default=".")
     sp.add_argument("--dashboard", default="WinTune-Results.html")
     sp.add_argument("--no-open", action="store_true")
+    sp = sub.add_parser("history",
+                        help="local history + drift watch: "
+                             "show|drift|export|record|delete")
+    sp.add_argument("history_cmd",
+                    choices=("show", "drift", "export", "record",
+                             "delete"))
+    sp.add_argument("--work-dir", default=".",
+                    help="WinTune folder (default: current folder)")
+    sp.add_argument("--out", help="export destination (default: stdout)")
+    sp.add_argument("--confirm", action="store_true",
+                    help="required for delete: removes only "
+                         "backups/history/history.json")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
@@ -670,14 +691,23 @@ def main(argv: list[str] | None = None) -> int:
         if not dashboard.is_file():
             print(f"Dashboard not found: {dashboard}")
             return 1
+        if getattr(args, "record_history", False):
+            from .history import HistoryError, record_audit
+            try:
+                result = record_audit(Path(args.work_dir))
+                print(result["message"])
+            except HistoryError as exc:
+                print(str(exc))
         files = collect_embedded_files(args.files)
         if not files:
             print("No result files found to embed. Run the collectors "
                   "(or double-click WinTune.bat) first.")
             return 1
         try:
+            from .history import embedded_history
             html = build_results_dashboard(
-                dashboard.read_text(encoding="utf-8"), files)
+                dashboard.read_text(encoding="utf-8"), files,
+                history=embedded_history(Path(args.work_dir)))
         except ValueError as exc:
             print(str(exc))
             return 1
@@ -687,6 +717,71 @@ def main(argv: list[str] | None = None) -> int:
               "ranked fixes are already loaded. It contains your "
               "machine details: review before sharing.")
         return 0
+
+    if args.cmd == "history":
+        from .history import (HistoryError, delete_history,
+                              drift_report as history_drift,
+                              export_history, load_history,
+                              monthly_summary, record_audit)
+        work = Path(args.work_dir)
+        try:
+            if args.history_cmd == "record":
+                result = record_audit(work)
+                print(result["message"])
+                return 0
+            if args.history_cmd == "delete":
+                if not args.confirm:
+                    print("Refused: deleting history needs --confirm. "
+                          "It removes only "
+                          "backups\\history\\history.json in the "
+                          "WinTune folder. Nothing was deleted.")
+                    return 1
+                gone = delete_history(work)
+                print("History deleted. Future checks start a fresh "
+                      "history; nothing else was touched."
+                      if gone else
+                      "No history file found -- nothing to delete.")
+                return 0
+            store = load_history(work)
+            if args.history_cmd == "export":
+                text = json.dumps(export_history(store), indent=2)
+                if args.out:
+                    Path(args.out).write_text(text + "\n",
+                                              encoding="utf-8")
+                    print(f"Redacted history export written to "
+                          f"{args.out} (grades/metrics/fix names "
+                          "only -- no paths, usernames or IPs).")
+                else:
+                    print(text)
+                return 0
+            summary = monthly_summary(store)
+            if args.history_cmd == "drift":
+                items = history_drift(store.get("entries") or [])
+                if not items:
+                    print("Nothing drifted since your previous "
+                          "check (or not enough history yet -- "
+                          "run WinTune again in a few days).")
+                for item in items:
+                    print(f"- {item['title']}: {item['detail']}")
+                return 0
+            # show
+            for line in summary["lines"]:
+                print(line)
+            for entry in (store.get("entries") or [])[-10:]:
+                overall = entry.get("overall") or {}
+                mods = ", ".join(
+                    f"{k} {(v or {}).get('grade')}"
+                    for k, v in (entry.get("modules") or {}).items())
+                print(f"  {entry.get('timestamp')}  "
+                      f"{overall.get('grade')} "
+                      f"({overall.get('score')}/100)  {mods}")
+            print("Stored only on this PC at "
+                  "backups\\history\\history.json. Nothing is "
+                  "uploaded, ever.")
+            return 0
+        except HistoryError as exc:
+            print(str(exc))
+            return 1
 
     if args.cmd == "bridge":
         import webbrowser

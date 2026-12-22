@@ -32,8 +32,14 @@ def escape_for_script(json_text: str) -> str:
 
 
 def build_results_dashboard(dashboard_html: str,
-                            files: list[tuple[str, str]]) -> str:
-    """Return dashboard HTML with ``files`` [(name, text)] embedded."""
+                            files: list[tuple[str, str]],
+                            history: dict | None = None) -> str:
+    """Return dashboard HTML with ``files`` [(name, text)] embedded.
+
+    ``history`` is the redacted local-history copy (grades/metrics
+    only, see history.embedded_history) so the dashboard can show
+    trend/drift/monthly views. It is already fingerprint-free.
+    """
     if PLACEHOLDER not in dashboard_html:
         raise ValueError(
             "dashboard.html has no embedded-data placeholder; "
@@ -42,6 +48,7 @@ def build_results_dashboard(dashboard_html: str,
         "generated_by": "WinTune one-click launcher",
         "files": [{"name": name, "text": text.lstrip("\ufeff")}
                       for name, text in files],
+        "history": history,
     }
     encoded = escape_for_script(json.dumps(payload, ensure_ascii=False))
     return dashboard_html.replace(PLACEHOLDER, encoded, 1)

@@ -19,6 +19,12 @@ Python, so the launcher sets ``WINTUNE_PYTHON`` to itself and answers
 those calls itself (see ``dispatch_python_shim``): the bundled
 analytics core runs, nothing is downloaded or installed.
 
+Each run also appends one small entry (grades + key metrics, no
+paths, usernames or IP addresses) to ``backups/history/history.json``
+in the results folder, so the dashboard can show trends and drift
+over time. Local only, nothing uploaded; the dashboard's Delete
+history button (or deleting that one file) erases it. Demo data is
+never recorded.
 The audit is READ-ONLY: it measures and writes result files only,
 installs nothing, needs no admin rights, and never touches
 Defender, the firewall, Windows Update or services. Afterwards it
@@ -284,8 +290,10 @@ def build_dashboard(work: Path) -> Path | None:
     files = collect_embedded_files([work / rel for rel in RESULT_FILES])
     if not files:
         return None
+    from wintune_next.history import embedded_history
     html = build_results_dashboard(
-        (work / "dashboard.html").read_text(encoding="utf-8"), files)
+        (work / "dashboard.html").read_text(encoding="utf-8"), files,
+        history=embedded_history(work))
     out = work / "WinTune-Results.html"
     out.write_text(html, encoding="utf-8")
     return out
@@ -476,6 +484,16 @@ def main(argv: list[str] | None = None) -> int:
         return _finish(0, args.no_pause)
 
     failed = run_checks(work, skip_bufferbloat=args.skip_bufferbloat)
+
+    # Record this audit into local history (grades + key metrics
+    # only) so the dashboard can show trend/drift. Bookkeeping must
+    # never break the audit the user just ran.
+    try:
+        from wintune_next.history import HistoryError, record_audit
+        print(record_audit(work)["message"])
+    except Exception as exc:  # HistoryError or unexpected: calm note
+        print(f"History was not updated ({exc}). Your results below "
+              "are unaffected; nothing was uploaded.")
 
     print("\n===== Building your results dashboard =====")
     dashboard = None

@@ -9,7 +9,12 @@
 #      already loaded -- and opens it in your browser.
 #
 # The audit itself is READ-ONLY: it measures and writes result
-# files only, changes no settings and deletes nothing. Afterwards
+# files only, changes no settings and deletes nothing. Each run
+# also appends one small entry (grades + key metrics, no paths,
+# usernames or IP addresses) to backups\history\history.json in
+# this folder, so the dashboard can show trends and drift over
+# time. Local only, nothing uploaded; delete that one file (or
+# use the dashboard's Delete history button) to erase it. Afterwards
 # it offers OPTIONAL actions (organise / duplicates / relocate);
 # pressing Enter skips them and changes nothing. Each action scans
 # first, shows a plan, and only moves files after you type APPLY --
@@ -127,6 +132,7 @@ $resultFiles = @(
 $resultsHtml = Join-Path $root 'WinTune-Results.html'
 $makeArgs = @('-m', 'wintune_next', 'make-results',
               '--dashboard', (Join-Path $root 'dashboard.html'),
+              '--work-dir', $root, '--record-history',
               '--out', $resultsHtml) + @($resultFiles)
 & $pyExe @($pyArgs + @('-u') + $makeArgs)
 $built = ($LASTEXITCODE -eq 0) -and (Test-Path $resultsHtml)

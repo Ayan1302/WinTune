@@ -1,4 +1,4 @@
-# WinTune command entry point (v1.16.0).
+# WinTune command entry point (v1.17.0).
 #
 # A new PowerShell window knows none of WinTune's commands -- that
 # is normal, not an error in your PC. Load them all with ONE line

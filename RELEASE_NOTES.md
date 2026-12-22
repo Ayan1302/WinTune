@@ -1,4 +1,4 @@
-# WinTune v1.16.0 — measure, decide, apply with undo
+# WinTune v1.17.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -32,9 +32,22 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.16.0.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.17.0.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.17.0
+
+- **History + drift watch:** every run now remembers your grades
+  on your PC only (`backups\history\history.json` — no paths,
+  usernames or IP addresses, nothing uploaded, demo data never
+  recorded). The dashboard's new **History tab** shows grade over
+  time, per-module trend, a monthly health summary, and calm
+  drift warnings when something quietly changes back ("DNS
+  changed back", startup creep, storage filling, grade slips).
+  Export a redacted JSON or delete your history (one file,
+  confirmation first) right from the tab. See `docs/history.md`
+  in the ZIP. 407 Python tests.
 
 ## What's new in v1.16.0
 

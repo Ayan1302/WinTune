@@ -25,7 +25,10 @@ Security design (see docs/dashboard-bridge.md for the threat model):
   ``Host`` must be ``127.0.0.1:<port>`` (DNS-rebinding defence).
 * Allowlisted actions only -- there is no "run this command" route:
   organise / duplicates / relocate / network fix, each plan then
-  apply, plus undo by journal. Parameters are validated here and
+  apply, plus undo by journal. History (v1.17.0) adds exactly two
+  more: export the redacted local history, and delete that one
+  history file (backups/history/history.json) after explicit
+  confirmation -- no other file can be named or reached. Parameters are validated here and
   again by the PowerShell lib/ safety checks (protected paths,
   shortcuts, game/app/system folders refused).
 * Apply requires a server-side ``plan_id`` issued by the plan phase
@@ -697,6 +700,8 @@ class Bridge:
             return self._job_status(payload)
         if action == "elevate":
             return self._elevate(payload)
+        if action == "history":
+            return self._history(payload)
         # Mutating phases: one at a time, ever (double-click /
         # refresh / second tab cannot double-apply; v1.16.0).
         if phase == "apply" or action in ("undo", "undo-all"):
@@ -738,6 +743,50 @@ class Bridge:
         raise BridgeError(400, "Phase must be 'plan' or 'apply'.")
 
 
+
+    # -- history (v1.17.0): export redacted / delete one file -------
+    def _record_fix(self, fix_id, action="applied", journal_path=None):
+        """Best-effort history bookkeeping; never breaks a fix."""
+        try:
+            from .history import record_fix_event
+            record_fix_event(
+                self.work_dir, fix_id, action=action,
+                journal_name=(Path(str(journal_path)).name
+                              if journal_path else None))
+        except Exception:
+            pass
+
+    def _history(self, payload):
+        phase = payload.get("phase")
+        from .history import (HistoryError, delete_history,
+                              export_history, load_history)
+        if phase == "export":
+            try:
+                store = load_history(self.work_dir)
+            except HistoryError as exc:
+                raise BridgeError(400, str(exc))
+            return {"ok": True, "history": export_history(store),
+                    "message": "Redacted history export ready -- "
+                               "grades, metrics and fix names only. "
+                               "No paths, usernames or IP addresses."}
+        if phase == "delete":
+            if payload.get("confirm") is not True:
+                raise BridgeError(
+                    400, "Deleting history needs your explicit "
+                         "confirmation. Nothing was deleted.")
+            with self._apply_lock:
+                try:
+                    gone = delete_history(self.work_dir)
+                except HistoryError as exc:
+                    raise BridgeError(400, str(exc))
+            return {"ok": True, "deleted": gone,
+                    "message": ("History deleted. Future checks "
+                                "start a fresh history; nothing else "
+                                "was touched." if gone else
+                                "No history file found -- nothing "
+                                "to delete.")}
+        raise BridgeError(400, "History phase must be 'export' or "
+                               "'delete'. Nothing was changed.")
 
     def _handle_mutating(self, action, phase, payload):
         if action == "undo":
@@ -885,6 +934,10 @@ class Bridge:
                             "journal_path": result.get("journal_path"),
                             "undo_kind": result.get("undo_kind"),
                             "count": result.get("count")})
+        for fix, res in zip(stored["fixes"], results):
+            if res["ok"]:
+                self._record_fix(fix["id"], "applied",
+                                 res.get("journal_path"))
         ids = [f["id"] for f in stored["fixes"]]
         after = self._measure(_checks_for(ids)) if ids else {}
         # Loose-file after-counts come from a fresh read-only plan.
@@ -941,6 +994,8 @@ class Bridge:
                  "params": {"kind": kind, "journal_path": journal}}))
             result.setdefault("ok", True)
             result["title"] = item.get("title")
+            if result.get("ok"):
+                self._record_fix(kind, "undone", journal)
             results.append(result)
         return {"ok": True, "results": results,
                 "message": "Undo finished: "
@@ -1076,6 +1131,10 @@ class Bridge:
             result["can_elevate"] = self.relaunch_elevated is not None
             if self.relaunch_elevated is None:
                 result["message"] = ADMIN_FALLBACK_MESSAGE
+        elif result.get("ok"):
+            params = stored.get("params") or {}
+            self._record_fix(params.get("change") or action,
+                             "applied", result.get("journal_path"))
         return result
 
     # -- long-running jobs (cross-drive copy progress, v1.15.0) --
@@ -1100,6 +1159,17 @@ class Bridge:
                 message, code = calm_error(exc)
                 result = {"ok": False, "message": message,
                           "details": str(exc), "error_code": code}
+            if result.get("ok"):
+                if request.get("action") == "undo":
+                    self._record_fix(
+                        (request.get("params") or {}).get("kind"),
+                        "undone",
+                        (request.get("params") or {}).get(
+                            "journal_path"))
+                else:
+                    self._record_fix(request.get("action"),
+                                     "applied",
+                                     result.get("journal_path"))
             with self._lock:
                 job["status"] = "done"
                 job["result"] = result
@@ -1211,6 +1281,8 @@ class Bridge:
             result["can_elevate"] = self.relaunch_elevated is not None
             if self.relaunch_elevated is None:
                 result["message"] = ADMIN_FALLBACK_MESSAGE
+        elif result.get("ok"):
+            self._record_fix(kind, "undone", journal)
         return result
 
     def _prune_plans(self) -> None:

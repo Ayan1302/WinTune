@@ -162,7 +162,7 @@ img,svg{max-width:100%}
     </div>
   </div>
 
-  <nav aria-label="Views"><a href="#overview">Overview</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Get audit</a></nav>
+  <nav aria-label="Views"><a href="#overview">Overview</a><a href="#history">History</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Get audit</a></nav>
 
   <div class="drop" id="dropZone">
     <div>
@@ -203,6 +203,11 @@ img,svg{max-width:100%}
     </div>
     <div class="modules" id="moduleCards"></div>
   </div>
+
+  <section id="sec-history">
+    <div class="sec-head"><h2>History &amp; drift watch</h2><span class="sub">Every WinTune run saves one small entry on this PC only (grades + key metrics, no paths, usernames or IP addresses) so you can see whether your PC is holding steady, improving, or quietly drifting back. Nothing is uploaded, ever.</span></div>
+    <div id="historyBody" aria-live="polite"></div>
+  </section>
 
   <section id="sec-recs">
     <div class="sec-head"><h2>What to do, calmly</h2><span class="sub">Every finding as a plain-English card: what&rsquo;s wrong, why it matters, how to fix it, who fixes it, and the risk + undo. WinTune fixes start as a plan you review first: use the Preview/Apply buttons when WinTune opened this page, or copy the advanced preview command.</span></div>
@@ -1095,7 +1100,7 @@ function render(){
     $("modeText").textContent = "Your audit — "+n+" file"+(n===1?"":"s")+" loaded, parsed locally";
   }
   renderFiles(); renderSummary(); renderHero(); renderNetwork(); renderMemory();
-  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe();
+  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe(); renderHistory();
 }
 function redactSummaryText(text){
   return String(text || "")
@@ -1343,6 +1348,465 @@ document.addEventListener("click", function(ev){
       }, fail);
   }
 });
+
+/* ============ history + drift watch (v1.17.0) ============
+   Real history arrives embedded by the launcher (redacted copy of
+   backups/history/history.json) or by dropping an exported history
+   JSON. Demo mode shows a separate, labelled synthetic series that
+   is never saved anywhere and never mixes with real history. */
+var historyState = null;   /* {entries:[], fix_events:[]} or null */
+var historyMsg = "";
+var historyConfirmDelete = false;
+
+function demoHistory(){
+  function e(daysAgo, overall, mods, metrics){
+    var d = new Date(Date.now() - daysAgo*86400000);
+    var modules = {};
+    Object.keys(mods).forEach(function(k){
+      modules[k] = {score:mods[k], grade:gradeFromScore(mods[k])}; });
+    return { timestamp:d.toISOString(), version:"demo", source:"demo",
+      overall:{score:overall, grade:gradeFromScore(overall)},
+      modules:modules, metrics:metrics, fixes_applied:[] };
+  }
+  return { demo:true, entries:[
+    e(35, 68, {network:62,memory:84,storage:58,processes:80,boot:56},
+      {dns_kind:"other", dns_ms:64, network_profile:"Public",
+       startup_enabled:9, boot_median_sec:71, commit_pct:52,
+       process_total:241,
+       drives:[{drive:"C:",free_gb:141,total_gb:477}]}),
+    e(28, 71, {network:70,memory:85,storage:57,processes:81,boot:60},
+      {dns_kind:"public-fast", dns_ms:18, dns_changed_since_prev:true,
+       network_profile:"Private", startup_enabled:9, boot_median_sec:68,
+       commit_pct:51, process_total:238,
+       drives:[{drive:"C:",free_gb:136,total_gb:477}]}),
+    e(21, 74, {network:76,memory:86,storage:56,processes:82,boot:64},
+      {dns_kind:"public-fast", dns_ms:16, network_profile:"Private",
+       startup_enabled:10, boot_median_sec:64, commit_pct:50,
+       process_total:240,
+       drives:[{drive:"C:",free_gb:129,total_gb:477}]}),
+    e(14, 76, {network:78,memory:85,storage:55,processes:82,boot:66},
+      {dns_kind:"public-fast", dns_ms:17, network_profile:"Private",
+       startup_enabled:10, boot_median_sec:62, commit_pct:53,
+       process_total:244,
+       drives:[{drive:"C:",free_gb:121,total_gb:477}]}),
+    e(7, 75, {network:74,memory:84,storage:54,processes:81,boot:63},
+      {dns_kind:"other", dns_ms:58, dns_changed_since_prev:true,
+       network_profile:"Private", startup_enabled:12,
+       startup_new_since_prev:2, boot_median_sec:66, commit_pct:55,
+       process_total:252,
+       drives:[{drive:"C:",free_gb:112,total_gb:477}]}),
+    e(0, 77, {network:79,memory:86,storage:53,processes:82,boot:67},
+      {dns_kind:"public-fast", dns_ms:15, dns_changed_since_prev:true,
+       network_profile:"Private", startup_enabled:11, boot_median_sec:61,
+       commit_pct:52, process_total:246,
+       drives:[{drive:"C:",free_gb:104,total_gb:477}]})
+  ], fix_events:[
+    {timestamp:new Date(Date.now()-28*86400000).toISOString(),
+     fix:"Faster web-address lookup (DNS)", action:"applied"},
+    {timestamp:new Date(Date.now()-2*86400000).toISOString(),
+     fix:"Organise loose files in Downloads", action:"applied"}
+  ]};
+}
+
+function histEntries(hist){
+  return (hist && hist.entries || []).filter(function(e){
+    return e && e.overall && e.overall.score != null; });
+}
+function histDate(ts){
+  var d = new Date(ts);
+  return isNaN(d) ? String(ts||"") :
+    d.toLocaleDateString(undefined,{day:"numeric",month:"short"}) +
+    " " + d.toLocaleTimeString(undefined,{hour:"numeric",minute:"2-digit"});
+}
+function histMetric(entry, key){
+  return entry && entry.metrics ? entry.metrics[key] : null;
+}
+
+/* Drift mirror of wintune_next/history.py (calm, plain language). */
+function historyDrift(entries){
+  if(entries.length < 2) return [];
+  var latest = entries[entries.length-1];
+  var prev = entries[entries.length-2];
+  var items = [];
+  function add(sev, title, detail){
+    items.push({severity:sev, title:title, detail:detail}); }
+  var ns = latest.overall.score, os = prev.overall.score;
+  if(Math.abs(ns-os) >= 5 || latest.overall.grade !== prev.overall.grade){
+    if(ns > os) add("good",
+      "Overall grade improved: " + prev.overall.grade + " → " +
+        latest.overall.grade,
+      "Score " + os + " → " + ns + " since your previous check. " +
+      "Whatever changed, it helped — no action needed.");
+    else add("watch",
+      "Overall grade slipped: " + prev.overall.grade + " → " +
+        latest.overall.grade,
+      "Score " + os + " → " + ns + " since your previous check. One " +
+      "check can wobble (Wi-Fi, a busy evening); the items below say " +
+      "what actually moved.");
+  }
+  var nk = histMetric(latest,"dns_kind"), ok = histMetric(prev,"dns_kind");
+  if(ok === "public-fast" && nk && nk !== "public-fast")
+    add("watch", "DNS changed back",
+      "Your web-address lookup (DNS) was on a fast public resolver " +
+      "and is not any more — Windows updates and router resets do " +
+      "this quietly. Menus/logins may feel slower; in-game ping is " +
+      "unaffected. The DNS card can set it again, with undo.");
+  else if(nk === "public-fast" && ok && ok !== "public-fast")
+    add("good", "DNS is on a fast public resolver now",
+      "That changed since your previous check — browsing and " +
+      "logins should feel snappier.");
+  else if(histMetric(latest,"dns_changed_since_prev"))
+    add("info", "DNS servers changed",
+      "Different DNS servers than your previous check, still the " +
+      "same kind. Nothing to do unless browsing feels slow.");
+  if(histMetric(prev,"network_profile") === "Private" &&
+     histMetric(latest,"network_profile") === "Public")
+    add("watch", "Home network is Public again",
+      "Windows sometimes resets this after updates. On your own " +
+      "Wi-Fi, Private is the right setting; keep Public on " +
+      "café/airport Wi-Fi.");
+  if(histMetric(prev,"nic_allow_turn_off") === false &&
+     histMetric(latest,"nic_allow_turn_off") === true)
+    add("watch", "Adapter napping is back on",
+      "Windows re-enabled network-adapter power saving, which can " +
+      "add jitter. The fix card can turn it off again, with undo.");
+  var nStart = histMetric(latest,"startup_enabled"),
+      oStart = histMetric(prev,"startup_enabled"),
+      newApps = histMetric(latest,"startup_new_since_prev") || 0;
+  if(nStart != null && oStart != null &&
+     (nStart - oStart >= 2 || newApps >= 2))
+    add("watch", "Startup creep",
+      "Enabled startup apps went " + oStart + " → " + nStart +
+      " since your previous check. Each one is small; together they " +
+      "slow boot settling. The Boot section names them — delaying " +
+      "updaters/helpers is the calm fix.");
+  var oldDrives = {};
+  (histMetric(prev,"drives") || []).forEach(function(d){
+    oldDrives[d.drive] = d; });
+  (histMetric(latest,"drives") || []).forEach(function(d){
+    var old = oldDrives[d.drive]; if(!old) return;
+    var dropped = old.free_gb - d.free_gb;
+    var pct = d.total_gb ? d.free_gb/d.total_gb*100 : null;
+    if(dropped >= 10 || (d.total_gb && dropped/d.total_gb*100 >= 5))
+      add(pct != null && pct < 10 ? "watch" : "info",
+        "Drive " + d.drive + " is filling up",
+        fmt(d.free_gb,0) + " GB free now, " + fmt(dropped,0) +
+        " GB less than your previous check" +
+        (pct != null && pct < 10
+          ? " (" + fmt(pct,0) + "% free — below ~10% Windows and " +
+            "the SSD both struggle, so this one is worth acting on)."
+          : ". Games and videos are usually the story, not junk — " +
+            "the Storage section shows the big items."));
+  });
+  var nBoot = histMetric(latest,"boot_median_sec"),
+      oBoot = histMetric(prev,"boot_median_sec");
+  if(nBoot != null && oBoot && nBoot - oBoot >= 10 && nBoot >= oBoot*1.2)
+    add("watch", "Boot is getting slower",
+      "Median boot " + fmt(oBoot,0) + "s → " + fmt(nBoot,0) +
+      "s since your previous check. Startup creep is the usual " +
+      "cause; services are never the answer.");
+  var order = {A:4,B:3,C:2,D:1,F:0};
+  var nBb = histMetric(latest,"bufferbloat_grade"),
+      oBb = histMetric(prev,"bufferbloat_grade");
+  if(nBb in order && oBb in order && order[nBb] < order[oBb])
+    add("info", "Bufferbloat grade " + oBb + " → " + nBb,
+      "Latency under load got worse — often a busier evening or " +
+      "someone uploading. Re-run when the house is quiet before " +
+      "changing router settings.");
+  var nCommit = histMetric(latest,"commit_pct"),
+      oCommit = histMetric(prev,"commit_pct");
+  if(nCommit != null && oCommit != null && nCommit - oCommit >= 10)
+    add("info", "Memory pressure is creeping up",
+      "Commit " + fmt(oCommit,0) + "% → " + fmt(nCommit,0) +
+      "% since your previous check. That is workload, not a leak " +
+      "by default — the Memory section names the real consumers.");
+  var nProc = histMetric(latest,"process_total"),
+      oProc = histMetric(prev,"process_total");
+  if(nProc != null && oProc != null && nProc - oProc >= 30)
+    add("info", "More processes than before",
+      oProc + " → " + nProc + " since your previous check. Count " +
+      "alone is not a problem on Windows 11 — judge by RAM/CPU, " +
+      "not the headline number.");
+  return items;
+}
+
+function historyMonthly(hist, entries){
+  if(!entries.length) return [];
+  var latest = entries[entries.length-1];
+  var latestMs = new Date(latest.timestamp).getTime() || Date.now();
+  var start = latestMs - 30*86400000;
+  var windowEntries = entries.filter(function(e){
+    return (new Date(e.timestamp).getTime() || latestMs) >= start; });
+  if(!windowEntries.length) windowEntries = [latest];
+  var fixes = (hist.fix_events || []).filter(function(f){
+    return f.action === "applied" &&
+      (new Date(f.timestamp).getTime() || latestMs) >= start; });
+  var first = windowEntries[0];
+  var lines = [windowEntries.length + " check(s) in the last 30 days; " +
+    "latest grade " + latest.overall.grade + " (" +
+    latest.overall.score + "/100)."];
+  if(windowEntries.length > 1)
+    lines.push("Grade at the start of the month: " +
+      first.overall.grade + " → " + latest.overall.grade + " now.");
+  if(fixes.length){
+    var names = [];
+    fixes.forEach(function(f){
+      if(names.indexOf(f.fix) < 0) names.push(f.fix); });
+    lines.push(fixes.length + " fix(es) applied: " +
+      names.join("; ") + ".");
+  } else lines.push("No fixes applied in the last 30 days — either " +
+    "healthy, or waiting on you. Both fine.");
+  var watch = historyDrift(entries).filter(function(d){
+    return d.severity === "watch"; });
+  if(watch.length) lines.push("Worth a look: " +
+    watch.map(function(d){ return d.title; }).join("; ") + ".");
+  else if(entries.length > 1)
+    lines.push("Nothing drifted in a worrying way since your " +
+      "previous check.");
+  return lines;
+}
+
+function historyTrendSVG(entries){
+  if(entries.length < 2)
+    return '<p class="note">One check recorded so far. Run WinTune ' +
+      'again in a few days and the trend line appears here.</p>';
+  var W = 640, H = 180, pad = 28;
+  var pts = entries.map(function(e, i){
+    var x = pad + (W - pad*2) * i/(entries.length-1);
+    var y = H - pad - (H - pad*2) * clamp(e.overall.score,0,100)/100;
+    return {x:x, y:y, e:e};
+  });
+  var line = pts.map(function(p){
+    return p.x.toFixed(1) + "," + p.y.toFixed(1); }).join(" ");
+  var dots = pts.map(function(p){
+    return '<circle cx="' + p.x.toFixed(1) + '" cy="' +
+      p.y.toFixed(1) + '" r="4" fill="' +
+      gradeColor(p.e.overall.grade) + '"><title>' +
+      esc(histDate(p.e.timestamp)) + " — grade " +
+      esc(p.e.overall.grade) + " (" + p.e.overall.score +
+      '/100)</title></circle>' +
+      '<text x="' + p.x.toFixed(1) + '" y="' +
+      (p.y - 10).toFixed(1) + '" text-anchor="middle" ' +
+      'font-size="13" font-weight="600" fill="currentColor">' +
+      esc(p.e.overall.grade) + '</text>';
+  }).join("");
+  return '<svg class="chart" viewBox="0 0 ' + W + " " + H +
+    '" role="img" aria-label="Overall grade over time">' +
+    '<polyline points="' + line + '" fill="none" ' +
+    'stroke="var(--accent)" stroke-width="2.5"/>' + dots + '</svg>' +
+    '<p class="note">' + esc(histDate(entries[0].timestamp)) +
+    " → " + esc(histDate(entries[entries.length-1].timestamp)) +
+    " · " + entries.length + " checks</p>";
+}
+
+function renderHistory(){
+  var body = $("historyBody");
+  if(!body) return;
+  var isDemo = state.demo;
+  var hist = isDemo ? demoHistory() : historyState;
+  var entries = histEntries(hist);
+  var html = "";
+  if(isDemo)
+    html += '<p class="note"><b>Demo history</b> — a labelled ' +
+      'synthetic example, kept completely separate from any real ' +
+      'history. It is never saved. Run WinTune.exe / WinTune.bat ' +
+      'and your real trend starts here.</p>';
+  if(!entries.length){
+    html += '<div class="empty">No history yet. Each WinTune run ' +
+      'saves one small entry (grades + key metrics — no paths, ' +
+      'usernames or IP addresses) to ' +
+      '<span class="mono">backups\\history\\history.json</span> in ' +
+      'the WinTune folder, on this PC only. Nothing is uploaded. ' +
+      'You can also drop an exported history JSON onto this page.</div>';
+    body.innerHTML = html;
+    return;
+  }
+  var drift = historyDrift(entries);
+  html += '<div class="grid2">' +
+    '<div class="panel"><h3>Grade over time</h3>' +
+      historyTrendSVG(entries) + '</div>' +
+    '<div class="panel"><h3>Monthly health summary</h3>' +
+      historyMonthly(hist, entries).map(function(line){
+        return '<p class="note" style="font-size:14px;color:var(--ink)">' +
+          esc(line) + '</p>'; }).join("") + '</div></div>';
+  /* per-module trend: first -> latest */
+  var first = entries[0], latest = entries[entries.length-1];
+  var rows = MODULES.map(function(mod){
+    var a = first.modules && first.modules[mod.key];
+    var b = latest.modules && latest.modules[mod.key];
+    if(!b) return "";
+    var delta = a ? b.score - a.score : null;
+    return '<div class="barrow"><span class="lab">' + mod.label +
+      '</span><span class="track"><i style="width:' + b.score +
+      '%;background:' + gradeColor(b.grade) + '"></i></span>' +
+      '<span class="val">' + (a ? a.grade + " → " : "") + b.grade +
+      (delta != null && entries.length > 1
+        ? " (" + (delta > 0 ? "+" : "") + delta + ")" : "") +
+      '</span></div>';
+  }).join("");
+  html += '<div class="panel" style="margin-top:16px">' +
+    '<h3>Per-module trend</h3><p class="note">First recorded check ' +
+    '→ latest. Small wobbles are normal; drift below calls out ' +
+    'only changes worth noticing.</p><div class="bars">' + rows +
+    '</div></div>';
+  /* drift */
+  html += '<div class="panel" style="margin-top:16px">' +
+    '<h3>Drift watch</h3>';
+  if(entries.length < 2)
+    html += '<p class="note">Drift needs two checks. After your ' +
+      'next run WinTune compares them and speaks up calmly if ' +
+      'something quietly changed back (DNS, startup apps, ' +
+      'storage filling, grade slips).</p>';
+  else if(!drift.length)
+    html += '<p class="note">Nothing drifted since your previous ' +
+      'check — DNS, startup, storage, boot and grades are all ' +
+      'holding steady. No action needed.</p>';
+  else html += drift.map(function(d){
+    var label = d.severity === "watch" ? "Worth a look" :
+      d.severity === "good" ? "Good news" : "For information";
+    return '<div class="card" style="padding:12px 0"><div class="pills">' +
+      '<span class="pill">' + label + '</span></div><h4>' +
+      esc(d.title) + '</h4><p class="note">' + esc(d.detail) +
+      '</p></div>';
+  }).join("");
+  html += '</div>';
+  /* recent checks */
+  html += '<div class="panel" style="margin-top:16px">' +
+    '<h3>Recent checks</h3>' +
+    entries.slice(-8).reverse().map(function(e){
+      var mods = MODULES.map(function(mod){
+        var m = e.modules && e.modules[mod.key];
+        return m ? mod.label + " " + m.grade : null;
+      }).filter(Boolean).join(" · ");
+      var fixes = (e.fixes_applied || []).length
+        ? '<br><span class="note">Fixes since previous check: ' +
+          esc(e.fixes_applied.join("; ")) + '</span>' : "";
+      return '<div class="su"><span class="st on">' +
+        esc(e.overall.grade) + '</span><span class="nm">' +
+        esc(histDate(e.timestamp)) + " — " + e.overall.score +
+        "/100" + (mods ? '<br><span class="note">' + esc(mods) +
+        '</span>' : "") + fixes + '</span></div>';
+    }).join("") + '</div>';
+  /* export / delete controls */
+  html += '<div class="panel" style="margin-top:16px">' +
+    '<h3>Your history, your control</h3>' +
+    '<p class="note">Stored only on this PC in ' +
+    '<span class="mono">backups\\history\\history.json</span>. ' +
+    'Exports are redacted: grades, key metrics and fix names ' +
+    'only — no file paths, usernames or IP addresses.</p>';
+  if(isDemo){
+    html += '<p class="note">Export/delete are disabled for demo ' +
+      'history — there is nothing real here to export or erase.</p>';
+  } else {
+    html += '<div class="bridge-panel"><div class="row">' +
+      '<button class="btn" type="button" data-history-export>' +
+      'Export history (JSON)</button>' +
+      (historyConfirmDelete
+        ? '<button class="btn" type="button" ' +
+          'data-history-delete-confirm>Yes, delete my history</button>' +
+          '<button class="btn" type="button" ' +
+          'data-history-delete-cancel>Keep it</button>'
+        : '<button class="btn" type="button" data-history-delete>' +
+          'Delete history…</button>') +
+      '</div>' +
+      (historyConfirmDelete
+        ? '<p class="note">This deletes only ' +
+          '<span class="mono">backups\\history\\history.json</span>. ' +
+          'Undo journals and results are untouched, and future ' +
+          'checks simply start a fresh history.</p>' : "") +
+      (window.WINTUNE_BRIDGE ? "" :
+        '<p class="note">Opened as a plain file, this page cannot ' +
+        'delete files on your PC — that is deliberate. Delete ' +
+        '<span class="mono">backups\\history\\history.json</span> ' +
+        'yourself, or reopen via WinTune.exe / WinTune.bat and use ' +
+        'this button there. Export still works from the data ' +
+        'already in this page.</p>') +
+      '<div class="bridge-result" id="historyResult" ' +
+      'aria-live="polite">' + esc(historyMsg) + '</div></div>';
+  }
+  html += '</div>';
+  body.innerHTML = html;
+}
+
+function downloadHistoryExport(data){
+  var text = JSON.stringify(data, null, 2);
+  try{
+    var blob = new Blob([text], {type:"application/json"});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = "wintune-history-export.json";
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 500);
+    historyMsg = "Export downloaded — redacted (no paths, " +
+      "usernames or IP addresses).";
+  }catch(e){
+    historyMsg = "Export could not download in this browser. " +
+      "Advanced: python -m wintune_next history export";
+  }
+  renderHistory();
+}
+
+if(typeof document !== "undefined")
+document.addEventListener("click", function(ev){
+  var btn = ev.target.closest ? ev.target.closest(
+    "[data-history-export],[data-history-delete]," +
+    "[data-history-delete-confirm],[data-history-delete-cancel]") : null;
+  if(!btn || state.demo) return;
+  if(btn.hasAttribute("data-history-delete")){
+    historyConfirmDelete = true; historyMsg = ""; renderHistory();
+    return;
+  }
+  if(btn.hasAttribute("data-history-delete-cancel")){
+    historyConfirmDelete = false; renderHistory(); return;
+  }
+  if(btn.hasAttribute("data-history-export")){
+    if(window.WINTUNE_BRIDGE){
+      btn.disabled = true;
+      bridgeCall({action:"history", phase:"export"})
+        .then(function(res){
+          if(res && res.history) downloadHistoryExport(res.history);
+          else { historyMsg = (res && res.message) ||
+            "Export failed. Nothing was changed."; renderHistory(); }
+        })
+        .catch(function(err){
+          historyMsg = "Could not reach WinTune on this PC. Is " +
+            "the WinTune window still open? (" + err + ")";
+          renderHistory();
+        });
+    } else if(historyState){
+      downloadHistoryExport(historyState);
+    }
+    return;
+  }
+  if(btn.hasAttribute("data-history-delete-confirm")){
+    if(!window.WINTUNE_BRIDGE){
+      historyMsg = "This page was opened as a plain file, so it " +
+        "cannot delete anything. Delete backups\\history\\" +
+        "history.json in the WinTune folder yourself, or reopen " +
+        "via WinTune.exe / WinTune.bat.";
+      historyConfirmDelete = false; renderHistory(); return;
+    }
+    btn.disabled = true;
+    bridgeCall({action:"history", phase:"delete", confirm:true})
+      .then(function(res){
+        historyConfirmDelete = false;
+        if(res && res.ok){
+          historyState = {entries:[], fix_events:[]};
+          historyMsg = res.message || "History deleted.";
+        } else historyMsg = (res && res.message) ||
+          "Delete did not happen. Nothing was changed.";
+        renderHistory();
+      })
+      .catch(function(err){
+        historyConfirmDelete = false;
+        historyMsg = "Could not reach WinTune on this PC. Is the " +
+          "WinTune window still open? Nothing was deleted. (" +
+          err + ")";
+        renderHistory();
+      });
+  }
+});
+
 function renderFiles(){
   $("fileList").innerHTML = loadedFiles.map(function(f, i){
     return '<span class="filechip'+(f.ok?"":" err")+'">'+esc(f.name)+
@@ -2242,6 +2706,12 @@ function recsFromJSON(j){
 function stripBOM(t){ return String(t||"").replace(/^\uFEFF+/,""); }
 function parseJSONFile(j, name){
   var found=[];
+  /* exported / embedded history: trend + drift, never re-saved */
+  if(j && Array.isArray(j.entries) &&
+     (j.schema === 1 || j.exported_by)){
+    historyState = {entries:j.entries, fix_events:j.fix_events || []};
+    return ["history"];
+  }
   /* nested containers: {boot:{...}}, {network:{...}}, audit wrappers */
   var roots=[j];
   ["audit","data","result","report"].forEach(function(k){ if(j[k] && typeof j[k]==="object") roots.push(j[k]); });
@@ -2523,6 +2993,7 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"),function(b
 /* ============ embedded results (one-click launcher) ============ */
 (function loadEmbedded(){
   var emb=window.WINTUNE_EMBEDDED;
+  if(emb && emb.history) historyState = emb.history;
   if(!emb || !emb.files || !emb.files.length) return;
   state=emptyState();
   emb.files.forEach(function(file){
