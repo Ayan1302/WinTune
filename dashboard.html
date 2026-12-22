@@ -56,7 +56,7 @@ dl{margin:0;display:flex;flex-direction:column;gap:10px;max-width:74ch;font-size
 .card>dl dt:first-child:not(.keep){display:none}
 details summary{cursor:pointer;color:var(--accent);font-size:13.5px;margin-top:8px}details dl{margin-top:12px}
 .catalogue-card h4{cursor:pointer;display:flex;justify-content:space-between}.catalogue-card h4::after{content:"+";color:var(--faint)}.catalogue-card.open h4::after{content:"−"}
-.catalogue-card .pills{margin-bottom:0}.catalogue-card .pill:first-child{display:none}.catalogue-card:not(.open)>dl,.catalogue-card:not(.open)>.bridge-panel{display:none}.catalogue-card>dl{margin-top:12px}
+.catalogue-card .pills{margin-bottom:0}.catalogue-card .pill:first-child{display:none}.catalogue-card:not(.open)>dl,.catalogue-card:not(.open)>.bridge-panel,.catalogue-card:not(.open)>.card-actions{display:none}.catalogue-card>dl{margin-top:12px}
 .stat-row{display:flex;flex-wrap:wrap;gap:14px 28px;margin-top:16px;border-top:1px solid var(--line);padding-top:12px}.stat-row:empty{display:none}
 .stat b{display:block;font-size:20px;font-weight:600}.stat span{font-size:12px;color:var(--muted)}
 svg.chart{width:100%;height:auto}.legend{display:flex;gap:16px;font-size:12.5px;color:var(--muted)}.legend i{display:inline-block;width:10px;height:10px;margin-right:6px}
@@ -355,7 +355,7 @@ img,svg{max-width:100%}
 
 
   <section id="sec-catalogue">
-    <div class="sec-head"><h2>What WinTune can fix</h2><span class="sub">The full catalogue, shown whether or not your audit triggered it: what each fix does, how it happens, who does it, and the risk + undo. When WinTune.exe / WinTune.bat opened this page, fix cards get buttons: Preview plan &rarr; read the summary &rarr; Apply &rarr; Undo, no PowerShell needed. Opened as a plain file, this page never changes your PC &mdash; copy the advanced command instead. Either way every fix starts as a plan you review.</span></div>
+    <div class="sec-head"><h2>What WinTune can fix</h2><span class="sub">The full catalogue, shown whether or not your audit triggered it: what each fix does, how it happens, who does it, and the risk + undo. When WinTune.exe / WinTune.bat opened this page, fix cards with a safe one-click fix get buttons: Preview plan &rarr; read the summary &rarr; Apply &rarr; Undo. Cards without a safe button say why and give manual steps or a button to the tab that does it &mdash; no dead cards. Opened as a plain file, this page never changes your PC &mdash; copy the advanced command instead. Either way every fix starts as a plan you review.</span></div>
     <div class="filters" id="catFilters" role="group" aria-label="Filter fix catalogue by area">
       <button type="button" class="fbtn" aria-pressed="true" data-cat-filter="All">All</button>
       <button type="button" class="fbtn" data-cat-filter="Network">Network</button>
@@ -458,6 +458,11 @@ img,svg{max-width:100%}
           <div><dt>Who fixes it</dt><dd><b>WinTune can do this, with your confirmation</b></dd></div>
           <div><dt>Risk + undo</dt><dd><b>Not undoable by WinTune.</b> The app maker controls the installer; WinTune keeps a note of what changed, but a note is a record, not an undo. Consider a Windows restore point first, and close the apps being updated.</dd></div>
         </dl>
+      
+        <div class="card-actions" data-card-action>
+          <div class="row"><button class="bridge-btn" type="button" data-goto="sec-updates">Open App updates tab</button></div>
+          <p class="note"><b>Manual steps:</b> Preview list there, tick apps, confirm. No Apply button on this card because updates are not undoable and need per-app choice.</p>
+        </div>
       </article>
       <article class="card catalogue-card" data-cat="Battery">
         <h4>Battery health check</h4>
@@ -468,6 +473,11 @@ img,svg{max-width:100%}
           <div><dt>Who fixes it</dt><dd><b>No fix needed</b> &mdash; this is measurement. Lost capacity cannot be tweaked back; a worn battery is a replacement decision, and WinTune says so plainly.</dd></div>
           <div><dt>Risk + undo</dt><dd>None. Read-only; no power-plan or charge-limit changes, ever.</dd></div>
         </dl>
+      
+        <div class="card-actions" data-card-action>
+          <div class="row"><button class="bridge-btn" type="button" data-goto="sec-battery">Open Battery tab</button></div>
+          <p class="note"><b>Manual steps:</b> Read health % there. No fix button: lost capacity cannot be tweaked back; below ~80% health, plan a battery replacement.</p>
+        </div>
       </article>
       <article class="card catalogue-card" data-cat="Network">
         <h4>Wi-Fi placement walk-around</h4>
@@ -478,6 +488,11 @@ img,svg{max-width:100%}
           <div><dt>Who fixes it</dt><dd><b>You do this manually</b> &mdash; furniture and band choice; WinTune measures before/after</dd></div>
           <div><dt>Risk + undo</dt><dd>None to your PC. Read-only sampling; Stop ends it, and nothing about your connection is changed.</dd></div>
         </dl>
+      
+        <div class="card-actions" data-card-action>
+          <div class="row"><button class="bridge-btn" type="button" data-goto="sec-wifi">Open Wi-Fi tab</button></div>
+          <p class="note"><b>Manual steps:</b> Press Start walk-around there, carry the laptop, mark spots. No Apply button: placement is physical; WinTune measures.</p>
+        </div>
       </article>
 
       <article class="card catalogue-card" data-cat="Profile">
@@ -489,26 +504,41 @@ img,svg{max-width:100%}
           <div><dt>Who fixes it</dt><dd><b>WinTune can do this safely</b></dd></div>
           <div><dt>Risk + undo</dt><dd>Low for settings/preferences: Undo restores them from the journal. Optional app installs via winget are <b>not undoable</b> by WinTune and stay unticked behind an acknowledgement. A profile is not a PC clone: files and passwords need a real backup.</dd></div>
         </dl>
+      
+        <div class="card-actions" data-card-action>
+          <div class="row"><button class="bridge-btn" type="button" data-goto="sec-profile">Open Profile tab</button></div>
+          <p class="note"><b>Manual steps:</b> Export or Import there with preview diff and ticked items. Controls live in that tab, not duplicated on this card.</p>
+        </div>
       </article>
       <article class="card catalogue-card" data-cat="Storage">
         <h4>Storage quarantine</h4>
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Storage</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Sets aside old installers/caches the scan identified, with sizes shown first. Deletion stays a separate manual decision, always.</dd></div>
-          <div><dt>How</dt><dd>Storage plan from the audit/ZIP collectors: preview, reviewed apply, journal first.</dd></div>
-          <div><dt>Who fixes it</dt><dd><b>WinTune can do this safely</b></dd></div>
+          <div><dt>How</dt><dd>Storage tab shows the breakdown; quarantine apply needs reviewed items, so there is no one-click button on this card yet. Button-driven alternatives: Duplicate finder and Organise loose files.</dd></div>
+          <div><dt>Who fixes it</dt><dd><b>WinTune measures; you review</b> &mdash; no dead-end claim of a button that is not here</dd></div>
           <div><dt>Risk + undo</dt><dd>Low. Quarantine-before-deletion; undo restores from the journal.</dd></div>
         </dl>
+      
+        <div class="card-actions" data-card-action>
+          <div class="row"><button class="bridge-btn" type="button" data-goto="sec-storage">Open Storage tab</button></div>
+          <p class="note"><b>Manual steps:</b> See reclaimable breakdown there. No one-click button yet: quarantine needs you to review the specific installers/caches first. Advanced: run <span class="mono">.\collect-memory-storage.ps1</span> for the plan, or use Duplicate finder / Organise loose files cards for button-driven quarantine/organise.</p>
+        </div>
       </article>
       <article class="card catalogue-card" data-cat="Boot">
         <h4>Boot &amp; startup trims</h4>
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Boot</span></div>
         <dl>
           <div><dt>What it does</dt><dd>Names the apps slowing boot with measured seconds, and delays/disables only safe autostart helpers. Services are never touched; protected entries are refused.</dd></div>
-          <div><dt>How</dt><dd>Boot card shows verdicts (protected / caution / delay / disable); apply is journal-first with undo.</dd></div>
-          <div><dt>Who fixes it</dt><dd><b>WinTune can do this safely</b></dd></div>
+          <div><dt>How</dt><dd>Boot tab shows verdicts (protected / caution / delay / disable). No one-click Apply yet: each startup item needs your per-app choice. Manual steps below.</dd></div>
+          <div><dt>Who fixes it</dt><dd><b>WinTune measures; you choose</b> &mdash; services are never touched</dd></div>
           <div><dt>Risk + undo</dt><dd>Low. Undo restores the previous startup state from the journal.</dd></div>
         </dl>
+      
+        <div class="card-actions" data-card-action>
+          <div class="row"><button class="bridge-btn" type="button" data-goto="sec-boot">Open Boot tab</button></div>
+          <p class="note"><b>Manual steps:</b> See measured culprits and verdicts there. No one-click button yet: startup changes need per-app choice. Manual: Task Manager &rarr; Startup apps &rarr; disable only helpers you recognise (Discord/Steam/Spotify updaters), never security/driver entries, then reboot and re-run WinTune to compare.</p>
+        </div>
       </article>
       <article class="card catalogue-card" data-cat="Network">
         <h4>Ethernet or 5 GHz Wi-Fi</h4>
@@ -519,6 +549,11 @@ img,svg{max-width:100%}
           <div><dt>Who fixes it</dt><dd><b>You do this manually</b> — steps given, WinTune measures before/after</dd></div>
           <div><dt>Risk + undo</dt><dd>None to your PC. Fully reversible; WinTune proves the gain with A/B probes.</dd></div>
         </dl>
+      
+        <div class="card-actions" data-card-action>
+          <div class="row"><button class="bridge-btn" type="button" data-goto="sec-wifi">Open Wi-Fi tab</button></div>
+          <p class="note"><b>Manual steps:</b> Plug in a cable, or join the 5/6 GHz network and move closer/line-of-sight, then re-run the network check in the evening and compare. No button can move furniture or plug cables.</p>
+        </div>
       </article>
       <article class="card catalogue-card" data-cat="Network">
         <h4>Router SQM for bufferbloat</h4>
@@ -529,6 +564,11 @@ img,svg{max-width:100%}
           <div><dt>Who fixes it</dt><dd><b>You do this manually</b> — steps given, WinTune measures before/after</dd></div>
           <div><dt>Risk + undo</dt><dd>Low (router setting). Turn it off again anytime; re-test proves the difference.</dd></div>
         </dl>
+      
+        <div class="card-actions" data-card-action>
+          <div class="row"><button class="bridge-btn" type="button" data-goto="sec-network">Open Network tab</button></div>
+          <p class="note"><b>Manual steps:</b> Router admin page &rarr; QoS/SQM &rarr; enable fq_codel/SQM, set limits ~85-95% of measured speed, save, re-run bufferbloat test. No button: router settings are outside Windows.</p>
+        </div>
       </article>
       <article class="card catalogue-card" data-cat="Memory">
         <h4>Memory pressure, honestly</h4>
@@ -539,6 +579,11 @@ img,svg{max-width:100%}
           <div><dt>Who fixes it</dt><dd><b>No fix needed</b> — this is normal; WinTune explains, never &ldquo;fixes&rdquo; it</dd></div>
           <div><dt>Risk + undo</dt><dd>None. Nothing is &ldquo;cleaned&rdquo;; placebo tweaks are filtered out in code.</dd></div>
         </dl>
+      
+        <div class="card-actions" data-card-action>
+          <div class="row"><button class="bridge-btn" type="button" data-goto="sec-memory">Open Memory tab</button></div>
+          <p class="note"><b>Manual steps:</b> If pressure is tight: close/sleep browser tabs named there, check the top consumer, or add RAM. No fix button: purging RAM is a placebo WinTune refuses to sell.</p>
+        </div>
       </article>
       <article class="card catalogue-card" data-cat="Processes">
         <h4>Process count is normal</h4>
@@ -549,6 +594,11 @@ img,svg{max-width:100%}
           <div><dt>Who fixes it</dt><dd><b>No fix needed</b> — this is normal; WinTune explains, never &ldquo;fixes&rdquo; it</dd></div>
           <div><dt>Risk + undo</dt><dd>None. Protected OS/security processes are refused even in hand-made plans.</dd></div>
         </dl>
+      
+        <div class="card-actions" data-card-action>
+          <div class="row"><button class="bridge-btn" type="button" data-goto="sec-processes">Open Processes tab</button></div>
+          <p class="note"><b>Manual steps:</b> If a helper is wasteful, delay/disable its autostart via Boot card steps. No kill button: killing processes/services is unsafe and usually pointless.</p>
+        </div>
       </article>
     </div>
     <p class="note" style="margin-top:12px">Never on this list, by design: disabling Defender, the firewall, Windows Update or Windows services; auto-deleting files; auto-uninstalling apps; registry/Nagle/TCP &ldquo;optimiser&rdquo; placebos. If a tool promises those, it is selling you a feeling, not a measurement.</p>

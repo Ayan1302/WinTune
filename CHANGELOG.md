@@ -25,8 +25,12 @@ The version's single source of truth is `wintune_next/__init__.py`.
   polled job showing files done/total, current file, elapsed
   time and a progress bar; PowerShell streams per-file
   `WINTUNE-PROGRESS` lines. Same-drive applies no longer block
-  on a static "Applying journal-first" line. 663 Python tests
-  pass.
+  on a static "Applying journal-first" line.
+- **No dead catalogue cards:** every All-fixes card now has
+  Preview/Apply/Undo bridge buttons, or a button to the tab
+  that does it plus honest manual steps and why there is no
+  one-click button (Boot/Storage no longer claim one). Test
+  asserts every card has an action. 664 Python tests pass.
 
 ## [1.25.0] - 2026-12-22
 

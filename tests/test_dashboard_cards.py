@@ -255,5 +255,39 @@ class CalmCardStaticTests(unittest.TestCase):
         self.assertNotIn("XMLHttpRequest", self.html)
 
 
+class CatalogueNoDeadCardsTests(unittest.TestCase):
+    """Every catalogue card: bridge buttons or manual steps."""
+
+    def test_every_card_has_action_or_manual_steps(self):
+        import re
+        html = (ROOT / "dashboard.html").read_text(encoding="utf-8")
+        section = html.split('id="catalogueList"', 1)[1].split(
+            "Never on this list", 1)[0]
+        cards = re.findall(
+            r'<article class="card catalogue-card".*?</article>',
+            section, re.S)
+        self.assertGreaterEqual(len(cards), 18)
+        for card in cards:
+            title = re.search(r"<h4[^>]*>(.*?)</h4>", card, re.S)
+            name = title.group(1) if title else "?"
+            has_bridge = "data-bridge-action=" in card
+            has_manual = ("data-card-action" in card
+                          and "Manual steps:" in card
+                          and "data-goto=" in card)
+            self.assertTrue(
+                has_bridge or has_manual,
+                f"dead catalogue card: {name}")
+            if "WinTune can do this safely" in card:
+                self.assertTrue(
+                    has_bridge or has_manual,
+                    f"claims safe fix, no action: {name}")
+        # Boot/Storage must not claim one-click they do not have.
+        for name in ("Boot &amp; startup trims",
+                     "Storage quarantine"):
+            card = next(c for c in cards if name in c)
+            self.assertNotIn("WinTune can do this safely", card)
+            self.assertIn("Manual steps:", card)
+
+
 if __name__ == "__main__":
     unittest.main()

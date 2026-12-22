@@ -8,14 +8,14 @@
 [![Stars](https://img.shields.io/github/stars/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/commits/main)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)](https://github.com/Ayan1302/WinTune/releases)
-[![Tests: 663](https://img.shields.io/badge/tests-663%20passing-brightgreen)](tests/)
+[![Tests: 664](https://img.shields.io/badge/tests-664%20passing-brightgreen)](tests/)
 
 ![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
 
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.25.1** · **MIT licence** · **663 Python tests** · **CI green**
+> **v1.25.1** · **MIT licence** · **664 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
@@ -307,7 +307,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 663 tests
+python -m unittest discover -s tests -v    # 664 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -499,7 +499,7 @@ Full text: [docs/safety.md](docs/safety.md).
   hardware-verified on the author's laptop (network fixes applied
   with journals, 2,316 Downloads files organised, duplicates
   scanned, 141.7 GB relocated, boot history read) and run in CI
-  (PSScriptAnalyzer + Pester on Windows, 663 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 664 Python tests on Linux).
   Other machines, drivers and Windows builds will teach new lessons;
   read-only collectors and previews come first for a reason.
 - **ICMP is a proxy** for UDP game traffic. Comparisons (idle vs loaded,

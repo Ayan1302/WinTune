@@ -50,7 +50,9 @@ Nothing is changed or uploaded either way.
 - **Live progress:** dashboard applies/undos (organiser, merge,
   photos, relocate, duplicates) now show files done/total,
   current file, elapsed time and a progress bar while they run.
-  663 Python tests.
+- **No dead catalogue cards:** Boot/Memory/Processes/Battery/
+  Profile and every other card now has buttons or manual steps
+  with a tab link. 664 Python tests.
 
 ## What's new in v1.25.0
 
