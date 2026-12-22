@@ -737,9 +737,12 @@ _APP_MANAGED_NAME_PATTERNS = [
 _SKIP_FILE_NAMES = _SYSTEM_FILE_NAMES
 
 
-def document_category(path: str) -> str:
+def document_category(path: str,
+                      categories: dict | None = None) -> str:
+    """Category for a file; ``categories`` (profile organiser
+    rules, v1.21.0) replaces the built-in mapping when given."""
     ext = PureWindowsPath(str(path or "")).suffix.lower()
-    for name, exts in DOCUMENT_CATEGORIES.items():
+    for name, exts in (categories or DOCUMENT_CATEGORIES).items():
         if ext in exts:
             return name
     return "Other"
@@ -820,7 +823,8 @@ def analyse_documents(inventory: dict) -> dict:
 
 def documents_plan(inventory: dict,
                    include_subfolder: str | None = None,
-                   today: date | None = None) -> dict:
+                   today: date | None = None,
+                   categories: dict | None = None) -> dict:
     """Preview plan: loose root files -> Organised/<Category>/<Year>/.
 
     Never overwrites (collisions get -1/-2), never plans system
@@ -866,7 +870,9 @@ def documents_plan(inventory: dict,
             continue
         if "\\organised\\" in source.lower().replace("/", "\\"):
             continue
-        category = f.get("category") or document_category(source)
+        category = (document_category(source, categories)
+                    if categories else
+                    f.get("category") or document_category(source))
         year = today.year
         if f.get("last_write_time"):
             try:
@@ -1028,7 +1034,8 @@ def analyse_drive(inventory: dict) -> dict:
 
 def drive_plan(inventory: dict,
                include_subfolder: str | None = None,
-               today: date | None = None) -> dict:
+               today: date | None = None,
+               categories: dict | None = None) -> dict:
     """Preview plan: loose ROOT files -> Organised/<Category>/<Year>/.
 
     Root-only rule enforced here too: a file whose parent is not the
@@ -1086,7 +1093,9 @@ def drive_plan(inventory: dict,
                             "reason": "inside system/app/game folder; "
                                       "refused"})
             continue
-        category = f.get("category") or document_category(source)
+        category = (document_category(source, categories)
+                    if categories else
+                    f.get("category") or document_category(source))
         year = today.year
         if f.get("last_write_time"):
             try:

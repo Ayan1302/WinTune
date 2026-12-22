@@ -7,6 +7,41 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.21.0] - 2026-12-22
+
+### Added
+
+- **Declarative profile `wintune.json`:** export current verified
+  settings to one schema-versioned, human-readable profile
+  (DNS / network profile / NIC power saving, power + gaming
+  preferences, startup disable/keep name patterns, organiser
+  folder rules, WinTune thresholds, optional winget app list)
+  and import it on a new laptop. Export is redacted by
+  construction: no files, passwords, SSIDs, usernames, paths,
+  or IPs beyond chosen DNS (private/router DNS and the app
+  list are explicit opt-ins); a profile is a settings recipe,
+  not a PC clone. Import validates strictly (unknown keys
+  refused, protected startup patterns refused, organiser
+  protection cannot be weakened; legacy config `wintune.json`
+  converts with a warning), previews the diff vs this PC
+  grouped by administrator permission (Private profile and
+  apps unticked by default), applies only ticked items
+  journal-first (`backups/profile/` + per-setting
+  `backups/profile-system/`, verified read-back) with calm
+  partial failure and Undo; admin items are skipped, never
+  half-applied, when the session is not elevated. Winget app
+  installs are opt-in behind a not-undoable acknowledgement,
+  per-app `--exact`, never `--all`/`--silent`. Dashboard
+  **Profile tab** (export download, import file picker ->
+  preview -> apply -> undo; plain-file copy-command degrade,
+  labelled demo) plus CLI `declarative-profile
+  export|validate|plan|apply|undo`. Imported startup/
+  organiser/threshold preferences live in
+  `backups/profile/applied-preferences.json`; organiser
+  categories now drive the Python organiser plan. Example in
+  `examples/profile-wintune.json`; see
+  `docs/declarative-profile.md`. 515 Python tests.
+
 ## [1.20.0] - 2026-12-22
 
 ### Added

@@ -86,6 +86,7 @@ FIX_LABELS = {
     "processes": "Startup / process trim",
     "boot": "Boot & startup trim",
     "app-updates": "App updates (winget, not undoable)",
+    "declarative-profile": "Profile import (wintune.json)",
 }
 
 _IP_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")

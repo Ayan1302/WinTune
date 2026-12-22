@@ -23,4 +23,5 @@ Write-Host 'Examples (dry-run first, -Apply only after review):'
 Write-Host "  Move-WTFolder -Source 'D:\Desktop\2025\archive' -DestinationParent 'D:\Archive\2025' -LeaveShortcut"
 Write-Host "  Undo-WTFolderMove -JournalPath '<path printed by apply>'"
 Write-Host "  Undo-WTStoragePlan -JournalPath '<path printed by apply>'"
+Write-Host 'Profile (new laptop): python -m wintune_next declarative-profile export --out wintune.json'
 Write-Host 'New window later? Run the same two lines again -- or just use the dashboard buttons.'

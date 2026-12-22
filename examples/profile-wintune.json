@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "kind": "wintune-profile",
+  "name": "Example WinTune setup",
+  "exported_by": "WinTune 1.21.0",
+  "exported_at": "2026-12-22",
+  "notes": "A WinTune profile carries settings only -- not your files, passwords, Wi-Fi passwords, browser data or app data. Back those up separately; this file recreates how the PC was set up, not what was on it.",
+  "settings": {
+    "network": {
+      "dns_servers": [
+        "1.1.1.1",
+        "9.9.9.9"
+      ],
+      "network_profile": "Private",
+      "nic_allow_turn_off": false
+    },
+    "power": {
+      "plan": "balanced",
+      "fast_startup": false
+    },
+    "gaming": {
+      "game_mode": true,
+      "disable_game_bar_capture": true
+    },
+    "startup": {
+      "disable_patterns": [
+        "*GameLauncher*"
+      ],
+      "keep_patterns": [
+        "OneDrive",
+        "SecurityHealth*"
+      ]
+    },
+    "organiser": {
+      "targets": [
+        "downloads",
+        "documents"
+      ],
+      "layout": "Organised/<Category>/<Year>",
+      "categories": {
+        "PDFs": [
+          ".pdf"
+        ],
+        "Documents": [
+          ".doc",
+          ".docx",
+          ".epub",
+          ".md",
+          ".odt",
+          ".rtf",
+          ".tex",
+          ".txt"
+        ],
+        "Spreadsheets": [
+          ".csv",
+          ".ods",
+          ".tsv",
+          ".xls",
+          ".xlsx"
+        ],
+        "Presentations": [
+          ".key",
+          ".odp",
+          ".ppt",
+          ".pptx"
+        ],
+        "Images": [
+          ".bmp",
+          ".gif",
+          ".heic",
+          ".jpeg",
+          ".jpg",
+          ".png",
+          ".svg",
+          ".tif",
+          ".tiff",
+          ".webp"
+        ],
+        "Videos": [
+          ".avi",
+          ".mkv",
+          ".mov",
+          ".mp4",
+          ".webm",
+          ".wmv"
+        ],
+        "Audio": [
+          ".aac",
+          ".flac",
+          ".m4a",
+          ".mp3",
+          ".ogg",
+          ".wav"
+        ],
+        "Archives": [
+          ".7z",
+          ".bz2",
+          ".gz",
+          ".iso",
+          ".rar",
+          ".tar",
+          ".xz",
+          ".zip"
+        ],
+        "Code": [
+          ".bat",
+          ".c",
+          ".cmd",
+          ".cpp",
+          ".cs",
+          ".css",
+          ".go",
+          ".h",
+          ".html",
+          ".ipynb",
+          ".java",
+          ".js",
+          ".json",
+          ".ps1",
+          ".py",
+          ".rs",
+          ".sh",
+          ".sql",
+          ".ts",
+          ".xml",
+          ".yaml",
+          ".yml"
+        ],
+        "Installers": [
+          ".appx",
+          ".exe",
+          ".msi",
+          ".msix"
+        ]
+      },
+      "skip_shortcuts": true,
+      "skip_system_files": true
+    },
+    "preferences": {
+      "memory_alert_app_mb": 2500,
+      "boot_target_sec": 60,
+      "create_restore_point": true
+    }
+  },
+  "apps": {
+    "winget_ids": [
+      "Git.Git",
+      "Microsoft.VisualStudioCode"
+    ]
+  }
+}

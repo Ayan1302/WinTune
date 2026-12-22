@@ -39,6 +39,13 @@ Security design (see docs/dashboard-bridge.md for the threat model):
   ``netsh wlan show interfaces`` argv, rate-limited server-side;
   the SSID is returned for local display only and never stored).
   Neither accepts parameters, and neither can change anything.
+  Declarative profile (v1.21.0) adds export (read-only, redacted
+  wintune.json download), import preview (strict schema, diff vs
+  this PC, plan stored server-side), apply of ticked items only
+  (journal-first, admin items grouped/skipped calmly when this
+  session is not elevated, winget app installs opt-in behind an
+  acknowledgement and honestly not undoable), and undo by the
+  profile journal under backups/profile only.
   Parameters are validated here and
   again by the PowerShell lib/ safety checks (protected paths,
   shortcuts, game/app/system folders refused).
@@ -75,7 +82,9 @@ TOKEN_HEADER = "X-WinTune-Token"
 BRIDGE_PLACEHOLDER = "/*__WINTUNE_BRIDGE__*/null"
 PLAN_TTL_SECONDS = 15 * 60
 IDLE_TIMEOUT_SECONDS = 30 * 60
-MAX_BODY_BYTES = 64 * 1024
+# 256 KB: a profile import file rides in the JSON body; the
+# profile validator enforces the same cap on the file itself.
+MAX_BODY_BYTES = 256 * 1024
 # Wi-Fi walk-around polling floor: the dashboard polls every ~3 s;
 # samples younger than this are served from cache (v1.20.0).
 WIFI_MIN_INTERVAL = 1.5
@@ -750,9 +759,12 @@ class Bridge:
             return self._battery_check(payload)
         if action == "wifi":
             return self._wifi_sample(payload)
+        if action == "profile" and phase in ("export", "plan"):
+            return self._profile_read(payload)
         # Mutating phases: one at a time, ever (double-click /
         # refresh / second tab cannot double-apply; v1.16.0).
-        if phase == "apply" or action in ("undo", "undo-all"):
+        if phase == "apply" or action in ("undo", "undo-all") \
+                or (action == "profile" and phase == "undo"):
             with self._lock:
                 job_running = any(j["status"] == "running"
                                   for j in self._jobs.values())
@@ -845,6 +857,8 @@ class Bridge:
             return self._fix_safe_apply(payload)
         if action == "app-updates":
             return self._app_updates_apply(payload)
+        if action == "profile":
+            return self._profile_mutating(payload)
         if action in ACTIONS:
             return self._apply(action, payload)
         raise BridgeError(400, "Unknown action. Nothing was changed.")
@@ -1475,6 +1489,260 @@ class Bridge:
         out["cached"] = False
         with self._lock:
             self._wifi_cache = (time.monotonic(), dict(out))
+        return out
+
+
+    # -- declarative profile (v1.21.0): export / import / undo ----
+    def _profile_current(self, include_apps=False):
+        from .declarative_profile import (collect_current_state,
+                                          merge_live_state)
+        current = collect_current_state(
+            self.work_dir, include_apps=include_apps)
+        try:
+            live = normalise_result(self.executor(
+                {"action": "profile", "phase": "state",
+                 "params": {}}))
+        except Exception:
+            live = None
+        if isinstance(live, dict) and live.get("ok", True) \
+                and isinstance(live.get("state"), dict):
+            current = merge_live_state(current, live["state"])
+        elif isinstance(live, dict) and live.get("message"):
+            current.setdefault("warnings", []).append(
+                "Live settings could not be read just now, so "
+                "the last audit's verified values were used.")
+        return current
+
+    def _profile_read(self, payload):
+        from .declarative_profile import (ProfileError,
+                                          build_profile,
+                                          load_profile_text,
+                                          plan_import,
+                                          profile_to_text)
+        phase = payload.get("phase")
+        if phase == "export":
+            params = payload.get("params") or {}
+            if not isinstance(params, dict) or \
+                    set(params) - {"include_apps",
+                                   "include_private_dns"}:
+                raise BridgeError(
+                    400, "Unknown export option. Nothing was "
+                         "changed.")
+            for key in ("include_apps", "include_private_dns"):
+                if key in params and \
+                        not isinstance(params[key], bool):
+                    raise BridgeError(
+                        400, f"Export option '{key}' must be "
+                             "true or false.")
+            include_apps = params.get("include_apps") is True
+            current = self._profile_current(
+                include_apps=include_apps)
+            try:
+                out = build_profile(
+                    current, include_apps=include_apps,
+                    include_private_dns=params.get(
+                        "include_private_dns") is True)
+            except ProfileError as exc:
+                raise BridgeError(400, str(exc))
+            return {"ok": True, "filename": "wintune.json",
+                    "profile": out["profile"],
+                    "profile_text": profile_to_text(out["profile"]),
+                    "included": out["included"],
+                    "omitted": out["omitted"],
+                    "warnings": out["warnings"],
+                    "sources": out["sources"],
+                    "message": out["message"]}
+        # plan: validate strictly, diff vs this PC, store server-side
+        text = payload.get("profile_text")
+        if text is None and isinstance(payload.get("profile"), dict):
+            text = json.dumps(payload["profile"])
+        if not isinstance(text, str):
+            raise BridgeError(
+                400, "Choose a wintune.json profile file first. "
+                     "Nothing was changed.")
+        try:
+            profile, warnings = load_profile_text(text)
+        except ProfileError as exc:
+            raise BridgeError(400, str(exc))
+        has_apps = bool((profile.get("apps") or {})
+                        .get("winget_ids"))
+        current = self._profile_current(include_apps=has_apps)
+        plan = plan_import(profile, current)
+        if not plan["valid"]:
+            raise BridgeError(400, plan["message"])
+        plan_id = None
+        if plan["change_count"]:
+            plan_id = secrets.token_urlsafe(24)
+            with self._lock:
+                self._prune_plans()
+                self._plans[plan_id] = {
+                    "action": "profile", "profile": profile,
+                    "current": current, "plan": plan,
+                    "expires": time.monotonic() + PLAN_TTL_SECONDS}
+        default_admin = any(
+            i["needs_admin"] and i["default_selected"]
+            for i in plan["items"])
+        out = dict(plan)
+        out.update({
+            "ok": True, "plan_id": plan_id,
+            "warnings": warnings,
+            "elevated": self.elevated,
+            "can_elevate": self.relaunch_elevated is not None,
+            "admin_blocked": bool(default_admin
+                                  and not self.elevated),
+        })
+        if out["admin_blocked"]:
+            out["message"] += (
+                " Some ticked items need administrator "
+                "permission: reopen WinTune with permission "
+                "first (then preview again), or untick them "
+                "and apply the rest now -- admin items are "
+                "skipped calmly, never half-applied.")
+        return out
+
+    def _profile_system_executor(self, item):
+        result = normalise_result(self.executor({
+            "action": "profile", "phase": "apply-item",
+            "params": {"id": item["id"], "after": item["after"]}}))
+        result.setdefault("ok", True)
+        if result.get("error_code") == "admin_required":
+            result["requires_admin"] = True
+        return result
+
+    def _profile_mutating(self, payload):
+        from .declarative_profile import (ProfileError,
+                                          apply_import,
+                                          undo_import)
+        phase = payload.get("phase")
+        if payload.get("confirm") is not True:
+            raise BridgeError(
+                400, "That needs your explicit confirmation "
+                     "after seeing the preview. Nothing was "
+                     "changed.")
+        if phase == "undo":
+            journal = validate_journal_path(
+                payload.get("journal_path"), self.work_dir)
+            if "/backups/profile/" not in \
+                    journal.replace("\\", "/").lower():
+                raise BridgeError(
+                    400, "That is not a profile journal. "
+                         "Nothing was changed.")
+            admin_ids = {"network.dns_servers",
+                         "network.network_profile",
+                         "network.nic_allow_turn_off",
+                         "power.fast_startup"}
+
+            def system_undo(entry):
+                if entry["id"] in admin_ids and not self.elevated:
+                    refusal = self._admin_refusal()
+                    refusal["requires_admin"] = True
+                    return refusal
+                result = normalise_result(self.executor({
+                    "action": "profile", "phase": "undo-item",
+                    "params": {
+                        "id": entry["id"],
+                        "journal_path": entry.get(
+                            "system_journal_path")}}))
+                result.setdefault("ok", True)
+                if result.get("error_code") == "admin_required":
+                    result["requires_admin"] = True
+                return result
+            try:
+                out = undo_import(journal, self.work_dir,
+                                  system_undo=system_undo)
+            except ProfileError as exc:
+                raise BridgeError(400, str(exc))
+            out["can_elevate"] = \
+                self.relaunch_elevated is not None
+            if any(r.get("ok") for r in out.get("results") or []):
+                self._record_fix("declarative-profile", "undone",
+                                 journal)
+            return out
+        if phase != "apply":
+            raise BridgeError(
+                400, "Profile phase must be 'export', 'plan', "
+                     "'apply' or 'undo'. Nothing was changed.")
+        plan_id = payload.get("plan_id")
+        selected = payload.get("selected_ids")
+        if not isinstance(selected, list) or not selected or \
+                not all(isinstance(s, str) for s in selected):
+            raise BridgeError(
+                400, "Tick at least one item to apply. "
+                     "Nothing was changed.")
+        with self._lock:
+            self._prune_plans()
+            peek = self._plans.get(plan_id) \
+                if isinstance(plan_id, str) else None
+            if peek is None or peek["action"] != "profile":
+                raise BridgeError(
+                    400, "That preview has expired or was "
+                         "already used. Preview again -- "
+                         "nothing was changed.")
+            by_id = {i["id"]: i for i in peek["plan"]["items"]}
+            unknown = [s for s in selected if s not in by_id]
+            if unknown:
+                raise BridgeError(
+                    400, "Unknown profile item(s): "
+                         + ", ".join(unknown)
+                         + ". Preview again -- nothing was "
+                           "changed.")
+            admin_selected = [s for s in selected
+                              if by_id[s]["needs_admin"]
+                              and by_id[s]["status"] != "already"]
+            if admin_selected and not self.elevated and \
+                    len(admin_selected) == len(
+                        [s for s in selected
+                         if by_id[s]["status"] != "already"]):
+                # Only admin items ticked: refuse without
+                # consuming the preview, offer UAC reopen.
+                refusal = self._admin_refusal()
+                refusal["admin_skipped"] = [
+                    by_id[s]["title"] for s in admin_selected]
+                return refusal
+            stored = self._plans.pop(plan_id)
+        skipped_admin = []
+        apply_ids = list(selected)
+        if admin_selected and not self.elevated:
+            skipped_admin = [by_id[s] for s in admin_selected]
+            apply_ids = [s for s in selected
+                         if s not in admin_selected]
+        try:
+            out = apply_import(
+                stored["profile"], stored["current"], apply_ids,
+                self.work_dir,
+                system_executor=self._profile_system_executor,
+                acknowledge_apps=payload.get(
+                    "acknowledge_apps") is True)
+        except ProfileError as exc:
+            raise BridgeError(400, str(exc))
+        if skipped_admin:
+            for item in skipped_admin:
+                out["results"].append({
+                    "id": item["id"], "title": item["title"],
+                    "kind": item["kind"], "group": "admin",
+                    "ok": False, "status": "needs-admin",
+                    "requires_admin": True, "undoable": True,
+                    "message": item["title"] + " needs "
+                               "administrator permission, so "
+                               "it was skipped -- not "
+                               "half-applied. Reopen WinTune "
+                               "with permission, preview the "
+                               "profile again, and apply it "
+                               "there."})
+            out["requires_admin"] = True
+            out["admin_skipped"] = [i["title"]
+                                    for i in skipped_admin]
+            out["message"] += (
+                " Skipped (needs administrator permission): "
+                + "; ".join(out["admin_skipped"]) + ".")
+            out["summary_lines"] = out.get("summary_lines") or []
+            out["summary_lines"].append(
+                "Skipped (needs administrator permission): "
+                + "; ".join(out["admin_skipped"]) + ".")
+        out["can_elevate"] = self.relaunch_elevated is not None
+        if any(r.get("ok") for r in out.get("results") or []):
+            self._record_fix("declarative-profile", "applied",
+                             out.get("journal_path"))
         return out
 
     def _undo(self, payload: dict) -> dict:

@@ -205,7 +205,7 @@ img,svg{max-width:100%}
     </div>
   </div>
 
-  <nav aria-label="Views"><a href="#overview">Overview</a><a href="#history">History</a><a href="#updates">App updates</a><a href="#battery">Battery</a><a href="#wifi">Wi-Fi</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Get audit</a></nav>
+  <nav aria-label="Views"><a href="#overview">Overview</a><a href="#history">History</a><a href="#updates">App updates</a><a href="#battery">Battery</a><a href="#wifi">Wi-Fi</a><a href="#profile">Profile</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Get audit</a></nav>
 
   <div class="drop" id="dropZone">
     <div>
@@ -321,6 +321,12 @@ img,svg{max-width:100%}
     <div id="wifiBody" aria-live="polite"></div>
   </section>
 
+
+  <section id="sec-profile">
+    <div class="sec-head"><h2>Profile &mdash; take your setup to a new laptop</h2><span class="sub">Export your verified settings (DNS, network profile, adapter, power/startup preferences, organiser rules, optionally your app list as winget IDs) to one readable <span class="mono">wintune.json</span>. It carries <b>settings only</b> &mdash; no files, passwords, Wi-Fi names, usernames or paths; it is not a clone of this PC. On the new laptop, import it here: preview the difference, tick what you want, Apply, Undo if needed.</span></div>
+    <div id="profileBody" aria-live="polite"></div>
+  </section>
+
   <section id="sec-recs">
     <div class="sec-head"><h2>What to do, calmly</h2><span class="sub">Every finding as a plain-English card: what&rsquo;s wrong, why it matters, how to fix it, who fixes it, and the risk + undo. WinTune fixes start as a plan you review first: use the Preview/Apply buttons when WinTune opened this page, or copy the advanced preview command.</span></div>
     <div class="calm-summary" id="calmSummary" aria-live="polite"></div>
@@ -341,6 +347,7 @@ img,svg{max-width:100%}
       <button type="button" class="fbtn" data-cat-filter="Memory">Memory</button>
       <button type="button" class="fbtn" data-cat-filter="Processes">Processes</button>
       <button type="button" class="fbtn" data-cat-filter="Battery">Battery</button>
+      <button type="button" class="fbtn" data-cat-filter="Profile">Profile</button>
     </div>
     <div class="cards" id="catalogueList">
       <article class="card catalogue-card" data-cat="Network">
@@ -431,6 +438,17 @@ img,svg{max-width:100%}
           <div><dt>How</dt><dd>Open the <b>Wi-Fi</b> tab and press <b>Start walk-around</b> when WinTune opened this page. Opened as a plain file, use the copy-command or the labelled demo walk-around instead. Your network name stays on this page only &mdash; summaries and history carry numbers, never the SSID.</dd></div>
           <div><dt>Who fixes it</dt><dd><b>You do this manually</b> &mdash; furniture and band choice; WinTune measures before/after</dd></div>
           <div><dt>Risk + undo</dt><dd>None to your PC. Read-only sampling; Stop ends it, and nothing about your connection is changed.</dd></div>
+        </dl>
+      </article>
+
+      <article class="card catalogue-card" data-cat="Profile">
+        <h4>Declarative profile (wintune.json)</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Profile</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Exports your verified settings to one schema-versioned, human-readable <span class="mono">wintune.json</span> (DNS/profile/adapter, power &amp; startup preferences, organiser folder rules, optional winget app list) and imports it on a new laptop with a preview diff. Redacted: no paths, usernames, Wi-Fi names or IP addresses beyond your chosen DNS.</dd></div>
+          <div><dt>How</dt><dd>Open the <b>Profile</b> tab: Export downloads the file; Import picks it, previews grouped by administrator permission, and applies only ticked items journal-first. Unknown keys in a hand-edited file are refused, never ignored. Opened as a plain file, use the copy-commands there instead.</dd></div>
+          <div><dt>Who fixes it</dt><dd><b>WinTune can do this safely</b></dd></div>
+          <div><dt>Risk + undo</dt><dd>Low for settings/preferences: Undo restores them from the journal. Optional app installs via winget are <b>not undoable</b> by WinTune and stay unticked behind an acknowledgement. A profile is not a PC clone: files and passwords need a real backup.</dd></div>
         </dl>
       </article>
       <article class="card catalogue-card" data-cat="Storage">
@@ -1287,7 +1305,7 @@ function render(){
     $("modeText").textContent = "Your audit — "+n+" file"+(n===1?"":"s")+" loaded, parsed locally";
   }
   renderFiles(); renderSummary(); renderHero(); renderNetwork(); renderMemory();
-  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe(); renderHistory(); renderAppUpdates(); renderBattery(); renderWifi();
+  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe(); renderHistory(); renderAppUpdates(); renderBattery(); renderWifi(); renderProfile();
 }
 function redactSummaryText(text){
   return String(text || "")
@@ -2884,6 +2902,378 @@ document.addEventListener("click", function(ev){
   }
 });
 
+
+/* ============ declarative profile wintune.json (v1.21.0) ============
+   Export verified settings redacted; import with strict schema,
+   preview diff grouped by administrator permission, ticked-only
+   apply journal-first, undo. Apps are opt-in and NOT undoable.
+   Plain-file mode degrades to copy-commands; demo is labelled. */
+var profileMsg = "";
+var profileBusy = false;
+var profilePlan = null;
+var profileSelected = {};
+var profileAckApps = false;
+var profileResult = null;
+var profileJournal = null;
+var profileFileText = "";
+var profileFileName = "";
+var profileExportInfo = null;
+var PROFILE_COMMANDS = [
+  "python -m wintune_next declarative-profile export --out wintune.json",
+  "python -m wintune_next declarative-profile plan --file wintune.json",
+  "python -m wintune_next declarative-profile apply --file wintune.json --defaults --confirm"];
+function profileCommandsHTML(){
+  return PROFILE_COMMANDS.map(function(cmd){
+    return '<div class="cmd"><code>' + esc(cmd) + '</code>' +
+      '<button class="copy" type="button" data-profile-copy="' +
+      esc(cmd) + '">Copy command</button></div>';
+  }).join("") +
+  '<p class="note">Export refuses to overwrite an existing ' +
+  'wintune.json unless you add <span class="mono">--force</span>. ' +
+  'Plan changes nothing; apply needs the preview first.</p>';
+}
+function renderProfile(){
+  var body = $("profileBody");
+  if(!body) return;
+  var isDemo = state.demo;
+  var bridge = !!window.WINTUNE_BRIDGE && !isDemo;
+  var html = "";
+  if(isDemo){
+    html += '<p class="note"><b>Demo profile</b> &mdash; a labelled ' +
+      'synthetic example, not your machine. On the real PC this tab ' +
+      'exports your verified DNS / network profile / adapter, ' +
+      'power &amp; startup preferences and organiser rules to ' +
+      '<span class="mono">wintune.json</span>, and imports one on a ' +
+      'new laptop with Preview &rarr; tick &rarr; Apply &rarr; Undo. ' +
+      'No files, passwords, Wi-Fi names, usernames or paths are ' +
+      'ever in the file.</p>';
+  }
+  html += '<div class="bridge-panel"><h3>Export this PC&rsquo;s ' +
+    'settings</h3>' +
+    '<p class="note">Settings only, redacted by construction: ' +
+    'private/router DNS is left out unless you tick it (Pi-hole ' +
+    'setups), and the app list is opt-in because it reveals what ' +
+    'you run.</p>';
+  if(bridge){
+    html += '<label class="bridge-ack"><input type="checkbox" ' +
+      'data-profile-include-apps> <span>Include my app list ' +
+      '(winget IDs, optional section)</span></label>' +
+      '<label class="bridge-ack"><input type="checkbox" ' +
+      'data-profile-include-private-dns> <span>Include private/' +
+      'router DNS (only for a deliberate Pi-hole-style setup)' +
+      '</span></label>' +
+      '<div class="row" style="margin-top:10px">' +
+      '<button class="bridge-btn" type="button" data-profile-export' +
+      (profileBusy ? " disabled" : "") +
+      '>Export wintune.json (download)</button></div>';
+  } else if(!isDemo){
+    html += '<p class="note">Opened as a plain file, this page ' +
+      'cannot read this PC&rsquo;s settings or change anything ' +
+      '&mdash; that is deliberate. Reopen via WinTune.exe / ' +
+      'WinTune.bat for buttons, or copy a command:</p>' +
+      profileCommandsHTML();
+  } else {
+    html += '<p class="note">Export button disabled in demo.</p>';
+  }
+  if(profileExportInfo){
+    html += '<p><b>Included:</b> ' +
+      esc((profileExportInfo.included || []).join("; ")) + '</p>';
+    (profileExportInfo.omitted || []).forEach(function(note){
+      html += '<p class="note">Left out: ' + esc(note) + '</p>'; });
+  }
+  html += '</div>';
+  html += '<div class="bridge-panel"><h3>Import on this PC</h3>' +
+    '<p class="note">Pick a <span class="mono">wintune.json</span> ' +
+    'profile. WinTune validates it strictly (unknown keys are ' +
+    'refused), previews the difference from this PC grouped by ' +
+    'administrator permission, and applies only what you tick, ' +
+    'journal-first. Private network profile and app installs ' +
+    'stay unticked by default.</p>';
+  if(bridge){
+    html += '<div class="row">' +
+      '<input type="file" data-profile-file accept=".json,application/json" aria-label="Choose wintune.json profile">' +
+      '<button class="bridge-btn" type="button" data-profile-preview' +
+      ((profileBusy || !profileFileText) ? " disabled" : "") +
+      '>Preview import (changes nothing)</button></div>' +
+      (profileFileName ? '<p class="note">Chosen: ' +
+        esc(profileFileName) + '</p>' : "");
+  } else if(!isDemo){
+    html += '<p class="note">Import buttons need WinTune.exe / ' +
+      'WinTune.bat. The plan command above previews safely from ' +
+      'a terminal.</p>';
+  } else {
+    html += '<p class="note">Import disabled in demo.</p>';
+  }
+  if(profilePlan){
+    html += '<p>' + esc(profilePlan.message || "") + '</p>';
+    (profilePlan.warnings || []).forEach(function(w){
+      html += '<p class="note">Warning: ' + esc(w) + '</p>'; });
+    (profilePlan.groups || []).forEach(function(group){
+      html += '<h4>' + esc(group.label) + '</h4>';
+      (profilePlan.items || []).filter(function(item){
+        return item.group === group.group;
+      }).forEach(function(item){
+        var already = item.status === "already";
+        var checked = profileSelected[item.id] ? " checked" : "";
+        html += '<div class="update-row">' +
+          '<input type="checkbox" data-profile-tick="' +
+          esc(item.id) + '"' + checked +
+          ((already || profileBusy) ? " disabled" : "") +
+          ' aria-label="Apply ' + esc(item.title) + '">' +
+          '<div class="grow"><h3>' + esc(item.title) + '</h3>' +
+          '<p>' + esc(item.before_text) + ' &rarr; <b>' +
+          esc(item.after_text) + '</b>' +
+          (already ? ' &middot; already matches' : '') +
+          (item.undoable ? '' :
+            ' &middot; <b>not undoable by WinTune</b>') + '</p>' +
+          '<p>' + esc(item.detail || "") + '</p>' +
+          (item.warning ? '<p class="note">' +
+            esc(item.warning) + '</p>' : '') +
+          '</div></div>';
+      });
+    });
+    var appsTicked = !!profileSelected["apps.winget_ids"];
+    if(appsTicked){
+      html += '<label class="bridge-ack"><input type="checkbox" ' +
+        'data-profile-ack-apps' +
+        (profileAckApps ? " checked" : "") + '> <span>I ' +
+        'understand installing apps with winget is NOT undoable ' +
+        'by WinTune, and installers/permission prompts may ' +
+        'appear</span></label>';
+    }
+    if(bridge && profilePlan.plan_id){
+      html += '<div class="row" style="margin-top:10px">' +
+        '<button class="bridge-btn" type="button" ' +
+        'data-profile-apply' +
+        ((profileBusy || (appsTicked && !profileAckApps))
+          ? " disabled" : "") +
+        '>Apply ticked items</button>';
+      if(profilePlan.admin_blocked && profilePlan.can_elevate){
+        html += '<button class="bridge-btn" type="button" ' +
+          'data-profile-elevate>Reopen WinTune with ' +
+          'permission</button>';
+      }
+      html += '</div><p class="note">A journal is written ' +
+        'before anything changes. Items needing administrator ' +
+        'permission are skipped calmly if this session does ' +
+        'not have it &mdash; never half-applied.</p>';
+    }
+  }
+  if(profileResult && profileResult.results){
+    html += '<h3>Import results</h3><ul>' +
+      profileResult.results.map(function(r){
+        return '<li><b>' + esc(r.title) + '</b>: ' +
+          esc(r.message || r.status) + '</li>'; }).join("") +
+      '</ul>';
+    if(profileResult.requires_admin && bridge &&
+        profileResult.can_elevate){
+      html += '<div class="row"><button class="bridge-btn" ' +
+        'type="button" data-profile-elevate>Reopen WinTune ' +
+        'with permission</button></div>' +
+        '<p class="note">Then preview the profile again there ' +
+        'and apply the skipped administrator items.</p>';
+    }
+  }
+  if(bridge && profileJournal){
+    html += '<div class="row" style="margin-top:10px">' +
+      '<button class="bridge-btn secondary" type="button" ' +
+      'data-profile-undo' + (profileBusy ? " disabled" : "") +
+      '>Undo profile import</button></div>' +
+      '<p class="note">Undo restores settings and preferences ' +
+      'from the journal. Apps installed by winget are not ' +
+      'uninstalled.</p>';
+  }
+  html += '</div>';
+  html += '<div class="bridge-result" aria-live="polite">' +
+    esc(profileMsg) + '</div>';
+  body.innerHTML = html;
+}
+function downloadProfile(text){
+  var blob = new Blob([text], {type:"application/json"});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement("a");
+  a.href = url; a.download = "wintune.json";
+  document.body.appendChild(a); a.click();
+  setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 500);
+}
+if(typeof document !== "undefined")
+document.addEventListener("change", function(ev){
+  var file = ev.target.closest ?
+    ev.target.closest("[data-profile-file]") : null;
+  if(file && file.files && file.files[0]){
+    var chosen = file.files[0];
+    profileFileName = chosen.name;
+    if(chosen.size > 262144){
+      profileFileText = "";
+      profileMsg = "That file is too large to be a WinTune " +
+        "profile (limit 256 KB). Nothing was changed.";
+      renderProfile(); return;
+    }
+    chosen.text().then(function(text){
+      profileFileText = text;
+      profileMsg = "Profile file loaded in this page only. " +
+        "Preview compares it with this PC and changes nothing.";
+      renderProfile();
+    }, function(){
+      profileFileText = "";
+      profileMsg = "That file could not be read. Nothing was " +
+        "changed.";
+      renderProfile();
+    });
+    return;
+  }
+  var tick = ev.target.closest ?
+    ev.target.closest("[data-profile-tick]") : null;
+  if(tick){
+    profileSelected[tick.getAttribute("data-profile-tick")] =
+      tick.checked;
+    renderProfile(); return;
+  }
+  var ack = ev.target.closest ?
+    ev.target.closest("[data-profile-ack-apps]") : null;
+  if(ack){ profileAckApps = ack.checked; renderProfile(); }
+});
+if(typeof document !== "undefined")
+document.addEventListener("click", function(ev){
+  var copyBtn = ev.target.closest ?
+    ev.target.closest("[data-profile-copy]") : null;
+  if(copyBtn){
+    copyText(copyBtn.getAttribute("data-profile-copy"), copyBtn,
+      "Copy command");
+    return;
+  }
+  var btn = ev.target.closest ? ev.target.closest(
+    "[data-profile-export],[data-profile-preview]," +
+    "[data-profile-apply],[data-profile-undo]," +
+    "[data-profile-elevate]") : null;
+  if(!btn || state.demo || !window.WINTUNE_BRIDGE) return;
+  function fail(what){
+    profileBusy = false;
+    profileMsg = "Could not reach WinTune on this PC. Is the " +
+      "WinTune window still open? " + what;
+    renderProfile();
+  }
+  if(btn.hasAttribute("data-profile-export")){
+    var appsBox = document.querySelector(
+      "[data-profile-include-apps]");
+    var dnsBox = document.querySelector(
+      "[data-profile-include-private-dns]");
+    profileBusy = true;
+    profileMsg = "Reading verified settings (read-only)…";
+    renderProfile();
+    bridgeCall({action:"profile", phase:"export", params:{
+      include_apps: !!(appsBox && appsBox.checked),
+      include_private_dns: !!(dnsBox && dnsBox.checked)
+    }}).then(function(res){
+      profileBusy = false;
+      if(res && res.profile_text){
+        profileExportInfo = res;
+        downloadProfile(res.profile_text);
+        profileMsg = res.message || "Profile downloaded.";
+      } else {
+        profileMsg = (res && res.message) ||
+          "Export failed. Nothing was changed.";
+      }
+      renderProfile();
+    }, function(){ fail("Nothing was exported."); });
+    return;
+  }
+  if(btn.hasAttribute("data-profile-preview")){
+    profileBusy = true;
+    profileMsg = "Validating profile and comparing with this " +
+      "PC (changes nothing)…";
+    renderProfile();
+    bridgeCall({action:"profile", phase:"plan",
+      profile_text: profileFileText}).then(function(res){
+      profileBusy = false;
+      if(res && res.items){
+        profilePlan = res;
+        profileSelected = {};
+        (res.items || []).forEach(function(item){
+          if(item.default_selected)
+            profileSelected[item.id] = true; });
+        profileAckApps = false;
+        profileResult = null;
+        profileMsg = res.message || "";
+      } else {
+        profilePlan = null;
+        profileMsg = (res && res.message) ||
+          "That profile was refused. Nothing was changed.";
+      }
+      renderProfile();
+    }, function(){ fail("Nothing was changed."); });
+    return;
+  }
+  if(btn.hasAttribute("data-profile-elevate")){
+    bridgeCall({action:"elevate", phase:"apply", confirm:true})
+      .then(function(res){
+        profileMsg = (res && res.message) || "";
+        renderProfile();
+      }, function(){ fail("Nothing was changed."); });
+    return;
+  }
+  if(btn.hasAttribute("data-profile-undo")){
+    if(!window.confirm("Undo this profile import?\n\nSettings " +
+        "and preferences go back to the journal's before-state. " +
+        "Apps installed by winget are NOT uninstalled.")){
+      profileMsg = "No problem — nothing was undone.";
+      renderProfile(); return;
+    }
+    profileBusy = true;
+    profileMsg = "Undoing from the journal…";
+    renderProfile();
+    bridgeCall({action:"profile", phase:"undo", confirm:true,
+      journal_path: profileJournal}).then(function(res){
+      profileBusy = false;
+      profileResult = res;
+      profileMsg = (res && res.message) || "";
+      if(res && res.results &&
+          res.results.every(function(r){ return r.ok; }))
+        profileJournal = null;
+      renderProfile();
+    }, function(){ fail("Undo did not finish; the journal is " +
+      "kept, so you can retry."); });
+    return;
+  }
+  var ids = Object.keys(profileSelected).filter(function(id){
+    return profileSelected[id]; });
+  if(!ids.length){
+    profileMsg = "Tick at least one item first. Nothing was " +
+      "changed.";
+    renderProfile(); return;
+  }
+  var titles = (profilePlan.items || []).filter(function(item){
+    return ids.indexOf(item.id) >= 0;
+  }).map(function(item){ return item.title; });
+  var ok = window.confirm("Apply " + titles.length +
+    " profile item(s)?\n\n" + titles.join("\n") +
+    "\n\nA journal is written first; Undo restores settings " +
+    "and preferences." +
+    (ids.indexOf("apps.winget_ids") >= 0
+      ? "\n\nApp installs are NOT undoable by WinTune."
+      : ""));
+  if(!ok){
+    profileMsg = "No problem — nothing was applied.";
+    renderProfile(); return;
+  }
+  profileBusy = true;
+  profileMsg = "Applying ticked items, journal first…";
+  renderProfile();
+  bridgeCall({action:"profile", phase:"apply", confirm:true,
+    plan_id: profilePlan.plan_id, selected_ids: ids,
+    acknowledge_apps: profileAckApps}).then(function(res){
+    profileBusy = false;
+    profileResult = res;
+    if(res && res.journal_path) profileJournal = res.journal_path;
+    if(res && res.plan_id === undefined && res.results)
+      profilePlan = null;
+    profileMsg = (res && res.message) || "";
+    renderProfile();
+  }, function(){ fail("Check the journal/results before " +
+    "retrying; landed items are undoable."); });
+});
+
+
 function renderFiles(){
   $("fileList").innerHTML = loadedFiles.map(function(f, i){
     return '<span class="filechip'+(f.ok?"":" err")+'">'+esc(f.name)+
@@ -3182,7 +3572,8 @@ function bridgeParams(panel, actionKey){
 var bridgeApplyInProgress = false;
 function bridgeCall(payload){
   var mutating = payload && (payload.phase === "apply" ||
-    payload.action === "undo" || payload.action === "undo-all");
+    payload.action === "undo" || payload.action === "undo-all" ||
+    (payload.action === "profile" && payload.phase === "undo"));
   if(mutating && bridgeApplyInProgress){
     return Promise.resolve({ok:false, error_code:"apply_in_progress",
       message:"WinTune is already applying a change. Please wait " +

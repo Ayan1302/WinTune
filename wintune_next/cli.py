@@ -52,6 +52,10 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
         # read-only battery health: design vs full-charge capacity
         # wear %, cycle count if reported, charge/status, honest
         # drain estimate; calm no-battery state on desktops
+    python -m wintune_next declarative-profile export|validate|plan|apply|undo
+        # portable wintune.json profile (v1.21.0): export verified
+        # settings redacted, import preview diff, apply ticked items
+        # journal-first with undo; apps opt-in, not undoable
     python -m wintune_next wifi [--json] [--redact]
         # one read-only Wi-Fi sample (signal/band/channel/link
         # rate); SSID shown locally only, --redact hides it; the
@@ -485,6 +489,162 @@ def _cmd_memory_storage(args) -> int:
     return 0
 
 
+def _cmd_declarative_profile(args) -> int:
+    """declarative-profile export|validate|plan|apply|undo."""
+    from .declarative_profile import (
+        ProfileError, apply_import, build_profile,
+        collect_current_state, format_plan, load_profile_text,
+        plan_import, profile_to_text, undo_import,
+        validate_profile)
+    work = Path(args.work_dir)
+    action = args.profile_action
+    try:
+        if action == "export":
+            current = collect_current_state(
+                work, include_apps=args.include_apps)
+            out = build_profile(
+                current, include_apps=args.include_apps,
+                include_private_dns=args.include_private_dns)
+            dest = Path(args.out or args.file)
+            if dest.exists() and not args.force:
+                print(f"Refused: {dest} already exists. Export "
+                      "to another name with --out, or pass "
+                      "--force to overwrite it. Nothing was "
+                      "written.")
+                return 1
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(profile_to_text(out["profile"]),
+                            encoding="utf-8")
+            if args.json:
+                print(json.dumps(out, indent=2))
+            else:
+                print(f"Profile exported to {dest} "
+                      "(settings only -- no files, passwords, "
+                      "Wi-Fi names, usernames or paths).")
+                print("Included: " + "; ".join(out["included"]))
+                for note in out["omitted"]:
+                    print(f"Left out: {note}")
+                for warning in out["warnings"]:
+                    print(f"Warning: {warning}")
+            return 0
+        if action == "undo":
+            if not args.confirm:
+                print("Refused: undo needs --confirm. "
+                      "Nothing was changed.")
+                return 1
+            if not args.journal:
+                print("undo needs --journal PATH (printed by "
+                      "apply). Nothing was changed.")
+                return 2
+            out = undo_import(
+                args.journal, work,
+                system_undo=_profile_system_undo(work))
+            print(json.dumps(out, indent=2) if args.json
+                  else out["message"])
+            return 0
+        src = Path(args.file)
+        if not src.is_file():
+            print(f"Profile file not found: {src}. Export one "
+                  "first, or pass --file PATH.")
+            return 1
+        profile, warnings = load_profile_text(
+            src.read_text(encoding="utf-8-sig"))
+        if action == "validate":
+            check = validate_profile(profile)
+            if args.json:
+                print(json.dumps(
+                    {"valid": check["valid"],
+                     "problems": check["problems"],
+                     "warnings": warnings}, indent=2))
+            else:
+                print("Profile OK (schema v1, strict validation "
+                      "passed).")
+                for warning in warnings:
+                    print(f"Warning: {warning}")
+            return 0
+        has_apps = bool((profile.get("apps") or {})
+                        .get("winget_ids"))
+        current = collect_current_state(work,
+                                        include_apps=has_apps)
+        plan = plan_import(profile, current)
+        if action == "plan":
+            if args.json:
+                print(json.dumps(plan, indent=2, default=str))
+            else:
+                print(format_plan(plan))
+                for warning in warnings:
+                    if warning not in plan["warnings"]:
+                        print(f"Warning: {warning}")
+            return 0
+        # apply
+        if not args.confirm:
+            print(format_plan(plan))
+            print("Refused: apply needs --confirm after seeing "
+                  "the preview above. Nothing was changed.")
+            return 1
+        if args.select:
+            selected = [s.strip() for s in args.select.split(",")
+                        if s.strip()]
+        elif args.defaults:
+            selected = [i["id"] for i in plan["items"]
+                        if i["default_selected"]]
+        else:
+            print(format_plan(plan))
+            print("Apply needs --select ID,ID (from the preview) "
+                  "or --defaults. Nothing was changed.")
+            return 2
+        out = apply_import(
+            profile, current, selected, work,
+            system_executor=_profile_system_executor(work),
+            acknowledge_apps=args.acknowledge_apps)
+        print(json.dumps(out, indent=2) if args.json
+              else out["message"]
+              + (f"\nJournal: {out['journal_path']}"
+                 if out.get("journal_path") else ""))
+        return 0
+    except ProfileError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+def _profile_ps_executor(work: Path):
+    """PowerShell bridge-actions executor, Windows only."""
+    if sys.platform != "win32":
+        return None
+    if not (work / "bridge-actions.ps1").is_file():
+        return None
+    from .bridge import PowerShellExecutor, normalise_result
+    executor = PowerShellExecutor(work)
+
+    def run(request):
+        result = normalise_result(executor(request))
+        result.setdefault("ok", True)
+        if result.get("error_code") == "admin_required":
+            result["requires_admin"] = True
+        return result
+    return run
+
+
+def _profile_system_executor(work: Path):
+    run = _profile_ps_executor(work)
+    if run is None:
+        return None
+    return lambda item: run({
+        "action": "profile", "phase": "apply-item",
+        "params": {"id": item["id"], "after": item["after"]}})
+
+
+def _profile_system_undo(work: Path):
+    run = _profile_ps_executor(work)
+    if run is None:
+        return None
+    return lambda entry: run({
+        "action": "profile", "phase": "undo-item",
+        "params": {"id": entry["id"],
+                   "journal_path": entry.get(
+                       "system_journal_path")}})
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="wintune-next",
                                 description="WinTune analytics prototype (read-only)")
@@ -726,6 +886,44 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--redact", action="store_true",
                     help="hide the network name (SSID) in output; "
                          "use this for anything you share")
+
+    sp = sub.add_parser(
+        "declarative-profile",
+        help="portable wintune.json profile: export verified "
+             "settings (redacted), validate, preview import diff, "
+             "apply ticked items journal-first, undo")
+    sp.add_argument("profile_action",
+                    choices=("export", "validate", "plan",
+                             "apply", "undo"))
+    sp.add_argument("--work-dir", default=".",
+                    help="WinTune folder (default: current folder)")
+    sp.add_argument("--file", default="wintune.json",
+                    help="profile file (default: wintune.json)")
+    sp.add_argument("--out", help="export destination "
+                                  "(default: --file)")
+    sp.add_argument("--force", action="store_true",
+                    help="export: overwrite an existing file")
+    sp.add_argument("--include-apps", action="store_true",
+                    help="export: include winget app IDs "
+                         "(opt-in; reveals what you run)")
+    sp.add_argument("--include-private-dns", action="store_true",
+                    help="export: keep private/router DNS "
+                         "(Pi-hole-style setups only)")
+    sp.add_argument("--select",
+                    help="apply: comma-separated item IDs from "
+                         "the plan preview")
+    sp.add_argument("--defaults", action="store_true",
+                    help="apply: the preview's default-ticked "
+                         "items (never apps or Private profile)")
+    sp.add_argument("--confirm", action="store_true",
+                    help="required for apply/undo")
+    sp.add_argument("--acknowledge-apps", action="store_true",
+                    help="apply: I understand winget app "
+                         "installs are NOT undoable by WinTune")
+    sp.add_argument("--journal", help="undo: profile journal path "
+                                      "printed by apply")
+    sp.add_argument("--json", action="store_true",
+                    help="machine-readable output")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
@@ -920,6 +1118,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cmd == "profile":
         return _cmd_profile(args)
+    if args.cmd == "declarative-profile":
+        return _cmd_declarative_profile(args)
     if args.cmd == "report":
         return _cmd_report(args)
     if args.cmd == "evidence":

@@ -511,6 +511,386 @@ function Invoke-WTBridgeUndo {
                   'Undone: everything is back where it started.' } }
 }
 
+
+# --- Declarative profile (v1.21.0) ---------------------------------
+# State is read-only and redacted by construction: settings values
+# only -- no SSID, gateway, interface name, username or path ever
+# leaves Get-WTBridgeProfileState. Apply-item/undo-item handle ONE
+# allowlisted system setting each, journal-first under
+# backups\profile-system, verified by read-back. The Python layer
+# (wintune_next/declarative_profile.py) owns schema validation,
+# preview diff, grouping, preferences, apps and the import journal;
+# this script re-validates ids/values anyway (defence in depth).
+
+$script:WTBridgePowerPlans = @{
+    'balanced'         = '381b4222-f694-41f0-9685-ff5bb260df2e'
+    'high-performance' = '8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c'
+    'power-saver'      = 'a1841308-3541-4fab-bc81-f71556f20b4a'
+}
+
+function Get-WTBridgeRegistryValue {
+    param([string]$Path, [string]$Name)
+    try {
+        $props = Get-ItemProperty -Path $Path -Name $Name `
+            -ErrorAction Stop
+        return $props.$Name
+    } catch { return $null }
+}
+
+function Set-WTBridgeRegistryValue {
+    param([string]$Path, [string]$Name, $Value)
+    if ($null -eq $Value) {
+        Remove-ItemProperty -Path $Path -Name $Name `
+            -ErrorAction SilentlyContinue
+        return
+    }
+    if (-not (Test-Path $Path)) {
+        New-Item -Path $Path -Force | Out-Null }
+    New-ItemProperty -Path $Path -Name $Name -Value $Value `
+        -PropertyType DWord -Force -ErrorAction Stop | Out-Null
+    $now = Get-WTBridgeRegistryValue $Path $Name
+    if ([int]$now -ne [int]$Value) {
+        throw "Registry value $Name did not verify (wanted $Value, re-read $now)."
+    }
+}
+
+function Get-WTBridgeActiveAdapter {
+    $active = Get-NetAdapter -ErrorAction Stop |
+        Where-Object Status -eq 'Up' | Select-Object -First 1
+    if (-not $active) {
+        throw 'No active network adapter found; nothing changed.' }
+    return $active
+}
+
+function Get-WTBridgeProfileState {
+    $settings = @{}
+    try {
+        $audit = Get-WTNetworkAudit
+        $net = @{}
+        $servers = @($audit.dns.servers |
+            Where-Object { $_ } | ForEach-Object { [string]$_ })
+        if ($servers.Count) { $net.dns_servers = $servers }
+        if ($audit.network_profile -in @('Private', 'Public')) {
+            $net.network_profile = [string]$audit.network_profile }
+        if ($null -ne $audit.nic.allow_turn_off) {
+            $net.nic_allow_turn_off = [bool]$audit.nic.allow_turn_off }
+        if ($net.Count) { $settings.network = $net }
+        if ($null -ne $audit.game_mode) {
+            $settings.gaming = @{ game_mode = [bool]$audit.game_mode } }
+    } catch { }
+    try {
+        $out = & powercfg.exe /getactivescheme 2>$null
+        if ($LASTEXITCODE -eq 0 -and
+            ($out -join "`n") -match '[0-9a-fA-F-]{36}') {
+            $guid = $Matches[0].ToLowerInvariant()
+            foreach ($name in $script:WTBridgePowerPlans.Keys) {
+                if ($script:WTBridgePowerPlans[$name] -eq $guid) {
+                    if (-not $settings.power) { $settings.power = @{} }
+                    $settings.power.plan = $name
+                }
+            }
+        }
+    } catch { }
+    $fast = Get-WTBridgeRegistryValue `
+        'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' `
+        'HiberbootEnabled'
+    if ($null -ne $fast) {
+        if (-not $settings.power) { $settings.power = @{} }
+        $settings.power.fast_startup = ([int]$fast -eq 1)
+    }
+    $dvr = Get-WTBridgeRegistryValue `
+        'HKCU:\System\GameConfigStore' 'GameDVR_Enabled'
+    if ($null -ne $dvr) {
+        if (-not $settings.gaming) { $settings.gaming = @{} }
+        $settings.gaming.disable_game_bar_capture = ([int]$dvr -eq 0)
+    }
+    $disabled = @()
+    try {
+        $disabled = @(Get-WTStartupEntries |
+            Where-Object { -not $_.Enabled } |
+            ForEach-Object { [string]$_.Name } |
+            Where-Object { $_ -and $_ -notmatch '[\\/:"]' })
+    } catch { }
+    return @{ ok = $true
+              state = @{ settings = $settings
+                         disabled_startup_names = $disabled
+                         sources = @('live settings (bridge)') }
+              message = 'Live settings read (read-only, redacted).' }
+}
+
+function Invoke-WTBridgeProfileApplyItem {
+    param($Req)
+    $id = [string]$Req.params.id
+    $after = $Req.params.after
+    $allowed = @('network.dns_servers', 'network.network_profile',
+        'network.nic_allow_turn_off', 'power.plan',
+        'power.fast_startup', 'gaming.game_mode',
+        'gaming.disable_game_bar_capture')
+    if ($id -notin $allowed) {
+        return @{ ok = $false
+            message = "Unknown profile setting '$id'. Nothing was changed." }
+    }
+    # Re-validate the value here; never trust the browser/Python alone.
+    switch ($id) {
+        'network.dns_servers' {
+            if ($after -ne 'automatic') {
+                $list = @($after | ForEach-Object { [string]$_ })
+                if ($list.Count -lt 1 -or $list.Count -gt 4 -or
+                    @($list | Where-Object {
+                        $_ -notmatch '^[0-9a-fA-F:.]+$' }).Count) {
+                    return @{ ok = $false
+                        message = 'DNS servers must be 1-4 IP addresses. Nothing was changed.' }
+                }
+                $after = $list
+            }
+        }
+        'network.network_profile' {
+            if ($after -notin @('Private', 'Public')) {
+                return @{ ok = $false
+                    message = 'Network profile must be Private or Public. Nothing was changed.' }
+            }
+        }
+        'power.plan' {
+            if (-not $script:WTBridgePowerPlans.ContainsKey([string]$after)) {
+                return @{ ok = $false
+                    message = 'Unknown power plan. Nothing was changed.' }
+            }
+        }
+        default {
+            if ($after -isnot [bool]) {
+                return @{ ok = $false
+                    message = "Profile setting '$id' must be true or false. Nothing was changed." }
+            }
+        }
+    }
+    # Capture before-state (journal first, before any mutation).
+    $iface = $null; $before = $null
+    switch ($id) {
+        'network.dns_servers' {
+            $iface = (Get-WTBridgeActiveAdapter).Name
+            $before = @((Get-DnsClientServerAddress `
+                -InterfaceAlias $iface -AddressFamily IPv4 `
+                -ErrorAction Stop).ServerAddresses)
+        }
+        'network.network_profile' {
+            $iface = (Get-WTBridgeActiveAdapter).Name
+            $before = [string](Get-NetConnectionProfile `
+                -InterfaceAlias $iface -ErrorAction Stop |
+                Select-Object -First 1).NetworkCategory
+        }
+        'network.nic_allow_turn_off' {
+            $iface = (Get-WTBridgeActiveAdapter).Name
+            $pm = Get-NetAdapterPowerManagement -Name $iface `
+                -ErrorAction Stop
+            $before = ConvertTo-WTNicAllowTurnOff `
+                $pm.AllowComputerToTurnOffDevice
+            if ($null -eq $before) {
+                return @{ ok = $false
+                    message = 'This adapter does not report a power-saving setting, so WinTune will not guess. Nothing was changed.' }
+            }
+        }
+        'power.plan' {
+            $out = & powercfg.exe /getactivescheme 2>$null
+            if (($out -join "`n") -match '[0-9a-fA-F-]{36}') {
+                $before = $Matches[0].ToLowerInvariant() }
+        }
+        'power.fast_startup' {
+            $before = Get-WTBridgeRegistryValue `
+                'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' `
+                'HiberbootEnabled'
+        }
+        'gaming.game_mode' {
+            $before = Get-WTBridgeRegistryValue `
+                'HKCU:\Software\Microsoft\GameBar' `
+                'AutoGameModeEnabled'
+        }
+        'gaming.disable_game_bar_capture' {
+            $before = @{
+                game_dvr = Get-WTBridgeRegistryValue `
+                    'HKCU:\System\GameConfigStore' 'GameDVR_Enabled'
+                app_capture = Get-WTBridgeRegistryValue `
+                    'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' `
+                    'AppCaptureEnabled'
+            }
+        }
+    }
+    $journalDir = Join-Path $root 'backups\profile-system'
+    if (-not (Test-Path $journalDir)) {
+        New-Item -ItemType Directory -Path $journalDir -Force |
+            Out-Null }
+    $journalPath = Join-Path $journalDir `
+        ("profile-system-{0}.json" -f `
+            (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $journal = [ordered]@{
+        id = $id; before = $before; after = $after
+        interface = $iface; applied = $false
+        time = (Get-Date).ToString('o')
+    }
+    $journal | ConvertTo-Json -Depth 5 |
+        Set-Content -Path $journalPath -Encoding UTF8
+    switch ($id) {
+        'network.dns_servers' {
+            if ($after -eq 'automatic') {
+                Set-DnsClientServerAddress -InterfaceAlias $iface `
+                    -ResetServerAddresses -ErrorAction Stop
+            } else {
+                Set-DnsClientServerAddress -InterfaceAlias $iface `
+                    -ServerAddresses $after -ErrorAction Stop
+                $now = @((Get-DnsClientServerAddress `
+                    -InterfaceAlias $iface -AddressFamily IPv4 `
+                    -ErrorAction Stop).ServerAddresses)
+                foreach ($server in $after) {
+                    if ($now -notcontains $server) {
+                        throw "DNS did not verify: $server not in re-read list." }
+                }
+            }
+            Clear-DnsClientCache -ErrorAction SilentlyContinue
+        }
+        'network.network_profile' {
+            Set-NetConnectionProfile -InterfaceAlias $iface `
+                -NetworkCategory $after -ErrorAction Stop
+            $now = [string](Get-NetConnectionProfile `
+                -InterfaceAlias $iface -ErrorAction Stop |
+                Select-Object -First 1).NetworkCategory
+            if ($now -ne $after) {
+                throw "Network profile did not verify (wanted $after, re-read $now)." }
+        }
+        'network.nic_allow_turn_off' {
+            Set-WTNicAllowTurnOff -Name $iface -Allow ([bool]$after)
+        }
+        'power.plan' {
+            $guid = $script:WTBridgePowerPlans[[string]$after]
+            & powercfg.exe /setactive $guid | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                throw "powercfg could not set the $after plan." }
+            $out = & powercfg.exe /getactivescheme 2>$null
+            if (($out -join "`n") -notmatch [regex]::Escape($guid)) {
+                throw 'Power plan did not verify after setting it.' }
+        }
+        'power.fast_startup' {
+            Set-WTBridgeRegistryValue `
+                'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' `
+                'HiberbootEnabled' $(if ($after) { 1 } else { 0 })
+        }
+        'gaming.game_mode' {
+            Set-WTBridgeRegistryValue `
+                'HKCU:\Software\Microsoft\GameBar' `
+                'AutoGameModeEnabled' $(if ($after) { 1 } else { 0 })
+        }
+        'gaming.disable_game_bar_capture' {
+            $value = if ($after) { 0 } else { 1 }
+            Set-WTBridgeRegistryValue `
+                'HKCU:\System\GameConfigStore' 'GameDVR_Enabled' $value
+            Set-WTBridgeRegistryValue `
+                'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' `
+                'AppCaptureEnabled' $value
+        }
+    }
+    $journal.applied = $true
+    $journal | ConvertTo-Json -Depth 5 |
+        Set-Content -Path $journalPath -Encoding UTF8
+    return @{ ok = $true; journal_path = $journalPath
+              undo_kind = 'profile-system'
+              message = "Done: $id applied and verified. Undo restores the previous setting from its journal." }
+}
+
+function Invoke-WTBridgeProfileUndoItem {
+    param($Req)
+    $id = [string]$Req.params.id
+    $journalPath = [string]$Req.params.journal_path
+    $allowedDir = [System.IO.Path]::GetFullPath(
+        (Join-Path $root 'backups\profile-system'))
+    if (-not $journalPath -or
+        -not [System.IO.Path]::GetFullPath($journalPath).StartsWith(
+            $allowedDir, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return @{ ok = $false
+            message = 'That is not a WinTune profile journal. Nothing was changed.' }
+    }
+    if (-not (Test-Path -LiteralPath $journalPath -PathType Leaf)) {
+        return @{ ok = $false
+            message = 'The profile journal for that setting is missing, so WinTune cannot prove the previous value. Nothing was changed; set it manually in Windows Settings if needed.' }
+    }
+    $journal = Get-Content -LiteralPath $journalPath -Raw |
+        ConvertFrom-Json
+    if ([string]$journal.id -ne $id) {
+        return @{ ok = $false
+            message = 'That journal belongs to a different setting. Nothing was changed.' }
+    }
+    if ($journal.applied -eq $false) {
+        return @{ ok = $true
+            message = 'That setting was never applied, so there is nothing to undo.' }
+    }
+    $iface = [string]$journal.interface
+    switch ($id) {
+        'network.dns_servers' {
+            $servers = @($journal.before |
+                Where-Object { $_ } | ForEach-Object { [string]$_ })
+            if ($servers.Count) {
+                Set-DnsClientServerAddress -InterfaceAlias $iface `
+                    -ServerAddresses $servers -ErrorAction Stop
+            } else {
+                Set-DnsClientServerAddress -InterfaceAlias $iface `
+                    -ResetServerAddresses -ErrorAction Stop
+            }
+            Clear-DnsClientCache -ErrorAction SilentlyContinue
+        }
+        'network.network_profile' {
+            Set-NetConnectionProfile -InterfaceAlias $iface `
+                -NetworkCategory ([string]$journal.before) `
+                -ErrorAction Stop
+        }
+        'network.nic_allow_turn_off' {
+            Set-WTNicAllowTurnOff -Name $iface `
+                -Allow ([bool]$journal.before)
+        }
+        'power.plan' {
+            if ($journal.before) {
+                & powercfg.exe /setactive ([string]$journal.before) |
+                    Out-Null
+                if ($LASTEXITCODE -ne 0) {
+                    throw 'powercfg could not restore the previous plan.' }
+            }
+        }
+        'power.fast_startup' {
+            Set-WTBridgeRegistryValue `
+                'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' `
+                'HiberbootEnabled' $journal.before
+        }
+        'gaming.game_mode' {
+            Set-WTBridgeRegistryValue `
+                'HKCU:\Software\Microsoft\GameBar' `
+                'AutoGameModeEnabled' $journal.before
+        }
+        'gaming.disable_game_bar_capture' {
+            Set-WTBridgeRegistryValue `
+                'HKCU:\System\GameConfigStore' 'GameDVR_Enabled' `
+                $journal.before.game_dvr
+            Set-WTBridgeRegistryValue `
+                'HKCU:\Software\Microsoft\Windows\CurrentVersion\GameDVR' `
+                'AppCaptureEnabled' $journal.before.app_capture
+        }
+        default {
+            return @{ ok = $false
+                message = "Unknown profile setting '$id'. Nothing was changed." }
+        }
+    }
+    return @{ ok = $true
+              message = "Undone: $id is back to its previous setting." }
+}
+
+function Invoke-WTBridgeProfile {
+    param($Req)
+    switch ([string]$Req.phase) {
+        'state' { return Get-WTBridgeProfileState }
+        'apply-item' { return Invoke-WTBridgeProfileApplyItem $Req }
+        'undo-item' { return Invoke-WTBridgeProfileUndoItem $Req }
+        default {
+            return @{ ok = $false
+                message = "Unknown profile phase '$($Req.phase)'. Nothing was changed." }
+        }
+    }
+}
+
 try {
     $result = switch ([string]$req.action) {
         'organise' { Invoke-WTBridgeOrganise $req }
@@ -519,6 +899,7 @@ try {
         'network' { Invoke-WTBridgeNetwork $req }
         'undo' { Invoke-WTBridgeUndo $req }
         'measure' { Invoke-WTBridgeMeasure $req }
+        'profile' { Invoke-WTBridgeProfile $req }
         default {
             @{ ok = $false
                message = "Unknown action '$($req.action)'. Nothing was changed." }

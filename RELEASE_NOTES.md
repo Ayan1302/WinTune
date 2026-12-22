@@ -1,4 +1,4 @@
-# WinTune v1.20.0 — measure, decide, apply with undo
+# WinTune v1.21.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -18,7 +18,8 @@ auto-uninstalled.
 - **Processes:** census by category, safe autostart reduction.
 - **Boot:** real boot-duration history, startup inventory, ranked trims.
 - **Declarative engine:** plan/diff, journal-first apply, crash rollback,
-  verified undo, drift detection. Performance budgets and redacted
+  verified undo, drift detection. Portable `wintune.json` profile
+  export/import for a new laptop. Performance budgets and redacted
   reports included.
 
 ## Quickstart
@@ -32,9 +33,30 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.20.0.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.21.0.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.21.0
+
+- **Declarative profile (`wintune.json`):** the dashboard gains a
+  **Profile tab**. Export your verified settings -- DNS, network
+  profile, adapter power saving, power/startup preferences,
+  organiser folder rules, and optionally your app list as winget
+  IDs -- to one readable, schema-versioned file. It is settings
+  only, redacted: no files, passwords, Wi-Fi names, usernames or
+  paths, and private/router DNS stays out unless you opt in. It
+  is not a clone of your PC. On a new laptop, import previews
+  the difference grouped by administrator permission; tick what
+  you want (Private profile and apps stay unticked by default),
+  Apply journals first and verifies, Undo restores settings and
+  preferences. Unknown keys in a hand-edited file are refused,
+  admin items are skipped calmly without permission rather than
+  half-applied, and winget app installs are honestly **not
+  undoable** behind an acknowledgement. Developers get
+  `python -m wintune_next declarative-profile
+  export|validate|plan|apply|undo`. See
+  `docs/declarative-profile.md` in the ZIP. 515 Python tests.
 
 ## What's new in v1.20.0
 

@@ -66,6 +66,19 @@ explicitly not an undo journal, and no Undo is offered. App
 updates are never batched into "Fix what's safe". See
 [app-updates.md](app-updates.md).
 
+**Declarative profile (v1.21.0) follows the same contract.**
+Export is read-only and redacted by construction (allowlisted
+settings only; no SSID, paths, usernames, or IPs beyond chosen
+DNS; private/router DNS opt-in). Import validates strictly
+(unknown keys refused), previews grouped by administrator
+permission, applies only ticked items journal-first with
+verified read-back, and undoes from the journal. Private
+network profile and winget app installs stay unticked by
+default; app installs are **not undoable** (same honest
+exception as app updates) and need an explicit
+acknowledgement. A profile is not a PC clone. See
+[declarative-profile.md](declarative-profile.md).
+
 **Battery + Wi-Fi checks (v1.20.0) are read-only measurement.**
 Battery health reads CIM/`powercfg` capacities (serial numbers
 never collected) and never edits power plans or charge limits;

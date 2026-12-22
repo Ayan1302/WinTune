@@ -117,6 +117,27 @@ can change anything: no power-plan edits, no Wi-Fi
 connect/disconnect, no profile changes. Details:
 [battery-wifi.md](battery-wifi.md).
 
+## Declarative profile (v1.21.0)
+
+One bridge action, four phases: `profile`/`export` (read-only;
+returns the redacted `wintune.json` text for download, with
+included/left-out lists; app list and private DNS are explicit
+opt-ins), `profile`/`plan` (strict schema validation, diff vs
+this PC grouped by administrator permission, plan stored
+server-side single-use -- the browser cannot tamper with items
+between preview and apply), `profile`/`apply` (ticked items
+only; journal in `backups/profile/` written first, each system
+setting journalled in `backups/profile-system/` and verified;
+admin items are skipped calmly when the session is not
+elevated, never half-applied; winget app installs need the
+not-undoable acknowledgement), and `profile`/`undo` (journal
+must live under `backups/profile/`). The PowerShell side
+re-validates setting IDs/values and its live-state read returns
+settings values only -- no SSID, gateway, interface name,
+username or path. Request bodies are capped at 256 KB (the
+profile file limit). Details:
+[declarative-profile.md](declarative-profile.md).
+
 Open `dashboard.html` / `WinTune-Results.html` as a plain file
 instead (demo data, drag-drop, GitHub Pages) and there are **no
 buttons** — the page can change nothing, and cards offer the

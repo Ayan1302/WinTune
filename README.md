@@ -8,29 +8,30 @@
 [![Stars](https://img.shields.io/github/stars/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/commits/main)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)](https://github.com/Ayan1302/WinTune/releases)
-[![Tests: 479](https://img.shields.io/badge/tests-479%20passing-brightgreen)](tests/)
+[![Tests: 515](https://img.shields.io/badge/tests-515%20passing-brightgreen)](tests/)
 
 ![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
 
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.20.0** · **MIT licence** · **479 Python tests** · **CI green**
+> **v1.21.0** · **MIT licence** · **515 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
 >
 > The repo (`Ayan1302/WinTune`) is **public** — no account needed.
 >
-> **Honest version status:** the code in this repo is **v1.20.0**;
+> **Honest version status:** the code in this repo is **v1.21.0**;
 > the latest **published release is v1.10.0** (the first with
-> `WinTune.exe`, tested on the author's laptop). The v1.11–v1.20
+> `WinTune.exe`, tested on the author's laptop). The v1.11–v1.21
 > features below (fix catalogue, dashboard buttons, Fix what's
 > safe, new design, history + drift watch, guided first run,
-> app updates audit, battery health + Wi-Fi placement) are in this
+> app updates audit, battery health + Wi-Fi placement,
+> declarative profile) are in this
 > code and in
 > the ZIP/`WinTune.bat` path, and reach the downloadable exe when
-> v1.20.0 is tagged and
+> v1.21.0 is tagged and
 > published. The Latest-release badge above always shows what is
 > actually downloadable.
 >
@@ -110,7 +111,8 @@ repo, and verify the checksum first. Calm walkthrough:
 
 > Note the version honesty above: the published exe is v1.10.0
 > today. For the newest dashboard (buttons, Fix what's safe, new
-> design, history, guided first run, app updates) before v1.20.0 is published, use the ZIP path below.
+> design, history, guided first run, app updates, battery/Wi-Fi,
+> declarative profile) before v1.21.0 is published, use the ZIP path below.
 
 ### ZIP path (newest code, needs Python)
 
@@ -126,8 +128,21 @@ You need Windows and Python 3.10+ from
    it never installs anything silently. A SmartScreen warning for a
    downloaded `.bat` is handled the same calm way as the exe.
 
-### What the dashboard gives you (v1.20.0)
+### What the dashboard gives you (v1.21.0)
 
+- **Declarative profile** (v1.21.0): the **Profile** tab exports
+  your verified settings (DNS / network profile / adapter, power
+  & startup preferences, organiser folder rules, optional winget
+  app list) to one schema-versioned, human-readable
+  `wintune.json` -- settings only, redacted (no files, passwords,
+  Wi-Fi names, usernames or paths; private/router DNS left out
+  unless opted in). Import on a new laptop previews the diff
+  grouped by administrator permission, applies only ticked items
+  journal-first with Undo, and refuses unknown keys outright.
+  Private profile and app installs stay unticked by default;
+  app installs are honestly **not undoable**. Plain-file mode
+  degrades to copy-commands. Details:
+  [docs/declarative-profile.md](docs/declarative-profile.md).
 - **Battery health + Wi-Fi placement** (v1.20.0): the **Battery**
   tab shows wear honestly -- design vs full-charge capacity
   (health % / wear %), cycle count when the firmware reports it,
@@ -251,7 +266,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 479 tests
+python -m unittest discover -s tests -v    # 515 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -390,12 +405,12 @@ mid-apply leaves a journal, not a mystery.
 | **Relocation** (`lib/Relocate.ps1`, `relocate-plan`) | Move a heavy folder off the Desktop: dry-run, journal-first, verified, shortcut left behind, undo — cross-drive from the dashboard only after size/free-space
   preview + acknowledgement tick; command still needs
   `-AllowCrossDrive` | ✅ Hardware-verified (141.7 GB folder moved + verified, undo journalled); specific calm refusal reasons |
-| **Boot + startup** (`lib/Boot.ps1`, `boot-audit`) | Real boot durations + named degradation culprits from Diagnostics-Performance, Fast Startup reported (never flipped), startup inventory with protected/caution/disable/delay verdicts, journal-first autostart apply with undo — services never touched | ✅ Hardware-verified on the author's laptop |
-| **Declarative** (`lib/Declarative.ps1`, `declarative.py`) | Desired state as code: plan/diff, journal-first apply, verified undo, drift severity | ✅ Implemented |
+| **Boot + startup** (`lib/Boot.ps1`, `boot-audit`) | Real boot durations + named degradation culprits from Diagnostics-Performance, Fast Startup reported (flipped only by an explicit, journalled profile import), startup inventory with protected/caution/disable/delay verdicts, journal-first autostart apply with undo — services never touched | ✅ Hardware-verified on the author's laptop |
+| **Declarative** (`lib/Declarative.ps1`, `declarative.py`, `declarative_profile.py`) | Desired state as code: plan/diff, journal-first apply, verified undo, drift severity; portable `wintune.json` profile export/import for a new laptop (strict schema, redacted, admin-grouped preview) | ✅ Implemented (v1.21.0 profile) |
 | **Budgets** (`wintune_next/budgets.py`) | Performance SLOs (boot, idle RAM/CPU, jitter, bufferbloat…) with breach attribution | ✅ Implemented |
 | **Bundle / bootstrap** (`lib/Bootstrap.ps1`, `bundle.py`) | Reproducibility bundle (config + winget apps + settings); fresh-install bootstrap, dry-run default | ✅ Implemented |
 | **Launcher + dashboard** (`WinTune.bat`, `WinTune.ps1`, `dashboard.html`, `actions.ps1`) | Double-click: read-only checks run, pre-loaded dashboard opens. Short summary, calm cards, fix catalogue, Preview/Apply/Undo buttons via local bridge, Fix what's safe with before/after proof, actions menu (organise/duplicates/relocate). Manual drop-in still works; parsed entirely in your browser, offline, nothing uploaded | ✅ v1.14 editorial design; buttons/Fix-what's-safe hardware-tested via `.bat`; demo data labelled synthetic |
-| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | ✅ Published in v1.10.0 and tested on the author's laptop; v1.20.0 exe pending tag/publish |
+| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | ✅ Published in v1.10.0 and tested on the author's laptop; v1.21.0 exe pending tag/publish |
 
 Two layers, deliberately: a **Python core** (`wintune_next/`,
 stdlib-only, cross-platform, unit-tested) for statistics and planning,
@@ -432,7 +447,7 @@ Full text: [docs/safety.md](docs/safety.md).
 ## Honest limitations
 
 - **Published exe lags the code.** v1.10.0 is the downloadable exe;
-  v1.11–v1.20 features are code/ZIP-path until v1.20.0 is tagged,
+  v1.11–v1.21 features are code/ZIP-path until v1.21.0 is tagged,
   built by CD, tested from the draft, and published. The exe is
   also **unsigned**, so SmartScreen warns — code signing is a future
   paid step, not hidden.
@@ -440,7 +455,7 @@ Full text: [docs/safety.md](docs/safety.md).
   hardware-verified on the author's laptop (network fixes applied
   with journals, 2,316 Downloads files organised, duplicates
   scanned, 141.7 GB relocated, boot history read) and run in CI
-  (PSScriptAnalyzer + Pester on Windows, 479 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 515 Python tests on Linux).
   Other machines, drivers and Windows builds will teach new lessons;
   read-only collectors and previews come first for a reason.
 - **ICMP is a proxy** for UDP game traffic. Comparisons (idle vs loaded,
@@ -458,15 +473,15 @@ Full text: [docs/safety.md](docs/safety.md).
 
 Short version (full critique in [IDEAS.md](IDEAS.md)):
 
-- Tag/publish v1.20.0 so the downloadable exe matches this README,
+- Tag/publish v1.21.0 so the downloadable exe matches this README,
   then first non-author users and fix what reality teaches.
 - Before/after proof shared as redacted reports. (History + drift
   watch — "your DNS changed back", grade trend — shipped in
   v1.17.0.)
 - Code signing (kills the SmartScreen warning), then Winget /
   Microsoft Store listing and auto-update checks.
-- Router SQM helper per model; declarative profile polish
-  (`wintune.json` new-laptop setup, verified).
+- Router SQM helper per model. (Declarative profile
+  `wintune.json` new-laptop setup shipped in v1.21.0.)
 - Honest idle-footprint benchmarks vs clean Windows vs Linux —
   earning the comparison, not claiming it.
 

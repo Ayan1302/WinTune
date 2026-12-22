@@ -1,5 +1,12 @@
 # Example configs
 
+> Looking for the portable **profile** instead? 
+> [`profile-wintune.json`](profile-wintune.json) is an exported
+> declarative profile (schema-versioned, settings only) for a new
+> laptop -- see [docs/declarative-profile.md](../docs/declarative-profile.md).
+> The three files below are the older *config* format; a legacy
+> config is still understood on profile import, with a warning.
+
 Three complete, schema-valid `wintune.json` starting points. Copy one,
 edit the patterns/app names to match your machine, validate, then preview
 before applying anything:
