@@ -14,7 +14,8 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from wintune_next.bridge import (
-    ACTIONS, Bridge, BridgeError, calm_error,
+    ACTIONS, Bridge, BridgeError, CLIENT_DISCONNECT_ERRORS,
+    QuietThreadingHTTPServer, calm_error,
     elevated_relaunch_command, make_handler, normalise_result,
     validate_journal_path, validate_params, validate_target_path)
 
@@ -579,6 +580,54 @@ class TestCrossDriveRelocate(unittest.TestCase):
             self.assertIn(needle, DASHBOARD)
         self.assertNotIn("Cross-drive copies are refused by "
                          "default", DASHBOARD)
+
+
+class ClientDisconnectTests(unittest.TestCase):
+    """Tab closed/refreshed mid-response must not traceback."""
+
+    def _handler(self):
+        bridge = Bridge(Path(tempfile.mkdtemp()), "<html></html>",
+                        executor=lambda req: {"ok": True})
+        handler = object.__new__(make_handler(bridge))
+        handler.close_connection = False
+        return handler
+
+    def test_send_swallows_disconnect_errors(self):
+        for exc in (ConnectionAbortedError(10053, "aborted"),
+                    BrokenPipeError(32, "broken pipe"),
+                    ConnectionResetError(10054, "reset")):
+            handler = self._handler()
+            def boom(*a, _exc=exc):
+                raise _exc
+            handler.send_response = boom
+            handler._send(200, b"{}", "application/json")  # no raise
+            self.assertTrue(handler.close_connection)
+
+    def test_wfile_write_disconnect_swallowed(self):
+        handler = self._handler()
+        handler.send_response = lambda *a: None
+        handler.send_header = lambda *a: None
+        handler.end_headers = lambda: None
+        class DeadSocket:
+            def write(self, body):
+                raise ConnectionAbortedError(10053, "aborted")
+        handler.wfile = DeadSocket()
+        handler._json(200, {"ok": True})  # no raise
+        self.assertTrue(handler.close_connection)
+
+    def test_server_handle_error_quiet_on_disconnect(self):
+        server = object.__new__(QuietThreadingHTTPServer)
+        try:
+            raise ConnectionAbortedError(10053, "aborted")
+        except ConnectionAbortedError:
+            server.handle_error(None, ("127.0.0.1", 1))  # no raise
+
+    def test_disconnect_tuple_covers_windows_abort(self):
+        self.assertIn(ConnectionAbortedError,
+                      CLIENT_DISCONNECT_ERRORS)
+        self.assertIn(BrokenPipeError, CLIENT_DISCONNECT_ERRORS)
+        self.assertIn(ConnectionResetError,
+                      CLIENT_DISCONNECT_ERRORS)
 
 
 if __name__ == "__main__":

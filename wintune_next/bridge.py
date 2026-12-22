@@ -1853,6 +1853,24 @@ class Bridge:
                 > self.idle_timeout)
 
 
+CLIENT_DISCONNECT_ERRORS = (ConnectionAbortedError, BrokenPipeError,
+                            ConnectionResetError)
+
+
+class QuietThreadingHTTPServer(ThreadingHTTPServer):
+    """Threading server that stays calm when a tab goes away.
+
+    Closing or refreshing the dashboard mid-response aborts the
+    socket (WinError 10053 on Windows). That is normal user
+    behaviour, not an error worth a traceback in the console.
+    """
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], CLIENT_DISCONNECT_ERRORS):
+            return  # browser tab closed/refreshed; nothing to report
+        super().handle_error(request, client_address)
+
+
 def make_handler(bridge: Bridge):
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -1862,14 +1880,19 @@ def make_handler(bridge: Bridge):
 
         def _send(self, status: int, body: bytes,
                   content_type: str) -> None:
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
-            # No CORS headers, ever: cross-origin pages get nothing.
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                # No CORS headers, ever: cross-origin pages get nothing.
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(body)
+            except CLIENT_DISCONNECT_ERRORS:
+                # Tab closed/refreshed mid-response. The action (if
+                # any) already ran journal-first; just stop quietly.
+                self.close_connection = True
 
         def _json(self, status: int, obj: dict) -> None:
             self._send(status, json.dumps(obj).encode("utf-8"),
@@ -1896,6 +1919,8 @@ def make_handler(bridge: Bridge):
                                      "message": "Not found."})
             except BridgeError as exc:
                 self._json(exc.status, exc.payload())
+            except CLIENT_DISCONNECT_ERRORS:
+                self.close_connection = True
 
         def do_POST(self):
             try:
@@ -1919,6 +1944,8 @@ def make_handler(bridge: Bridge):
             except (ValueError, UnicodeDecodeError):
                 self._json(400, {"ok": False,
                                  "message": "Invalid request."})
+            except CLIENT_DISCONNECT_ERRORS:
+                self.close_connection = True
 
         def do_OPTIONS(self):
             # CORS preflight from any other site: refuse, no headers.
@@ -1950,7 +1977,8 @@ def serve_bridge(work_dir: Path, dashboard_html: str,
                     idle_timeout=idle_timeout, elevated=elevated,
                     relaunch_elevated=relaunch)
     bridge._instance_lock = instance
-    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(bridge))
+    server = QuietThreadingHTTPServer(("127.0.0.1", 0),
+                                      make_handler(bridge))
     bridge.port = server.server_address[1]
     url = f"http://127.0.0.1:{bridge.port}/"
     print(f"Dashboard with action buttons: {url}")

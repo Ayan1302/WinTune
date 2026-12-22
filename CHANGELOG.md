@@ -7,6 +7,12 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.22.2] - 2026-12-22
+
+### Fixed
+
+- Dashboard bridge no longer prints a ConnectionAbortedError traceback when the browser tab is closed or refreshed mid-response; disconnects are handled quietly.
+
 ## [1.22.1] - 2026-12-22
 
 ### Fixed
