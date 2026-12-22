@@ -55,6 +55,32 @@ class RelocateTests(unittest.TestCase):
                                        allow_cross_drive=True)
             self.assertFalse(plan["ok"], (source, parent))
 
+    def test_leaf_protected_folder_refused_both_sides(self):
+        # v1.24.2 CI: destination parent IS the protected folder
+        # (leaf segment), not merely inside one. The PowerShell
+        # twin used a trailing "\." dummy that the path
+        # normaliser drops, un-checking the leaf.
+        for source, parent in [
+                (r"D:\Desktop\archive", r"D:\node_modules"),
+                (r"D:\node_modules", r"D:\Archive"),
+                (r"D:\SteamLibrary", r"D:\Archive")]:
+            plan = validate_relocation(source, parent)
+            self.assertFalse(plan["ok"], (source, parent))
+        for name in ("Relocate.ps1", "MergeFolders.ps1"):
+            ps = (ROOT / "lib" / name).read_text(encoding="utf-8")
+            self.assertNotIn('\\."', ps, name)
+            self.assertIn("wintune-leaf-check", ps, name)
+
+    def test_merge_console_format_parenthesised(self):
+        # "a {0}" + "b {1}" -f x, y formats only the second
+        # string in PowerShell (-f binds tighter than +), leaving
+        # literal {0} {1} in merge console output (v1.24.2).
+        ps = (ROOT / "lib" / "MergeFolders.ps1").read_text(
+            encoding="utf-8")
+        self.assertIn('(("  move {0} file(s)', ps)
+        self.assertIn('(("Merged and verified: {0}', ps)
+        self.assertIn('(("Undone: {0}', ps)
+
     def test_drive_root_and_missing_source_refused(self):
         self.assertFalse(validate_relocation("D:\\", r"D:\Archive")["ok"])
         self.assertFalse(validate_relocation(

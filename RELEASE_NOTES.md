@@ -1,4 +1,4 @@
-# WinTune v1.24.1 — measure, decide, apply with undo
+# WinTune v1.24.2 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -35,9 +35,19 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.24.1.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.24.2.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.24.2
+
+- **Protected-folder leaf check:** relocating/merging INTO a
+  protected folder itself (e.g. destination parent
+  `D:\node_modules`) is refused again -- a trailing "." dummy
+  segment was being dropped by path normalisation, un-checking
+  the leaf. Merge console counts now print instead of literal
+  `{0}`/`{1}` placeholders. Duplicate-scan CI fixture isolation
+  fixed. 647 Python tests.
 
 ## What's new in v1.24.1
 

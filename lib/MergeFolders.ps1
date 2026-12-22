@@ -173,7 +173,7 @@ function Get-WTMergePlan {
         if (-not $leaf -or $leaf -match '^[A-Za-z]:$') {
             & $addRefusal 'drive_root' `
                 "Source '$src' is a drive root or empty."
-        } elseif ((Test-WTPathInSystemOrAppFolder "$src\.") -or
+        } elseif ((Test-WTPathInSystemOrAppFolder "$src\wintune-leaf-check") -or
                 (Test-WTProtectedUserPath $src)) {
             & $addRefusal 'source_protected' `
                 "Source is (or is inside) a system/app/game folder, AppData/.ssh, the profile root, or a known-folder root: $src"
@@ -196,7 +196,7 @@ function Get-WTMergePlan {
     if (-not $destLeaf -or $destLeaf -match '^[A-Za-z]:$') {
         & $addRefusal 'drive_root' `
             "Destination '$Destination' is a drive root or empty."
-    } elseif ((Test-WTPathInSystemOrAppFolder "$dest\.") -or
+    } elseif ((Test-WTPathInSystemOrAppFolder "$dest\wintune-leaf-check") -or
             (Test-WTProtectedUserPath $dest)) {
         & $addRefusal 'destination_protected' `
             "Destination is (or is inside) a system/app/game folder, AppData/.ssh, the profile root, or a known-folder root: $dest"
@@ -509,9 +509,9 @@ function Invoke-WTMergePlan {
     $skips = @($entries | Where-Object { $_.action -eq 'skip' })
     Write-Host ("Merge: {0} folder(s) -> {1}" -f `
         @($Plan.sources).Count, $Plan.destination)
-    Write-Host ("  move {0} file(s); {1} renamed to keep both; " +
+    Write-Host (("  move {0} file(s); {1} renamed to keep both; " +
         "{2} exact duplicate(s) kept aside in quarantine; " +
-        "{3} skipped (stay where they are)." -f `
+        "{3} skipped (stay where they are).") -f `
         $moves.Count, @($moves | Where-Object { $_.renamed }).Count,
         $dups.Count, $skips.Count)
     foreach ($entry in @($entries | Select-Object -First 20)) {
@@ -737,9 +737,9 @@ function Invoke-WTMergePlan {
     $journal.removed_directories = @($removed)
     $journal.status = 'applied'
     Write-WTMergeJournal -Journal $journal -Path $journalPath
-    Write-Host ("Merged and verified: {0} file(s) moved, {1} " +
+    Write-Host (("Merged and verified: {0} file(s) moved, {1} " +
         "duplicate(s) kept aside, {2} skipped, {3} empty " +
-        "folder(s) removed." -f $moves.Count, $dups.Count,
+        "folder(s) removed.") -f $moves.Count, $dups.Count,
         $skips.Count, $removed.Count) -ForegroundColor Green
     Write-Host "Journal: $journalPath"
     Write-Host 'Undo everything with:'
@@ -912,8 +912,8 @@ function Undo-WTMergeFolders {
     }
     $journal.status = 'undone'
     Write-WTMergeJournal -Journal $journal -Path $JournalPath
-    Write-Host ("Undone: {0} file(s) back in their original " +
-        'folders.' -f $restored) -ForegroundColor Green
+    Write-Host (("Undone: {0} file(s) back in their original " +
+        'folders.') -f $restored) -ForegroundColor Green
     return [pscustomobject]@{
         undone = $true; restored = $restored
         journal_path = $JournalPath

@@ -160,7 +160,11 @@ Describe 'Get-WTDuplicateScan + plan on planted files' {
 
 Describe 'v1.4.1 regression: Organised tree actually scanned' {
     BeforeAll {
-        $script:Downloads = Join-Path $script:TestRoot 'Downloads'
+        # Own tree (Downloads2): the shared TestRoot is NOT reset
+        # between Describes like Pester's TestDrive was, so reusing
+        # 'Downloads' merged this scan with the planted-files scan
+        # above (5-file group, v1.24.1 CI failure).
+        $script:Downloads = Join-Path $script:TestRoot 'Downloads2'
         $script:Organised = Join-Path $script:Downloads 'Organised'
         New-TestFile (Join-Path $script:Organised `
             'PDFs\2023\lecture.pdf') (2MB) 65

@@ -175,12 +175,15 @@ function Get-WTRelocatePlan {
     }
     # System/app/game folders are never relocated, and nothing is
     # relocated INTO them. The trailing dummy segment makes the
-    # folder-segment check include the leaf itself.
-    if ($leaf -and ((Test-WTPathInSystemOrAppFolder "$src\.") -or
+    # folder-segment check include the leaf itself. A named
+    # placeholder segment, not "." -- the path normaliser drops
+    # "." segments, which silently un-checked the leaf (v1.24.2:
+    # destination parent D:\node_modules was allowed).
+    if ($leaf -and ((Test-WTPathInSystemOrAppFolder "$src\wintune-leaf-check") -or
             (Test-WTProtectedUserPath $src))) {
         & $addRefusal 'source_protected' "Source is (or is inside) a system/app/game folder, AppData/.ssh, the profile root, or a known-folder root: $src"
     }
-    if ((Test-WTPathInSystemOrAppFolder "$parent\.") -or
+    if ((Test-WTPathInSystemOrAppFolder "$parent\wintune-leaf-check") -or
             (Test-WTProtectedUserPath $destination)) {
         & $addRefusal 'destination_protected' "Destination is (or is inside) a system/app/game folder, AppData/.ssh, the profile root, or a known-folder root: $destination"
     }

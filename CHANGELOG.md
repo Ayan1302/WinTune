@@ -7,6 +7,26 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.24.2] - 2026-12-22
+
+### Fixed
+
+- **Protected leaf folder allowed as destination parent:**
+  `Get-WTRelocatePlan` (and merge) appended a trailing `\.` dummy
+  so the folder-segment check included the leaf, but the v1.24.0
+  path normaliser drops `.` segments -- so a destination parent
+  that IS a protected folder (`D:\node_modules`) passed. Dummy is
+  now a named placeholder segment; Python parity + static guards
+  added. CI evidence: Pester 165 passed / 2 failed on dc92ecc.
+- **Merge console literal `{0}`/`{1}`:** `"a {0}" + "b {1}" -f x, y`
+  formats only the second string in PowerShell; concatenation is
+  now parenthesised at all three merge Write-Host sites.
+- **Duplicate-scan fixture isolation:** the v1.4.1 regression
+  Describe reused the shared TestRoot `Downloads` tree planted by
+  the earlier Describe (TestDrive used to reset per Describe),
+  merging scans into a 5-file group. It now uses `Downloads2`.
+  647 Python tests pass.
+
 ## [1.24.1] - 2026-12-22
 
 ### Fixed
