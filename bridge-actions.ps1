@@ -212,46 +212,157 @@ function Invoke-WTBridgeRelocate {
     param($Req)
     $source = [string]$Req.params.source
     $destParent = [string]$Req.params.destination_parent
-    # Validate first so a refusal reaches the dashboard as a
-    # specific calm reason (v1.12.2), not a generic failure.
-    # Move-WTFolder re-validates before any apply regardless.
-    $check = Get-WTRelocatePlan -Source $source `
-        -DestinationParent $destParent -LeaveShortcut
-    if (-not $check.ok) {
-        $details = @($check.refusal_details | ForEach-Object {
-            @{ code = [string]$_.code; message = [string]$_.message
-               calm = [string]$_.calm
-               suggestion = [string]$_.suggestion } })
-        $why = ($details | ForEach-Object {
-            "$($_.calm) $($_.suggestion)" }) -join ' '
-        return @{ ok = $false; error_code = 'relocate_refused'
-                  refusals = $details
-                  message = "WinTune will not move this folder. $why Nothing was moved."
-                  details = (@($check.refusals) -join ' ') }
-    }
     if ($Req.phase -eq 'plan') {
-        # Dry-run: validates + measures, moves nothing.
-        $dry = Move-WTFolder -Source $source `
-            -DestinationParent $destParent -LeaveShortcut
+        # Cross-drive is previewable from the dashboard (v1.15.0):
+        # validate WITH -AllowCrossDrive so the user sees the real
+        # plan (size/count/free space) plus strong warnings, and
+        # Apply stays locked behind the acknowledgement checkbox.
+        # Every other refusal still surfaces specific + calm.
+        $check = Get-WTRelocatePlan -Source $source `
+            -DestinationParent $destParent -LeaveShortcut `
+            -AllowCrossDrive
+        if (-not $check.ok) {
+            return Send-WTBridgeRelocateRefusal $check
+        }
+        try {
+            # Dry-run: validates + measures + free-space check,
+            # moves nothing.
+            $dry = Move-WTFolder -Source $source `
+                -DestinationParent $destParent -LeaveShortcut `
+                -AllowCrossDrive
+        } catch {
+            return ConvertTo-WTBridgeRelocateFailure `
+                ([string]$_.Exception.Message) $null
+        }
+        $cross = [bool]$dry.plan.cross_drive
+        $totalBytes = [long]$dry.stats.total_bytes
+        $freeBytes = $dry.destination_free_bytes
+        $sizeGb = [math]::Round($totalBytes / 1GB, 2)
+        $freeGb = if ($null -ne $freeBytes) {
+            [math]::Round([long]$freeBytes / 1GB, 2) } else { $null }
+        $message = if ($cross) {
+            ("Preview only -- nothing has moved. This move copies " +
+             "every byte: $($dry.stats.file_count) file(s), " +
+             "$sizeGb GB, from $source to " +
+             "$($dry.plan.destination)" +
+             $(if ($null -ne $freeGb) {
+                 " (destination drive has $freeGb GB free)" }
+               else { '' }) +
+             ". It can take a long time for a big folder. Close " +
+             "the game/app and launcher using it first; a launcher " +
+             "may need relinking afterwards. A shortcut is left " +
+             "where the folder was, the copy is verified, and Undo " +
+             "copies it back (also a long copy). Tick the " +
+             "understanding box below to unlock Apply.")
+        } else {
+            'Preview only -- nothing has moved. Apply moves the whole folder, leaves a shortcut where it was, verifies, and offers Undo. Close apps using files inside it first; project files with absolute paths may need relinking.'
+        }
         return @{ ok = $true
                   summary = @{
                       count = $dry.stats.file_count
                       total_mb = [math]::Round(
-                          [double]$dry.stats.total_bytes / 1MB, 1)
+                          [double]$totalBytes / 1MB, 1)
+                      total_bytes = $totalBytes
+                      total_gb = $sizeGb
                       destination = [string]$dry.plan.destination
+                      destination_free_bytes = $freeBytes
+                      destination_free_gb = $freeGb
+                      source = $source
+                      cross_drive = $cross
+                      requires_acknowledgement = $cross
+                      warnings = @($dry.plan.warnings)
                       label = $source
                       preview = @(@{ from = $source
                                      to = [string]$dry.plan.destination })
                       more = 0 }
                   plan = @{ source = $source
-                            destination_parent = $destParent }
-                  message = 'Preview only -- nothing has moved. Apply moves the whole folder, leaves a shortcut where it was, verifies, and offers Undo. Close apps using files inside it first; project files with absolute paths may need relinking.' }
+                            destination_parent = $destParent
+                            allow_cross_drive = $cross
+                            total_bytes = $totalBytes
+                            file_count = $dry.stats.file_count }
+                  message = $message }
     }
-    $result = Move-WTFolder -Source $source `
-        -DestinationParent $destParent -LeaveShortcut -Apply
+    # Apply: only the server-side stored plan decides whether
+    # cross-drive was previewed/acknowledged; re-validate paths,
+    # protected folders and free space before anything moves.
+    $allowCross = [bool]$Req.plan.allow_cross_drive
+    $check = Get-WTRelocatePlan -Source $source `
+        -DestinationParent $destParent -LeaveShortcut `
+        -AllowCrossDrive:$allowCross
+    if (-not $check.ok) {
+        return Send-WTBridgeRelocateRefusal $check
+    }
+    $journalDir = Join-Path $root 'backups\relocate'
+    $started = Get-Date
+    try {
+        $result = Move-WTFolder -Source $source `
+            -DestinationParent $destParent -LeaveShortcut `
+            -AllowCrossDrive:$allowCross -Apply
+    } catch {
+        $journalPath = $null
+        if (Test-Path -LiteralPath $journalDir) {
+            $newest = Get-ChildItem -LiteralPath $journalDir `
+                -Filter 'relocate-*.json' -ErrorAction SilentlyContinue |
+                Where-Object { $_.LastWriteTime -ge $started.AddSeconds(-2) } |
+                Sort-Object LastWriteTime -Descending |
+                Select-Object -First 1
+            if ($newest) { $journalPath = $newest.FullName }
+        }
+        return ConvertTo-WTBridgeRelocateFailure `
+            ([string]$_.Exception.Message) $journalPath
+    }
+    $cross = [bool]$result.plan.cross_drive
     return @{ ok = $true; journal_path = $result.journal_path
               undo_kind = 'relocate'
-              message = 'Done: folder moved and verified, shortcut left behind. Undo moves it back.' }
+              cross_drive = $cross
+              total_bytes = [long]$result.stats.total_bytes
+              source = $source
+              destination = [string]$result.plan.destination
+              message = if ($cross) {
+                  'Done: folder copied to the other drive and verified, shortcut left behind. Undo copies every byte back, so it can also take a long time.'
+              } else {
+                  'Done: folder moved and verified, shortcut left behind. Undo moves it back.' } }
+}
+
+function Send-WTBridgeRelocateRefusal {
+    param($Check)
+    $details = @($Check.refusal_details | ForEach-Object {
+        @{ code = [string]$_.code; message = [string]$_.message
+           calm = [string]$_.calm
+           suggestion = [string]$_.suggestion } })
+    $why = ($details | ForEach-Object {
+        "$($_.calm) $($_.suggestion)" }) -join ' '
+    $code = if (@($details | Where-Object {
+            $_.code -eq 'insufficient_space' }).Count) {
+        'insufficient_space' } else { 'relocate_refused' }
+    return @{ ok = $false; error_code = $code
+              refusals = $details
+              message = "WinTune will not move this folder. $why Nothing was moved."
+              details = (@($Check.refusals) -join ' ') }
+}
+
+function ConvertTo-WTBridgeRelocateFailure {
+    <# Calm failure/partial state: never auto-delete, journal named. #>
+    param([string]$Raw, [string]$JournalPath)
+    if ($Raw -match '(?i)not enough free space') {
+        return @{ ok = $false; error_code = 'insufficient_space'
+                  journal_path = $JournalPath
+                  message = 'Not enough free space on the destination drive for this folder, so WinTune did not start (or finish) the copy. Nothing was auto-deleted. Free up space on that drive yourself, or choose a destination drive with more room, then preview again.'
+                  details = $Raw }
+    }
+    $journalNote = if ($JournalPath) {
+        " The journal records the exact state: $JournalPath."
+    } else { '' }
+    return @{ ok = $false; error_code = 'relocate_failed'
+              journal_path = $JournalPath
+              message = ("The move did not finish cleanly, so treat " +
+                  "both locations with care: the original may still " +
+                  "be intact and a partial copy may exist at the " +
+                  "destination. Nothing was auto-deleted.$journalNote " +
+                  "Check both folders before retrying or deleting " +
+                  "anything yourself; close apps using the folder " +
+                  "first.")
+              details = $Raw }
 }
 
 function Invoke-WTBridgeNetwork {
@@ -384,8 +495,20 @@ function Invoke-WTBridgeUndo {
                 message = "Unknown undo type '$kind'. Nothing was changed." }
         }
     }
-    return @{ ok = $true
-              message = 'Undone: everything is back where it started.' }
+    $cross = $false
+    if ($kind -eq 'relocate') {
+        try {
+            $j = Get-Content -LiteralPath $journal -Raw |
+                ConvertFrom-Json
+            $cross = [bool]($j.PSObject.Properties['same_drive'] -and
+                -not $j.same_drive)
+        } catch { }
+    }
+    return @{ ok = $true; cross_drive = $cross
+              message = if ($cross) {
+                  'Undone: folder copied back to its original drive and the shortcut removed.'
+              } else {
+                  'Undone: everything is back where it started.' } }
 }
 
 try {

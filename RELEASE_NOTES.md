@@ -1,4 +1,4 @@
-# WinTune v1.14.1 — measure, decide, apply with undo
+# WinTune v1.15.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -32,9 +32,21 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.14.1.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.15.0.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.15.0
+
+- **Cross-drive relocate from the dashboard:** moving a heavy
+  folder to another drive (e.g. a 66 GB game folder C: -> D:) now
+  previews size/file count and destination free space, refuses
+  calmly if space is insufficient, and unlocks Apply only after
+  ticking "I understand this copies every byte and can take a
+  long time" plus a confirm restating size/destination. Progress
+  is shown while copying; partial copies are journalled and
+  never auto-deleted; Undo copies back with the same warning.
+  374 Python tests.
 
 ## What's new in v1.14.1
 

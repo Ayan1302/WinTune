@@ -273,9 +273,17 @@ Undo-WTFolderMove -JournalPath '<printed path>'
 Safety rules: dry-run by default; journal written before anything
 moves; destination verified (file count/size) after; existing
 destinations, nested moves, drive roots and system/app/game
-folders refused; **cross-drive moves refused unless you explicitly
-add `-AllowCrossDrive`** (they copy every byte and need free space
-on the destination). `-LeaveShortcut` drops a `.lnk` at the
+folders refused; **cross-drive moves copy every byte**, so the
+command path still refuses them unless you explicitly add
+`-AllowCrossDrive`, and the dashboard (v1.15.0) shows the plan
+with size/file count and destination free space first, refuses
+calmly when space is insufficient, and unlocks Apply only after
+you tick "I understand this copies every byte and can take a long
+time" and confirm the size/destination again. Progress (copied
+GB, percent, elapsed) is polled while it runs; closing the tab
+does not cancel, closing the WinTune window interrupts and may
+leave a partial copy -- journalled, never auto-deleted. Undo
+copies every byte back with the same warning. `-LeaveShortcut` drops a `.lnk` at the
 original location pointing at the new home; undo removes it and
 moves the folder back. Nothing is auto-deleted on failure — the
 journal records the state and the error guidance says what to

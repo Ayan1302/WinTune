@@ -71,6 +71,11 @@ svg.chart{width:100%;height:auto}.legend{display:flex;gap:16px;font-size:12.5px;
 .next{font-size:12.5px}.bridge-panel{margin-top:12px}.bridge-panel .row{display:flex;flex-wrap:wrap;gap:8px}
 .bridge-panel input,.bridge-panel select{flex:1 1 180px;min-height:38px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);padding:0 10px}
 .bridge-result{margin-top:8px;white-space:pre-wrap;color:var(--muted);font-size:13.5px}
+.bridge-ack{display:flex;gap:10px;align-items:flex-start;min-height:44px;margin-top:10px;padding:10px 12px;border:1px solid var(--warn);border-radius:6px;color:var(--ink);font-size:14px;cursor:pointer}
+.bridge-ack input{flex:0 0 auto;width:22px;height:22px;margin-top:1px;accent-color:var(--accent)}
+.bridge-ack[hidden]{display:none}
+.bridge-progress{width:100%;height:18px;margin-top:8px;accent-color:var(--accent)}
+.bridge-btn[disabled]{opacity:.55;cursor:not-allowed}
 .empty{color:var(--muted);padding:20px}
 footer{margin-top:48px;border-top:2px solid var(--ink);padding-top:14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted)}
 #dropOverlay{position:fixed;inset:0;z-index:50;display:none;place-items:center;background:var(--bg);opacity:.95;pointer-events:none}#dropOverlay.show{display:grid}
@@ -273,10 +278,10 @@ img,svg{max-width:100%}
         <h4 data-bridge-action="relocate">Relocate a heavy folder</h4>
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
         <dl>
-          <div><dt>What it does</dt><dd>Moves a whole folder (same drive = instant), leaves a shortcut where it was, verifies file count/size after. Cross-drive copies are refused by default.</dd></div>
+          <div><dt>What it does</dt><dd>Moves a whole folder, leaves a shortcut where it was, verifies file count/size after. Same drive is instant; cross-drive copies every byte, so Preview shows size + destination free space and Apply unlocks only after you tick that you understand it can take a long time.</dd></div>
           <div><dt>How</dt><dd>Use the buttons below: <b>Preview plan</b> with size/count first, then <b>Apply</b>. Advanced alternative: actions menu &rarr; Relocate, type <b>APPLY</b>. Close apps using the folder; project files with absolute paths may need relinking.</dd></div>
           <div><dt>Who fixes it</dt><dd><b>WinTune can do this safely</b></dd></div>
-          <div><dt>Risk + undo</dt><dd>Medium (big moves deserve care). Journal-first; undo moves it back. Refuses system/app/game folders and existing destinations.</dd></div>
+          <div><dt>Risk + undo</dt><dd>Medium (big moves deserve care); cross-drive is a long copy with progress shown, and Undo copies every byte back. Journal-first, partial copies are never auto-deleted. Refuses system/app/game folders, existing destinations, and destinations without enough free space.</dd></div>
         </dl>
       </article>
       <article class="card catalogue-card" data-cat="Storage">
@@ -1604,6 +1609,9 @@ function bridgePanelHTMLFor(actionKey){
     '<button class="bridge-btn" type="button" data-bridge-apply hidden>Apply</button>' +
     '<button class="bridge-btn" type="button" data-bridge-elevate hidden>Reopen WinTune with permission</button>' +
     '<button class="bridge-btn secondary" type="button" data-bridge-undo hidden>Undo</button></div>' +
+    '<label class="bridge-ack" data-bridge-ack-wrap hidden>' +
+    '<input type="checkbox" data-bridge-ack> ' +
+    '<span>I understand this copies every byte and can take a long time</span></label>' +
     '<div class="bridge-result" aria-live="polite"></div>' + advanced + '</div>';
 }
 function bridgePanelHTML(cardId){
@@ -1647,7 +1655,13 @@ function bridgeSummaryText(res){
       (sm.total_mb ? ", " + sm.total_mb + " MB" : "") +
       (sm.groups != null ? ", " + sm.groups + " duplicate group(s)" : "") +
       (sm.reclaimable_gb != null ? ", " + sm.reclaimable_gb + " GB reclaimable after quarantine" : "") +
-      (sm.destination ? "\nDestination: " + sm.destination : ""));
+      (sm.destination ? "\nDestination: " + sm.destination : "") +
+      (sm.cross_drive ? "\nCross-drive copy: " +
+        (sm.total_gb != null ? sm.total_gb + " GB" : sm.total_mb + " MB") +
+        (sm.destination_free_gb != null
+          ? ", destination drive has " + sm.destination_free_gb + " GB free"
+          : ", destination free space could not be read") +
+        ". This can take a long time." : ""));
     (sm.preview || []).forEach(function(e){
       lines.push("  " + e.from + "  ->  " + e.to); });
     if(sm.more) lines.push("  … and " + sm.more + " more");
@@ -1670,6 +1684,37 @@ function bridgeRenderResult(result, res){
     result.appendChild(det);
   }
 }
+function bridgeFmtGb(bytes){
+  if(bytes == null) return "";
+  return (bytes / 1073741824).toFixed(2) + " GB";
+}
+function bridgeFmtElapsed(sec){
+  sec = Math.max(0, Math.round(sec || 0));
+  var m = Math.floor(sec / 60), r = sec % 60;
+  return m ? m + "m " + r + "s" : r + "s";
+}
+document.addEventListener("change", function(ev){
+  /* Editing paths or unticking the box invalidates the preview. */
+  var panel = ev.target.closest ?
+    ev.target.closest("[data-bridge-panel]") : null;
+  if(!panel) return;
+  if(ev.target.hasAttribute("data-bridge-ack")){
+    var applyBtn = panel.querySelector("[data-bridge-apply]");
+    if(applyBtn && panel.getAttribute("data-bridge-cross") === "1")
+      applyBtn.disabled = !ev.target.checked;
+    return;
+  }
+  if(ev.target.hasAttribute("data-bridge-field")){
+    panel.removeAttribute("data-bridge-plan");
+    panel.removeAttribute("data-bridge-cross");
+    var ab = panel.querySelector("[data-bridge-apply]");
+    if(ab){ ab.hidden = true; ab.disabled = false; }
+    var ackWrap = panel.querySelector("[data-bridge-ack-wrap]");
+    if(ackWrap) ackWrap.hidden = true;
+    var ack = panel.querySelector("[data-bridge-ack]");
+    if(ack) ack.checked = false;
+  }
+});
 document.addEventListener("click", function(ev){
   var btn = ev.target.closest ? ev.target.closest(
     "[data-bridge-preview],[data-bridge-apply],[data-bridge-undo],[data-bridge-elevate]") : null;
@@ -1682,6 +1727,64 @@ document.addEventListener("click", function(ev){
   var applyBtn = panel.querySelector("[data-bridge-apply]");
   var undoBtn = panel.querySelector("[data-bridge-undo]");
   var elevateBtn = panel.querySelector("[data-bridge-elevate]");
+  var ackWrap = panel.querySelector("[data-bridge-ack-wrap]");
+  var ackBox = panel.querySelector("[data-bridge-ack]");
+  function pollJob(jobId, done){
+    bridgeCall({action: "job-status", phase: "plan",
+                job_id: jobId}).then(function(res){
+      if(res.status === "running"){
+        var pct = res.percent != null ? res.percent + "%" : "";
+        var copied = res.copied_bytes != null && res.total_bytes
+          ? bridgeFmtGb(res.copied_bytes) + " of " +
+            bridgeFmtGb(res.total_bytes) + " copied" : "";
+        result.textContent = "";
+        var main = document.createElement("div");
+        main.textContent = "Copying every byte\u2026 " +
+          [pct, copied,
+           "elapsed " + bridgeFmtElapsed(res.elapsed_seconds)]
+            .filter(Boolean).join(" \u00b7 ") + ". " +
+          (res.message || "");
+        result.appendChild(main);
+        if(res.percent != null){
+          var bar = document.createElement("progress");
+          bar.className = "bridge-progress";
+          bar.max = 100; bar.value = res.percent;
+          bar.setAttribute("aria-label", "Copy progress");
+          result.appendChild(bar);
+        }
+        setTimeout(function(){ pollJob(jobId, done); }, 2000);
+      } else { done(res); }
+    }, function(err){
+      /* Tab/server hiccup: the copy may still be running in the
+         WinTune window. Say so; never claim it cancelled. */
+      btn.disabled = false;
+      result.textContent = "Lost contact with WinTune while " +
+        "copying. The copy may still be running in the WinTune " +
+        "window -- closing this tab does not cancel it. Check " +
+        "that window and both folders before retrying or " +
+        "deleting anything. (" + err + ")";
+    });
+  }
+  function finishApply(res){
+    btn.disabled = false;
+    bridgeRenderResult(result, res);
+    applyBtn.hidden = true;
+    if(ackWrap) ackWrap.hidden = true;
+    showAdmin(res);
+    if(res.ok && res.journal_path && res.undo_kind){
+      panel.setAttribute("data-bridge-journal", res.journal_path);
+      panel.setAttribute("data-bridge-undo-kind", res.undo_kind);
+      if(res.cross_drive)
+        panel.setAttribute("data-bridge-undo-cross", "1");
+      if(res.total_bytes != null)
+        panel.setAttribute("data-bridge-total-bytes",
+                           res.total_bytes);
+      if(res.destination)
+        panel.setAttribute("data-bridge-destination",
+                           res.destination);
+      undoBtn.hidden = false;
+    }
+  }
   function showAdmin(res){
     var needs = !!(res && res.requires_admin);
     if(elevateBtn) elevateBtn.hidden = !(needs && res.can_elevate);
@@ -1700,41 +1803,97 @@ document.addEventListener("click", function(ev){
       .then(function(res){
         btn.disabled = false;
         bridgeRenderResult(result, res);
+        var cross = !!(res.summary && res.summary.cross_drive);
+        panel.setAttribute("data-bridge-cross", cross ? "1" : "0");
+        if(res.summary && res.summary.total_bytes != null)
+          panel.setAttribute("data-bridge-total-bytes",
+                             res.summary.total_bytes);
+        if(res.summary && res.summary.destination)
+          panel.setAttribute("data-bridge-destination",
+                             res.summary.destination);
+        if(ackWrap) ackWrap.hidden = !cross;
+        if(ackBox) ackBox.checked = false;
         if(showAdmin(res)){
           /* Preview worked; Apply waits for the elevated reopen. */
-        } else if(res.ok && res.plan_id && res.summary && res.summary.count > 0){
+        } else if(res.ok && res.plan_id && res.summary &&
+                  (res.summary.count > 0 || action === "relocate")){
           panel.setAttribute("data-bridge-plan", res.plan_id);
           applyBtn.hidden = false;
-          applyBtn.textContent = "Apply this plan";
+          applyBtn.disabled = cross;
+          applyBtn.textContent = cross
+            ? "Apply cross-drive copy" : "Apply this plan";
         } else { applyBtn.hidden = true; }
       }, fail);
   } else if(btn.hasAttribute("data-bridge-apply")){
-    if(!window.confirm("Apply this plan exactly as previewed? WinTune writes an undo journal first, and an Undo button will appear here.")) return;
-    busy("Applying journal-first… keep this tab and the WinTune window open.");
+    var crossApply = panel.getAttribute("data-bridge-cross") === "1";
+    if(crossApply && !(ackBox && ackBox.checked)){
+      result.textContent = "Tick “I understand this copies " +
+        "every byte and can take a long time” first. " +
+        "Nothing was moved.";
+      return;
+    }
+    var confirmText = crossApply
+      ? "Copy " + bridgeFmtGb(Number(
+          panel.getAttribute("data-bridge-total-bytes"))) +
+        " to " + panel.getAttribute("data-bridge-destination") +
+        "? Every byte is copied, so this can take a long time. " +
+        "Close the game/app and launcher using the folder first. " +
+        "WinTune writes an undo journal first, verifies after, " +
+        "and Undo copies every byte back."
+      : "Apply this plan exactly as previewed? WinTune writes an undo journal first, and an Undo button will appear here.";
+    if(!window.confirm(confirmText)) return;
+    busy(crossApply
+      ? "Starting the cross-drive copy\u2026 keep this tab and " +
+        "the WinTune window open."
+      : "Applying journal-first\u2026 keep this tab and the WinTune window open.");
     bridgeCall({action: action, phase: "apply", confirm: true,
+                acknowledge_cross_drive: crossApply,
                 plan_id: panel.getAttribute("data-bridge-plan")})
       .then(function(res){
-        btn.disabled = false;
-        bridgeRenderResult(result, res);
-        applyBtn.hidden = true;
-        showAdmin(res);
-        if(res.ok && res.journal_path && res.undo_kind){
-          panel.setAttribute("data-bridge-journal", res.journal_path);
-          panel.setAttribute("data-bridge-undo-kind", res.undo_kind);
-          undoBtn.hidden = false;
-        }
+        if(res.job_id){
+          bridgeRenderResult(result, res);
+          pollJob(res.job_id, finishApply);
+        } else if(res.requires_acknowledgement){
+          btn.disabled = false;
+          bridgeRenderResult(result, res);
+          if(ackWrap) ackWrap.hidden = false;
+          applyBtn.disabled = !(ackBox && ackBox.checked);
+        } else { finishApply(res); }
       }, fail);
   } else if(btn.hasAttribute("data-bridge-undo")){
-    if(!window.confirm("Undo this change and put everything back?")) return;
-    busy("Undoing from the journal…");
+    var crossUndo =
+      panel.getAttribute("data-bridge-undo-cross") === "1";
+    var undoText = crossUndo
+      ? "Undo by copying " + bridgeFmtGb(Number(
+          panel.getAttribute("data-bridge-total-bytes"))) +
+        " back to the original drive? Every byte is copied " +
+        "again, so this can also take a long time. Close the " +
+        "game/app and launcher using the folder first."
+      : "Undo this change and put everything back?";
+    if(!window.confirm(undoText)) return;
+    busy(crossUndo
+      ? "Starting the copy back\u2026 keep this tab and the " +
+        "WinTune window open."
+      : "Undoing from the journal\u2026");
     bridgeCall({action: "undo", phase: "apply", confirm: true,
+                acknowledge_cross_drive: crossUndo,
                 kind: panel.getAttribute("data-bridge-undo-kind"),
                 journal_path: panel.getAttribute("data-bridge-journal")})
       .then(function(res){
-        btn.disabled = false;
-        bridgeRenderResult(result, res);
-        if(res.ok) undoBtn.hidden = true;
-        showAdmin(res);
+        if(res.job_id){
+          bridgeRenderResult(result, res);
+          pollJob(res.job_id, function(doneRes){
+            btn.disabled = false;
+            bridgeRenderResult(result, doneRes);
+            if(doneRes.ok) undoBtn.hidden = true;
+            showAdmin(doneRes);
+          });
+        } else {
+          btn.disabled = false;
+          bridgeRenderResult(result, res);
+          if(res.ok) undoBtn.hidden = true;
+          showAdmin(res);
+        }
       }, fail);
   } else if(btn.hasAttribute("data-bridge-elevate")){
     if(!window.confirm("This one needs administrator permission. WinTune will reopen asking Windows for permission -- nothing changes until you preview and confirm again in the reopened dashboard. Continue?")) return;

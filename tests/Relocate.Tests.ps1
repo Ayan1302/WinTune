@@ -72,6 +72,29 @@ Describe 'Get-WTRelocatePlan validation' {
             Where-Object { $_.code -eq 'source_protected' }).Count |
             Should -Be 1
     }
+
+    It 'cross-drive allowed plan flags acknowledgement + free space (v1.15.0)' {
+        $plan = Get-WTRelocatePlan -Source 'C:\games\ELDEN.RING' `
+            -DestinationParent 'D:\games' -AllowCrossDrive `
+            -SourceExistsOverride $true `
+            -DestinationExistsOverride $false `
+            -SourceBytesOverride 66240000000 `
+            -DestinationFreeBytesOverride 200000000000
+        $plan.ok | Should -BeTrue
+        $plan.cross_drive | Should -BeTrue
+        $plan.requires_acknowledgement | Should -BeTrue
+        ($plan.warnings -join ' ') | Should -Match 'games folder'
+        $short = Get-WTRelocatePlan -Source 'C:\games\ELDEN.RING' `
+            -DestinationParent 'D:\games' -AllowCrossDrive `
+            -SourceExistsOverride $true `
+            -DestinationExistsOverride $false `
+            -SourceBytesOverride 1000 `
+            -DestinationFreeBytesOverride 999
+        $short.ok | Should -BeFalse
+        @($short.refusal_details |
+            Where-Object { $_.code -eq 'insufficient_space' }).Count |
+            Should -Be 1
+    }
     It 'same-drive logic is pure and conservative' {
         Test-WTSameDrive 'D:\a' 'd:\b' | Should -BeTrue
         Test-WTSameDrive 'D:\a' 'E:\b' | Should -BeFalse

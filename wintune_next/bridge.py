@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import hmac
 import ipaddress
+import os
 import json
 import re
 import secrets
@@ -182,19 +183,27 @@ def calm_error(raw: object) -> tuple[str, str]:
             "0x80041003", "access denied", "access is denied",
             "unauthorizedaccess", "permission denied")):
         return (ADMIN_MESSAGE, "admin_required")
+    if "not enough free space" in low:
+        return (
+            "Not enough free space on the destination drive for "
+            "this folder, so WinTune will not start a copy it "
+            "cannot finish. Free up space on that drive yourself, "
+            "or choose a destination drive with more room, then "
+            "preview again. Nothing was moved.",
+            "insufficient_space")
     # Relocate refusals (v1.12.2): specific calm reason + what to
     # do instead, never the generic failure. Defence in depth --
     # bridge-actions.ps1 normally sends structured refusals already.
     relocate_copy = (
         (("cross-drive", "different drives"),
-         "WinTune will not move this folder. Those folders are on "
-         "different drives, so this would copy every byte rather "
-         "than being an instant move, and WinTune does not do that "
-         "from the dashboard. For games, use Steam/Epic library "
-         "settings to move them to the other drive. For a personal "
-         "folder, pick a destination on the same drive, or use the "
-         "Advanced command with -AllowCrossDrive after previewing. "
-         "Nothing was moved."),
+         "WinTune will not move this folder yet. Those folders "
+         "are on different drives, so this would copy every byte "
+         "rather than being an instant move, and it can take a "
+         "long time. Preview the plan in the dashboard and tick "
+         "\u201cI understand this copies every byte and can take "
+         "a long time\u201d before Apply unlocks. For games "
+         "managed by Steam/Epic, their library settings may be "
+         "safer. Nothing was moved."),
         (("destination already exists",),
          "WinTune will not move this folder. A folder with that "
          "name already exists at the destination, and WinTune will "
@@ -271,7 +280,9 @@ def normalise_result(result: object) -> dict:
                        "Unknown ", "Invalid bridge",
                        "I can't find", "Good news",
                        "WinTune will not move this folder",
-                       "WinTune could not find that folder")):
+                       "WinTune could not find that folder",
+                       "Not enough free space",
+                       "The move did not finish")):
         # Structured relocate refusals keep code + refusals list;
         # raw reason stays in details for Advanced.
         out.setdefault("error_code", "relocate_refused")
@@ -579,6 +590,34 @@ def proof_lines(before: dict, after: dict, ids) -> list:
     return lines
 
 
+def _dir_size(path) -> int | None:
+    """Bytes currently under a folder (copy-progress estimate).
+
+    Read-only; unreadable entries are skipped. None when the
+    folder does not exist yet (copy not landed) -- progress then
+    shows elapsed time only, never a fake percentage.
+    """
+    if not path or not os.path.isdir(path):
+        return None
+    total = 0
+    for root, _dirs, files in os.walk(path):
+        for name in files:
+            try:
+                total += os.path.getsize(os.path.join(root, name))
+            except OSError:
+                continue
+    return total
+
+
+def _read_relocate_journal(path: str) -> dict:
+    try:
+        with open(path, encoding="utf-8-sig") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 class Bridge:
     """Session state: token, server-side plans, executor, dashboard."""
 
@@ -597,6 +636,7 @@ class Bridge:
         self.idle_timeout = idle_timeout
         self.last_activity = time.monotonic()
         self._plans: dict[str, dict] = {}
+        self._jobs: dict[str, dict] = {}
         self._lock = threading.Lock()
         self.port: int | None = None
 
@@ -643,6 +683,8 @@ class Bridge:
         if action == "finish" and phase == "apply":
             return {"ok": True, "finish": True,
                     "message": "Bridge closing. Nothing else changed."}
+        if action == "job-status":
+            return self._job_status(payload)
         if action == "elevate":
             return self._elevate(payload)
         if action == "undo":
@@ -922,11 +964,20 @@ class Bridge:
         if not result.get("ok", True):
             return result
         plan_id = secrets.token_urlsafe(24)
+        summary = result.get("summary") or {}
         with self._lock:
             self._prune_plans()
             self._plans[plan_id] = {
                 "action": action, "params": params,
                 "plan": result.get("plan"),
+                # Cross-drive acknowledgement gate (v1.15.0): the
+                # flag lives in the server-side single-use plan;
+                # the browser must also send the acknowledgement
+                # it ticked, and cannot invent a cross-drive plan.
+                "cross_drive": bool(summary.get("cross_drive")),
+                "total_bytes": summary.get("total_bytes"),
+                "source": summary.get("source"),
+                "destination": summary.get("destination"),
                 "expires": time.monotonic() + PLAN_TTL_SECONDS,
             }
         public = {k: v for k, v in result.items() if k != "plan"}
@@ -945,6 +996,23 @@ class Bridge:
             peek = self._plans.get(plan_id) \
                 if isinstance(plan_id, str) else None
             if (peek is not None and peek["action"] == action
+                    and action == "relocate"
+                    and peek.get("cross_drive")
+                    and payload.get("acknowledge_cross_drive")
+                    is not True):
+                # Do not consume the plan: Apply stays locked
+                # until the acknowledgement box is ticked.
+                return {
+                    "ok": False,
+                    "error_code": "acknowledgement_required",
+                    "requires_acknowledgement": True,
+                    "message": "This move copies every byte to "
+                               "another drive and can take a long "
+                               "time. Tick \u201cI understand this "
+                               "copies every byte and can take a "
+                               "long time\u201d, then click Apply "
+                               "again. Nothing was moved."}
+            if (peek is not None and peek["action"] == action
                     and action == "network" and not self.elevated):
                 # Do not consume the plan or call PowerShell at all:
                 # Windows would only refuse with a raw CIM/elevation
@@ -956,6 +1024,13 @@ class Bridge:
             raise BridgeError(
                 400, "That preview has expired or was already used. "
                      "Preview the plan again -- nothing was changed.")
+        if action == "relocate" and stored.get("cross_drive"):
+            return self._start_job(
+                {"action": action, "phase": "apply",
+                 "params": stored["params"], "plan": stored["plan"]},
+                total_bytes=stored.get("total_bytes"),
+                watch_path=stored.get("destination"),
+                label="Copying every byte to the other drive")
         result = normalise_result(self.executor(
             {"action": action, "phase": "apply",
              "params": stored["params"], "plan": stored["plan"]}))
@@ -965,6 +1040,87 @@ class Bridge:
             if self.relaunch_elevated is None:
                 result["message"] = ADMIN_FALLBACK_MESSAGE
         return result
+
+    # -- long-running jobs (cross-drive copy progress, v1.15.0) --
+    def _start_job(self, request: dict, *, total_bytes,
+                   watch_path, label: str) -> dict:
+        job_id = secrets.token_urlsafe(24)
+        job = {"status": "running", "label": label,
+               "started": time.monotonic(),
+               "total_bytes": total_bytes,
+               "watch_path": watch_path, "result": None}
+        with self._lock:
+            self._prune_jobs()
+            self._jobs[job_id] = job
+
+        def run():
+            try:
+                result = normalise_result(self.executor(request))
+                result.setdefault("ok", True)
+            except BridgeError as exc:
+                result = exc.payload()
+            except Exception as exc:  # calm, journal named by PS
+                message, code = calm_error(exc)
+                result = {"ok": False, "message": message,
+                          "details": str(exc), "error_code": code}
+            with self._lock:
+                job["status"] = "done"
+                job["result"] = result
+
+        threading.Thread(target=run, daemon=True).start()
+        return {"ok": True, "job_id": job_id, "status": "running",
+                "cross_drive": True, "total_bytes": total_bytes,
+                "message": label + ". Keep this tab and the "
+                           "WinTune window open. Closing the tab "
+                           "does not cancel the copy; closing the "
+                           "WinTune window interrupts it and may "
+                           "leave a partial copy -- nothing is "
+                           "auto-deleted and the journal records "
+                           "the state."}
+
+    def _job_status(self, payload: dict) -> dict:
+        job_id = payload.get("job_id")
+        with self._lock:
+            self._prune_jobs()
+            job = self._jobs.get(job_id) \
+                if isinstance(job_id, str) else None
+            snapshot = dict(job) if job else None
+        if snapshot is None:
+            raise BridgeError(400, "That copy job is unknown or "
+                                   "has finished and expired. "
+                                   "Check the dashboard result and "
+                                   "both folders before retrying.")
+        elapsed = int(time.monotonic() - snapshot["started"])
+        if snapshot["status"] == "done":
+            out = dict(snapshot["result"] or {})
+            out["status"] = "done"
+            out["elapsed_seconds"] = elapsed
+            out["percent"] = 100 if out.get("ok") else None
+            return out
+        copied = _dir_size(snapshot.get("watch_path"))
+        total = snapshot.get("total_bytes")
+        percent = None
+        if copied is not None and total:
+            percent = min(99, int(100 * copied / total))
+        return {"ok": True, "status": "running",
+                "label": snapshot["label"],
+                "elapsed_seconds": elapsed,
+                "copied_bytes": copied, "total_bytes": total,
+                "percent": percent,
+                "message": "Copying\u2026 keep this tab and the "
+                           "WinTune window open. Closing the tab "
+                           "does not cancel; closing the WinTune "
+                           "window interrupts and may leave a "
+                           "partial copy (journalled, never "
+                           "auto-deleted)."}
+
+    def _prune_jobs(self) -> None:
+        now = time.monotonic()
+        expired = [jid for jid, j in self._jobs.items()
+                   if j["status"] == "done"
+                   and now - j["started"] > IDLE_TIMEOUT_SECONDS]
+        for jid in expired:
+            del self._jobs[jid]
 
     def _undo(self, payload: dict) -> dict:
         if payload.get("confirm") is not True:
@@ -978,6 +1134,33 @@ class Bridge:
                                         self.work_dir)
         if kind == "network" and not self.elevated:
             return self._admin_refusal()
+        if kind == "relocate":
+            info = _read_relocate_journal(journal)
+            cross = info.get("same_drive") is False
+            if cross and payload.get("acknowledge_cross_drive") \
+                    is not True:
+                total = info.get("total_bytes")
+                size = (f" ({total / 1e9:.2f} GB)"
+                        if isinstance(total, (int, float)) else "")
+                return {
+                    "ok": False,
+                    "error_code": "acknowledgement_required",
+                    "requires_acknowledgement": True,
+                    "cross_drive": True, "total_bytes": total,
+                    "message": "Undo copies every byte back to "
+                               f"the original drive{size} and can "
+                               "take a long time. Confirm you "
+                               "understand, then click Undo again. "
+                               "Nothing was moved."}
+            if cross:
+                return self._start_job(
+                    {"action": "undo", "phase": "apply",
+                     "params": {"kind": kind,
+                                "journal_path": journal}},
+                    total_bytes=info.get("total_bytes"),
+                    watch_path=info.get("source"),
+                    label="Copying every byte back to the "
+                          "original drive")
         result = normalise_result(self.executor(
             {"action": "undo", "phase": "apply",
              "params": {"kind": kind, "journal_path": journal}}))

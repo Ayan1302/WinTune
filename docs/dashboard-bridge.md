@@ -35,6 +35,25 @@ itself and lets the page ask politely:
    you close the WinTune window. Keep that window open while using
    the buttons.
 
+## Cross-drive relocate (v1.15.0)
+
+Relocating to a different drive copies every byte, so it gets
+stronger guardrails than a same-drive (instant) move. Preview
+shows file count, size, destination and destination free space,
+and refuses calmly when space is insufficient. Apply stays locked
+until you tick **"I understand this copies every byte and can
+take a long time"**, then a confirm dialog restates size and
+destination. The acknowledgement is also required server-side in
+the single-use plan flow -- the browser cannot invent a
+cross-drive plan. While copying, the dashboard polls progress
+(copied GB / percent / elapsed, measured from the destination
+folder); closing the tab does not cancel, closing the WinTune
+window interrupts and may leave a partial copy, which is
+journalled and never auto-deleted. Games folders get a launcher
+relink warning. Undo copies every byte back behind the same
+warning + confirmation. The command path is unchanged:
+`-AllowCrossDrive` is still required there.
+
 ## Fix what's safe + before/after proof + short summary (v1.13.0)
 
 The dashboard top has a **short summary** (grade, healthy checks,

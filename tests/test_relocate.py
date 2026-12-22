@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 
-from wintune_next.relocate import (format_relocate_report, same_drive,
+from wintune_next.relocate import (format_relocate_report,
+                                   looks_like_game_folder, same_drive,
                                    validate_relocation)
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -154,6 +155,65 @@ class RelocateTests(unittest.TestCase):
         self.assertIn("relocate_refused", bridge)
         self.assertIn("refusals = $details", bridge)
         self.assertIn("WinTune will not move this folder", bridge)
+
+    def test_cross_drive_dashboard_plan_flags_and_free_space(self):
+        """v1.15.0: cross-drive preview is a warned plan, not a
+        dead-end refusal; insufficient space still refuses."""
+        plan = validate_relocation(
+            r"C:\games\ELDEN.RING.v1.12.3.Incl.ALL.DLC", r"D:\games",
+            allow_cross_drive=True,
+            source_bytes=66_240_000_000,
+            destination_free_bytes=200_000_000_000)
+        self.assertTrue(plan["ok"], plan["refusals"])
+        self.assertTrue(plan["cross_drive"])
+        self.assertFalse(plan["same_drive"])
+        self.assertTrue(plan["requires_acknowledgement"])
+        self.assertTrue(any("games folder" in w
+                            for w in plan["warnings"]))
+        self.assertTrue(looks_like_game_folder(
+            r"C:\games\ELDEN.RING", r"D:\games"))
+        short = validate_relocation(
+            r"C:\games\ELDEN.RING", r"D:\games",
+            allow_cross_drive=True, source_bytes=1000,
+            destination_free_bytes=999)
+        self.assertFalse(short["ok"])
+        details = {d["code"]: d for d in short["refusal_details"]}
+        self.assertIn("insufficient_space", details)
+        self.assertIn("not enough free space",
+                      details["insufficient_space"]["calm"].lower())
+        self.assertIn("Free up space",
+                      details["insufficient_space"]["suggestion"])
+        # Same-drive never requires acknowledgement.
+        same = validate_relocation(r"D:\Desktop\archive",
+                                   r"D:\Archive")
+        self.assertFalse(same["cross_drive"])
+        self.assertFalse(same["requires_acknowledgement"])
+
+    def test_powershell_cross_drive_free_space_and_undo_guards(self):
+        ps = (ROOT / "lib" / "Relocate.ps1").read_text(
+            encoding="utf-8")
+        for needle in ("Get-WTDestinationFreeBytes",
+                       "insufficient_space",
+                       "requires_acknowledgement",
+                       "Test-WTLooksLikeGameFolder",
+                       "Undo is also a cross-drive copy",
+                       "Not enough free space on the original drive",
+                       "destination_free_bytes_before"):
+            self.assertIn(needle, ps)
+        # Free-space re-check happens before journal/move in apply.
+        check_at = ps.index("Re-validate free space")
+        journal_at = ps.index(
+            "Write-WTRelocateJournal -Journal $journal")
+        self.assertLess(check_at, journal_at)
+        bridge = (ROOT / "bridge-actions.ps1").read_text(
+            encoding="utf-8")
+        for needle in ("allow_cross_drive",
+                       "requires_acknowledgement",
+                       "destination_free_gb",
+                       "partial copy may exist",
+                       "Nothing was auto-deleted",
+                       "Tick the "):
+            self.assertIn(needle, bridge)
 
 
 if __name__ == "__main__":

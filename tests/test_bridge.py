@@ -397,7 +397,7 @@ class TestAdminElevationUx(unittest.TestCase):
             ("Relocation refused: Cross-drive relocation refused "
              "by default: C:\\games -> D:\\games is a real copy. "
              "Nothing moved.",
-             "different drives", "Steam/Epic library settings"),
+             "different drives", "tick"),
             ("Destination already exists: D:\\games\\games -- "
              "refusing to merge or overwrite.",
              "already exists", "different destination"),
@@ -438,6 +438,147 @@ class TestAdminElevationUx(unittest.TestCase):
             validate_target_path(r"D:\SteamLibrary\steamapps\common\game",
                                  what="folder to move")
         self.assertIn("Steam/Epic", ctx.exception.message)
+
+
+class TestCrossDriveRelocate(unittest.TestCase):
+    """v1.15.0: dashboard cross-drive relocate with strong
+    warnings, acknowledgement gate, progress job, warned undo."""
+
+    def _bridge(self, executor):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        work = Path(tmp.name)
+        return Bridge(work, DASHBOARD, executor=executor), work
+
+    def _executor(self, work, calls):
+        dest = work / "dest" / "ELDEN"
+        def executor(req):
+            calls.append(req)
+            if req["action"] == "relocate" and req["phase"] == "plan":
+                return {"ok": True,
+                        "message": "Preview only -- copies every byte",
+                        "summary": {
+                            "count": 122, "total_mb": 63170.0,
+                            "total_bytes": 66_240_000_000,
+                            "total_gb": 61.69,
+                            "destination": str(dest),
+                            "destination_free_gb": 200.0,
+                            "source": r"C:\games\ELDEN",
+                            "cross_drive": True,
+                            "requires_acknowledgement": True,
+                            "preview": [], "more": 0},
+                        "plan": {"source": r"C:\games\ELDEN",
+                                 "destination_parent": r"D:\games",
+                                 "allow_cross_drive": True,
+                                 "total_bytes": 66_240_000_000}}
+            if req["action"] == "relocate":
+                journal_dir = work / "backups" / "relocate"
+                journal_dir.mkdir(parents=True, exist_ok=True)
+                journal = journal_dir / "relocate-test.json"
+                journal.write_text(json.dumps({
+                    "kind": "folder-relocate", "status": "applied",
+                    "same_drive": False,
+                    "source": r"C:\games\ELDEN",
+                    "destination": str(dest),
+                    "total_bytes": 66_240_000_000}))
+                dest.mkdir(parents=True, exist_ok=True)
+                (dest / "f.bin").write_bytes(b"x" * 10)
+                return {"ok": True, "journal_path": str(journal),
+                        "undo_kind": "relocate",
+                        "cross_drive": True,
+                        "total_bytes": 66_240_000_000,
+                        "destination": str(dest),
+                        "message": "Done: copied and verified."}
+            if req["action"] == "undo":
+                return {"ok": True, "cross_drive": True,
+                        "message": "Undone: copied back."}
+            return {"ok": True, "message": "ok"}
+        return executor
+
+    def _wait_job(self, bridge, job_id):
+        import time as _time
+        for _ in range(100):
+            out = bridge.handle({"action": "job-status",
+                                 "phase": "plan",
+                                 "job_id": job_id})
+            if out.get("status") == "done":
+                return out
+            _time.sleep(0.02)
+        self.fail("job did not finish")
+
+    def test_ack_required_plan_not_consumed_then_job_completes(self):
+        calls = []
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        work = Path(tmp.name)
+        bridge = Bridge(work, DASHBOARD,
+                        executor=self._executor(work, calls))
+        plan = bridge.handle({
+            "action": "relocate", "phase": "plan",
+            "params": {"source": r"C:\games\ELDEN",
+                       "destination_parent": r"D:\games"}})
+        self.assertTrue(plan["summary"]["cross_drive"])
+        self.assertTrue(plan["summary"]["requires_acknowledgement"])
+        # No acknowledgement: refused, executor apply never called,
+        # plan NOT consumed.
+        refused = bridge.handle({
+            "action": "relocate", "phase": "apply", "confirm": True,
+            "plan_id": plan["plan_id"]})
+        self.assertFalse(refused["ok"])
+        self.assertEqual(refused["error_code"],
+                         "acknowledgement_required")
+        self.assertIn("Nothing was moved", refused["message"])
+        self.assertEqual([c["phase"] for c in calls], ["plan"])
+        # With acknowledgement: async job, poll to completion.
+        started = bridge.handle({
+            "action": "relocate", "phase": "apply", "confirm": True,
+            "acknowledge_cross_drive": True,
+            "plan_id": plan["plan_id"]})
+        self.assertEqual(started["status"], "running")
+        self.assertIn("does not cancel", started["message"])
+        done = self._wait_job(bridge, started["job_id"])
+        self.assertTrue(done["ok"])
+        self.assertEqual(done["percent"], 100)
+        self.assertTrue(done["cross_drive"])
+        # Stored plan carried allow_cross_drive to the executor.
+        apply_req = [c for c in calls if c["phase"] == "apply"][0]
+        self.assertTrue(apply_req["plan"]["allow_cross_drive"])
+        # Warned undo: no ack refused, ack starts copy-back job.
+        refused = bridge.handle({
+            "action": "undo", "phase": "apply", "confirm": True,
+            "kind": "relocate",
+            "journal_path": done["journal_path"]})
+        self.assertFalse(refused["ok"])
+        self.assertTrue(refused["requires_acknowledgement"])
+        self.assertIn("copies every byte back", refused["message"])
+        started = bridge.handle({
+            "action": "undo", "phase": "apply", "confirm": True,
+            "acknowledge_cross_drive": True,
+            "kind": "relocate",
+            "journal_path": done["journal_path"]})
+        self.assertEqual(started["status"], "running")
+        undone = self._wait_job(bridge, started["job_id"])
+        self.assertTrue(undone["ok"])
+
+    def test_insufficient_space_calm_and_dashboard_guards(self):
+        message, code = calm_error(
+            "Not enough free space on the destination drive: "
+            "folder is 100 bytes, destination has 9 bytes free.")
+        self.assertEqual(code, "insufficient_space")
+        self.assertIn("Nothing was moved", message)
+        for needle in (
+                "I understand this copies every byte and can take "
+                "a long time",
+                "data-bridge-ack",
+                "Apply cross-drive copy",
+                "job-status",
+                "acknowledge_cross_drive",
+                "bridge-progress",
+                "destination drive has",
+                "Undo by copying"):
+            self.assertIn(needle, DASHBOARD)
+        self.assertNotIn("Cross-drive copies are refused by "
+                         "default", DASHBOARD)
 
 
 if __name__ == "__main__":

@@ -112,12 +112,21 @@ CALM_REFUSALS = {
         "folder on the same drive."),
     "cross_drive": (
         "Those folders are on different drives, so this would copy "
-        "every byte rather than being an instant move, and WinTune "
-        "does not do that from the dashboard.",
-        "For games, use Steam/Epic library settings to move them "
-        "to the other drive. For a personal folder, pick a "
-        "destination on the same drive, or use the Advanced "
-        "command with -AllowCrossDrive after previewing."),
+        "every byte rather than being an instant move. It can take "
+        "a long time and needs enough free space on the "
+        "destination drive.",
+        "In the dashboard, preview the plan and tick \u201cI "
+        "understand this copies every byte and can take a long "
+        "time\u201d before Apply unlocks. For games managed by "
+        "Steam/Epic, their library settings may be safer. "
+        "Advanced alternative: the command with -AllowCrossDrive "
+        "after previewing."),
+    "insufficient_space": (
+        "There is not enough free space on the destination drive "
+        "for this folder, so WinTune will not start a copy it "
+        "cannot finish.",
+        "Free up space on that drive yourself, or choose a "
+        "destination drive with more room, then preview again."),
     "shortcut_exists": (
         "A shortcut with that name already exists where the folder "
         "is now, and WinTune will not overwrite it.",
@@ -135,12 +144,27 @@ def calm_refusal(code: str, raw: str) -> dict:
             "suggestion": suggestion}
 
 
+def looks_like_game_folder(source: str,
+                           destination_parent: str = "") -> bool:
+    """Game-like (but not protected) location, e.g. C:\\games\\...
+
+    Protected launcher folders (SteamLibrary etc.) are refused
+    outright; a plain ``games`` folder may be moved, but the user
+    must be warned a launcher may need relinking afterwards.
+    """
+    segments = [s.lower() for s in
+                _segments(source) + _segments(destination_parent)]
+    return any(s in ("games", "game") for s in segments)
+
+
 def validate_relocation(source: str, destination_parent: str, *,
                         source_exists: bool = True,
                         destination_exists: bool = False,
                         allow_cross_drive: bool = False,
                         leave_shortcut: bool = False,
-                        shortcut_exists: bool = False) -> dict:
+                        shortcut_exists: bool = False,
+                        source_bytes: int | None = None,
+                        destination_free_bytes: int | None = None) -> dict:
     """Validate a proposed whole-folder relocation. Moves nothing."""
     refusals: list[str] = []
     refusal_details: list[dict] = []
@@ -187,19 +211,36 @@ def validate_relocation(source: str, destination_parent: str, *,
                "Destination parent is (or is inside) a "
                f"system/app/game folder: {parent}")
     is_same_drive = same_drive(src, parent)
-    if not is_same_drive:
+    cross_drive = not is_same_drive
+    if cross_drive:
         if allow_cross_drive:
             warnings.append(
                 "CROSS-DRIVE move: every byte will be copied, then "
                 "the original removed by Windows. Needs free space "
                 "on the destination drive; interruptions leave "
                 "partial copies (journalled, never auto-deleted).")
+            if (source_bytes is not None
+                    and destination_free_bytes is not None
+                    and destination_free_bytes < source_bytes):
+                refuse(
+                    "insufficient_space",
+                    "Not enough free space on the destination "
+                    f"drive: folder is {source_bytes} bytes, "
+                    f"destination has {destination_free_bytes} "
+                    "bytes free -- refusing to start a copy that "
+                    "cannot finish.")
         else:
             refuse("cross_drive",
                    "Cross-drive relocation refused by default: it "
                    "is a real copy of every byte, not an instant "
                    "same-drive move. Allow it explicitly only if "
                    "intended.")
+    if looks_like_game_folder(src, parent):
+        warnings.append(
+            "This looks like a games folder: after the move, the "
+            "game launcher may still point at the old location and "
+            "need relinking (or its library settings updated). "
+            "Close the game and launcher before applying.")
     if leave_shortcut and shortcut_exists:
         refuse("shortcut_exists",
                f"Shortcut path already exists: {shortcut_path} -- "
@@ -217,6 +258,13 @@ def validate_relocation(source: str, destination_parent: str, *,
         "destination": destination,
         "shortcut_path": shortcut_path,
         "same_drive": is_same_drive,
+        "cross_drive": cross_drive,
+        # Dashboard Apply stays locked until the user ticks the
+        # acknowledgement; the bridge also requires the flag
+        # server-side in the single-use plan flow (v1.15.0).
+        "requires_acknowledgement": cross_drive,
+        "source_bytes": source_bytes,
+        "destination_free_bytes": destination_free_bytes,
         "refusals": refusals,
         "refusal_details": refusal_details,
         "warnings": warnings,

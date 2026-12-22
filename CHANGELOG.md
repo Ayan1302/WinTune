@@ -7,6 +7,27 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.15.0] - 2026-12-22
+
+### Added
+
+- **Cross-drive relocate in the dashboard, with strong warnings:**
+  previewing a move to another drive now shows the real plan
+  (file count, size, destination, destination free space) instead
+  of a refusal dead-end, and refuses calmly when free space is
+  insufficient. Apply stays locked until "I understand this
+  copies every byte and can take a long time" is ticked, then a
+  confirm dialog restates size/destination; the acknowledgement
+  is also required server-side in the single-use plan flow.
+  Copying runs as a polled job with progress (copied GB, percent,
+  elapsed, measured from the destination); closing the tab does
+  not cancel, closing the WinTune window interrupts and may leave
+  a partial copy -- journalled, never auto-deleted, state
+  explained calmly. Games folders get a launcher-relink warning.
+  Undo copies every byte back behind the same warning. Same-drive
+  flow and the command path (`-AllowCrossDrive`) unchanged.
+  374 Python tests.
+
 ## [1.14.1] - 2026-12-22
 
 ### Fixed

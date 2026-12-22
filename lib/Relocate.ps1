@@ -63,7 +63,8 @@ function Get-WTRelocateCalmRefusal {
         'source_inside_destination' { @('That folder is already inside the destination, so moving it there would nest it inside itself.', 'Choose a destination outside the folder.') }
         'source_protected' { @('That is a game, app or Windows system folder. Moving it by hand can break the game or app, because launchers remember the old location.', 'For games, move them inside Steam/Epic library settings instead. For personal files, pick a folder like a Desktop archive.') }
         'destination_protected' { @('That destination is inside a game, app or Windows system folder, so WinTune will not put files there.', 'Choose a personal destination instead, like an Archive folder on the same drive.') }
-        'cross_drive' { @('Those folders are on different drives, so this would copy every byte rather than being an instant move, and WinTune does not do that from the dashboard.', 'For games, use Steam/Epic library settings to move them to the other drive. For a personal folder, pick a destination on the same drive, or use the Advanced command with -AllowCrossDrive after previewing.') }
+        'cross_drive' { @('Those folders are on different drives, so this would copy every byte rather than being an instant move. It can take a long time and needs enough free space on the destination drive.', 'In the dashboard, preview the plan and tick "I understand this copies every byte and can take a long time" before Apply unlocks. For games managed by Steam/Epic, their library settings may be safer. Advanced alternative: the command with -AllowCrossDrive after previewing.') }
+        'insufficient_space' { @('There is not enough free space on the destination drive for this folder, so WinTune will not start a copy it cannot finish.', 'Free up space on that drive yourself, or choose a destination drive with more room, then preview again.') }
         'shortcut_exists' { @('A shortcut with that name already exists where the folder is now, and WinTune will not overwrite it.', 'Rename or remove that shortcut yourself, then preview again.') }
         default { @('WinTune will not move this folder.', 'Pick a personal folder and a destination outside game/app/system folders, then preview again.') }
     }
@@ -71,6 +72,35 @@ function Get-WTRelocateCalmRefusal {
         code = $Code; message = $Raw
         calm = $copy[0]; suggestion = $copy[1]
     }
+}
+
+function Get-WTDestinationFreeBytes {
+    <# .SYNOPSIS Free bytes on the drive a path lives on, or $null
+       when it cannot be determined (unknown is never treated as
+       "plenty" by callers that need a hard check). #>
+    param([string]$Path)
+    $letter = Get-WTDriveLetter $Path
+    if (-not $letter) { return $null }
+    try {
+        $drive = [System.IO.DriveInfo]::new("${letter}:\")
+        if (-not $drive.IsReady) { return $null }
+        return [long]$drive.AvailableFreeSpace
+    } catch { return $null }
+}
+
+function Test-WTLooksLikeGameFolder {
+    <# .SYNOPSIS Game-like but not protected location (C:\games\..).
+       Protected launcher folders are refused outright; a plain
+       games folder may move with a relink warning (v1.15.0). #>
+    param([string]$Source, [string]$DestinationParent)
+    foreach ($path in @($Source, $DestinationParent)) {
+        foreach ($segment in @($path -split '\\')) {
+            if ($segment.ToLowerInvariant() -in @('games', 'game')) {
+                return $true
+            }
+        }
+    }
+    return $false
 }
 
 function Get-WTRelocatePlan {
@@ -89,7 +119,9 @@ function Get-WTRelocatePlan {
         # Test seams: pretend existence without a real filesystem.
         [Nullable[bool]]$SourceExistsOverride,
         [Nullable[bool]]$DestinationExistsOverride,
-        [Nullable[bool]]$ShortcutExistsOverride
+        [Nullable[bool]]$ShortcutExistsOverride,
+        [Nullable[long]]$SourceBytesOverride,
+        [Nullable[long]]$DestinationFreeBytesOverride
     )
     $refusals = [System.Collections.ArrayList]@()
     $refusalDetails = [System.Collections.ArrayList]@()
@@ -147,7 +179,15 @@ function Get-WTRelocatePlan {
         & $addRefusal 'destination_protected' "Destination parent is (or is inside) a system/app/game folder: $parent"
     }
     $sameDrive = Test-WTSameDrive $src $parent
-    if (-not $sameDrive) {
+    $crossDrive = -not $sameDrive
+    $sourceBytes = if ($null -ne $SourceBytesOverride) {
+        [long]$SourceBytesOverride } else { $null }
+    $destFreeBytes = if ($null -ne $DestinationFreeBytesOverride) {
+        [long]$DestinationFreeBytesOverride
+    } elseif ($crossDrive) {
+        Get-WTDestinationFreeBytes $parent
+    } else { $null }
+    if ($crossDrive) {
         if ($AllowCrossDrive) {
             $warnings += ('CROSS-DRIVE move: every byte will be copied, ' +
                 'then the original removed by Windows. For a large ' +
@@ -155,6 +195,15 @@ function Get-WTRelocatePlan {
                 'space on the destination drive. Interruptions leave ' +
                 'partial copies -- the journal records the state, ' +
                 'nothing is auto-deleted.')
+            if ($null -ne $sourceBytes -and
+                    $null -ne $destFreeBytes -and
+                    $destFreeBytes -lt $sourceBytes) {
+                & $addRefusal 'insufficient_space' ('Not enough free ' +
+                    "space on the destination drive: folder is " +
+                    "$sourceBytes bytes, destination has " +
+                    "$destFreeBytes bytes free -- refusing to start " +
+                    'a copy that cannot finish.')
+            }
         } else {
             & $addRefusal 'cross_drive' ('Cross-drive relocation refused by default: ' +
                 "$src -> $parent is a real copy of every byte, not an " +
@@ -172,6 +221,12 @@ function Get-WTRelocatePlan {
                 '-LeaveShortcut.')
         }
     }
+    if (Test-WTLooksLikeGameFolder $src $parent) {
+        $warnings += ('This looks like a games folder: after the ' +
+            'move, the game launcher may still point at the old ' +
+            'location and need relinking (or its library settings ' +
+            'updated). Close the game and launcher before applying.')
+    }
     $warnings += ('Open files: if anything inside the folder is open ' +
         '(editor, media player, project file), Windows will refuse ' +
         'the move. Close apps using it first; a refused move changes ' +
@@ -188,6 +243,10 @@ function Get-WTRelocatePlan {
         destination = $destination
         shortcut_path = $shortcutPath
         same_drive = $sameDrive
+        cross_drive = $crossDrive
+        requires_acknowledgement = $crossDrive
+        source_bytes = $sourceBytes
+        destination_free_bytes = $destFreeBytes
         refusals = @($refusals)
         refusal_details = @($refusalDetails)
         warnings = @($warnings)
@@ -277,10 +336,31 @@ function Move-WTFolder {
     if ($LeaveShortcut) {
         Write-Host "  Shortcut left at: $($plan.shortcut_path)"
     }
+    # Re-validate free space with the measured size (v1.15.0):
+    # never start a cross-drive copy that cannot finish.
+    $destFreeBytes = $null
+    if ($plan.cross_drive) {
+        $destFreeBytes = Get-WTDestinationFreeBytes `
+            $plan.destination_parent
+        if ($null -ne $destFreeBytes) {
+            Write-Host ("  Destination drive free: {0} GB." -f `
+                [math]::Round($destFreeBytes / 1GB, 2))
+        }
+        if ($null -ne $destFreeBytes -and
+                $destFreeBytes -lt [long]$stats.total_bytes) {
+            throw ('Not enough free space on the destination ' +
+                "drive: folder is $($stats.total_bytes) bytes, " +
+                "destination has $destFreeBytes bytes free. " +
+                'Nothing was moved. Free up space on that drive ' +
+                'yourself, or choose a destination drive with ' +
+                'more room, then preview again.')
+        }
+    }
     if (-not $Apply) {
         Write-Host '[dry-run] Nothing moved. Re-run with -Apply to journal + move (undoable).'
         return [pscustomobject]@{
             dry_run = $true; plan = $plan; stats = $stats
+            destination_free_bytes = $destFreeBytes
             journal_path = $null
         }
     }
@@ -297,6 +377,8 @@ function Move-WTFolder {
         destination = $plan.destination
         destination_parent = $plan.destination_parent
         same_drive = $plan.same_drive
+        cross_drive = $plan.cross_drive
+        destination_free_bytes_before = $destFreeBytes
         file_count = $stats.file_count
         total_bytes = $stats.total_bytes
         stats_capped = $stats.capped
@@ -398,6 +480,21 @@ function Undo-WTFolderMove {
         throw ("Original location is occupied again: $($journal.source) " +
             '-- refusing to merge/overwrite. Move that aside yourself ' +
             'first.')
+    }
+    $undoCrossDrive = ($journal.PSObject.Properties['same_drive'] -and
+        -not $journal.same_drive)
+    if ($undoCrossDrive) {
+        Write-Host ('Undo is also a cross-drive copy: every byte ' +
+            'will be copied back, which can take a long time.')
+        $backFree = Get-WTDestinationFreeBytes $journal.source
+        if ($null -ne $backFree -and $journal.total_bytes -and
+                $backFree -lt [long]$journal.total_bytes) {
+            throw ('Not enough free space on the original drive ' +
+                "to undo: folder is $($journal.total_bytes) bytes, " +
+                "that drive has $backFree bytes free. Nothing was " +
+                'moved. Free up space there yourself, then undo ' +
+                'again.')
+        }
     }
     if ($journal.shortcut_path -and
             (Test-Path -LiteralPath $journal.shortcut_path)) {
