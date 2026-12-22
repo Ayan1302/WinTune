@@ -49,6 +49,20 @@ class RelocateTests(unittest.TestCase):
             r"C:\Users\ayan\Documents\archive",
             r"C:\Users\ayan\Archive")["ok"])
 
+    def test_appdata_temp_stays_protected(self):
+        # v1.24.1: CI fixtures moved out of Pester TestDrive
+        # (AppData\Local\Temp) instead of weakening this rule.
+        temp = (r"C:\Users\runneradmin\AppData\Local\Temp"
+                r"\Pester_x\archive")
+        self.assertFalse(
+            validate_relocation(temp, r"D:\Archive")["ok"])
+        self.assertFalse(validate_relocation(
+            r"D:\Desktop\archive",
+            r"C:\Users\runneradmin\AppData\Local\Temp\Pester_x"
+        )["ok"])
+        self.assertTrue(is_system_path(temp + r"\file.txt"))
+        self.assertTrue(is_managed_path(temp + r"\file.txt"))
+
 
 class SharedProtectionTests(unittest.TestCase):
     def test_storage_and_duplicates_share_segments(self):

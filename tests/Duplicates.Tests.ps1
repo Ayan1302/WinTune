@@ -1,10 +1,13 @@
 # Pester 5 tests for lib/Duplicates.ps1 (v1.4.1).
 # Run on Windows:  Invoke-Pester .\tests\Duplicates.Tests.ps1
-# Planted files live in $TestDrive only; nothing real is moved
+# Planted files live in a repo-local test root only (TestRoot.ps1;
+# Pester's TestDrive is under AppData, a protected move location);
 # outside it, and the apply/undo test restores everything.
 
 BeforeAll {
     . (Join-Path $PSScriptRoot '..\lib\Duplicates.ps1')
+    . (Join-Path $PSScriptRoot 'TestRoot.ps1')
+    $script:TestRoot = New-WTTestRoot
 
     function New-TestFile {
         param([string]$Path, [int]$SizeBytes, [byte]$Fill = 65)
@@ -78,9 +81,9 @@ Describe 'Get-WTDuplicateKeepChoice' {
 
 Describe 'Get-WTSampleHash' {
     It 'matches for identical large files, differs otherwise' {
-        $a = Join-Path $TestDrive 'big-a.bin'
-        $b = Join-Path $TestDrive 'big-b.bin'
-        $c = Join-Path $TestDrive 'big-c.bin'
+        $a = Join-Path $script:TestRoot 'big-a.bin'
+        $b = Join-Path $script:TestRoot 'big-b.bin'
+        $c = Join-Path $script:TestRoot 'big-c.bin'
         New-TestFile $a (9MB) 65
         New-TestFile $b (9MB) 65
         New-TestFile $c (9MB) 66
@@ -92,7 +95,7 @@ Describe 'Get-WTSampleHash' {
 
 Describe 'Get-WTDuplicateScan + plan on planted files' {
     BeforeAll {
-        $script:ScanRoot = Join-Path $TestDrive 'Downloads'
+        $script:ScanRoot = Join-Path $script:TestRoot 'Downloads'
         New-TestFile (Join-Path $script:ScanRoot `
             'Organised\Archives\2024\Photos.zip') (2MB) 65
         New-TestFile (Join-Path $script:ScanRoot `
@@ -115,7 +118,7 @@ Describe 'Get-WTDuplicateScan + plan on planted files' {
     }
     It 'plans quarantine for extras, keep has no (1) suffix' {
         $planResult = Get-WTDuplicatePlan -Scan $script:Scan `
-            -QuarantineRoot (Join-Path $TestDrive 'quarantine')
+            -QuarantineRoot (Join-Path $script:TestRoot 'quarantine')
         $planResult.count | Should -Be 2
         $planResult.groups[0].keep | Should -Match 'Photos\.zip$'
         $planResult.groups[0].keep | Should -Not -Match '\(\d+\)'
@@ -125,14 +128,14 @@ Describe 'Get-WTDuplicateScan + plan on planted files' {
         }
     }
     It 'apply + undo round-trips through the journal machinery' {
-        $quarantine = Join-Path $TestDrive 'quarantine'
+        $quarantine = Join-Path $script:TestRoot 'quarantine'
         $planResult = Get-WTDuplicatePlan -Scan $script:Scan `
             -QuarantineRoot $quarantine
         $result = Invoke-WTStoragePlan -Plan $planResult.plan `
             -AllowedSourceRoots @($script:ScanRoot) `
             -AllowedDestinationRoots @($quarantine) `
             -AllowOrganisedSources `
-            -JournalDir (Join-Path $TestDrive 'journals') -Apply
+            -JournalDir (Join-Path $script:TestRoot 'journals') -Apply
         $result.count | Should -Be 2
         foreach ($move in @($planResult.plan)) {
             Test-Path -LiteralPath $move.from | Should -BeFalse
@@ -146,18 +149,18 @@ Describe 'Get-WTDuplicateScan + plan on planted files' {
     }
     It 'refuses organised sources without the explicit switch' {
         $planResult = Get-WTDuplicatePlan -Scan $script:Scan `
-            -QuarantineRoot (Join-Path $TestDrive 'quarantine')
+            -QuarantineRoot (Join-Path $script:TestRoot 'quarantine')
         { Invoke-WTStoragePlan -Plan $planResult.plan `
             -AllowedSourceRoots @($script:ScanRoot) `
             -AllowedDestinationRoots `
-                @((Join-Path $TestDrive 'quarantine')) } |
+                @((Join-Path $script:TestRoot 'quarantine')) } |
             Should -Throw '*Refusing to move*'
     }
 }
 
 Describe 'v1.4.1 regression: Organised tree actually scanned' {
     BeforeAll {
-        $script:Downloads = Join-Path $TestDrive 'Downloads'
+        $script:Downloads = Join-Path $script:TestRoot 'Downloads'
         $script:Organised = Join-Path $script:Downloads 'Organised'
         New-TestFile (Join-Path $script:Organised `
             'PDFs\2023\lecture.pdf') (2MB) 65
@@ -191,10 +194,10 @@ Describe 'v1.4.1 regression: Organised tree actually scanned' {
     }
     It 'export header values are substituted, not literal {0}' {
         $planResult = Get-WTDuplicatePlan -Scan $script:Scan2 `
-            -QuarantineRoot (Join-Path $TestDrive 'quarantine2')
+            -QuarantineRoot (Join-Path $script:TestRoot 'quarantine2')
         $out = Export-WTDuplicatePlan -Scan $script:Scan2 `
             -PlanResult $planResult `
-            -OutDir (Join-Path $TestDrive 'dup-out')
+            -OutDir (Join-Path $script:TestRoot 'dup-out')
         $text = Get-Content -LiteralPath $out.txt -Raw
         $text | Should -Not -Match '\{0\}'
         $text | Should -Match 'Scanned \d+ file\(s\); floor 1 MB; verified groups: 1'
@@ -204,7 +207,7 @@ Describe 'v1.4.1 regression: Organised tree actually scanned' {
 
 Describe 'v1.4.2 regression: overlapping roots, no phantom groups' {
     BeforeAll {
-        $script:Downloads3 = Join-Path $TestDrive 'Downloads3'
+        $script:Downloads3 = Join-Path $script:TestRoot 'Downloads3'
         $script:Organised3 = Join-Path $script:Downloads3 'Organised'
         New-TestFile (Join-Path $script:Organised3 `
             'Archives\2024\Photos.zip') (2MB) 65
@@ -219,7 +222,7 @@ Describe 'v1.4.2 regression: overlapping roots, no phantom groups' {
         @($script:Scan3.groups).Count | Should -Be 1
         @($script:Scan3.groups[0].files).Count | Should -Be 2
         $planResult = Get-WTDuplicatePlan -Scan $script:Scan3 `
-            -QuarantineRoot (Join-Path $TestDrive 'quarantine3')
+            -QuarantineRoot (Join-Path $script:TestRoot 'quarantine3')
         @($planResult.groups).Count | Should -Be 1
         $planResult.count | Should -Be 1
         $planResult.groups[0].copies | Should -Be 2
@@ -232,13 +235,13 @@ Describe 'v1.4.2 regression: overlapping roots, no phantom groups' {
         $script:Scan3.scanned_files | Should -Be 3
     }
     It 'single file under overlapping roots is not a group' {
-        $root = Join-Path $TestDrive 'Downloads4'
+        $root = Join-Path $script:TestRoot 'Downloads4'
         $org = Join-Path $root 'Organised'
         New-TestFile (Join-Path $org 'PDFs\2023\only.pdf') (2MB) 65
         $scan = Get-WTDuplicateScan -Roots @($org, $root) -Quiet
         @($scan.groups).Count | Should -Be 0
         $planResult = Get-WTDuplicatePlan -Scan $scan `
-            -QuarantineRoot (Join-Path $TestDrive 'quarantine4')
+            -QuarantineRoot (Join-Path $script:TestRoot 'quarantine4')
         $planResult.count | Should -Be 0
         @($planResult.groups).Count | Should -Be 0
     }
@@ -252,20 +255,24 @@ Describe 'v1.4.2 regression: overlapping roots, no phantom groups' {
                     [ordered]@{ path = 'D:\Downloads\Organised\a.zip'
                                 age_days = 5 }) }) }
         $planResult = Get-WTDuplicatePlan -Scan $phantom `
-            -QuarantineRoot (Join-Path $TestDrive 'quarantine5')
+            -QuarantineRoot (Join-Path $script:TestRoot 'quarantine5')
         $planResult.count | Should -Be 0
         @($planResult.groups).Count | Should -Be 0
         $planResult.reclaimable_mb | Should -Be 0
     }
     It 'export never shows a keep-only group' {
         $planResult = Get-WTDuplicatePlan -Scan $script:Scan3 `
-            -QuarantineRoot (Join-Path $TestDrive 'quarantine3')
+            -QuarantineRoot (Join-Path $script:TestRoot 'quarantine3')
         $out = Export-WTDuplicatePlan -Scan $script:Scan3 `
             -PlanResult $planResult `
-            -OutDir (Join-Path $TestDrive 'dup-out3')
+            -OutDir (Join-Path $script:TestRoot 'dup-out3')
         $text = Get-Content -LiteralPath $out.txt -Raw
         ([regex]::Matches($text, 'KEEP')).Count |
             Should -Be ([regex]::Matches($text, 'QUARANTINE')).Count
         $text | Should -Not -Match 'reclaim 0 MB\)'
     }
+}
+
+AfterAll {
+    Remove-WTTestRoot $script:TestRoot
 }

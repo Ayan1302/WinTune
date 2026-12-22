@@ -16,6 +16,7 @@ build/
 # --- PowerShell ---
 *.ps1xml.bak
 TestResults.xml
+.wintune-pester-tmp/
 
 # --- WinTune runtime state (machine-local, never commit) ---
 # Your personal config (collect-results.ps1 creates it from

@@ -1,6 +1,7 @@
 # Pester tests for lib/Relocate.ps1 (v1.5.0).
 BeforeAll {
     . (Join-Path $PSScriptRoot '..\lib\Relocate.ps1')
+    . (Join-Path $PSScriptRoot 'TestRoot.ps1')
 }
 
 Describe 'Get-WTRelocatePlan validation' {
@@ -53,6 +54,30 @@ Describe 'Get-WTRelocatePlan validation' {
         $into.ok | Should -BeFalse
     }
 
+    It 'refuses AppData\Local\Temp on either side (v1.24.1)' {
+        # Temp is scratch Windows may clean; the v1.24.0 audit
+        # protection stands. CI fixtures moved out of TestDrive
+        # (which lives there) instead of weakening this rule.
+        $temp = 'C:\Users\runneradmin\AppData\Local\Temp\Pester_x\archive'
+        $fromTemp = Get-WTRelocatePlan -Source $temp `
+            -DestinationParent 'D:\Archive' `
+            -SourceExistsOverride $true `
+            -DestinationExistsOverride $false
+        $fromTemp.ok | Should -BeFalse
+        @($fromTemp.refusal_details |
+            Where-Object { $_.code -eq 'source_protected' }).Count |
+            Should -Be 1
+        $intoTemp = Get-WTRelocatePlan `
+            -Source 'D:\Desktop\archive' `
+            -DestinationParent 'C:\Users\runneradmin\AppData\Local\Temp\Pester_x' `
+            -SourceExistsOverride $true `
+            -DestinationExistsOverride $false
+        $intoTemp.ok | Should -BeFalse
+        @($intoTemp.refusal_details |
+            Where-Object {
+                $_.code -eq 'destination_protected' }).Count |
+            Should -Be 1
+    }
     It 'refusal details carry calm code and suggestion (v1.12.2)' {
         $plan = Get-WTRelocatePlan -Source 'C:\games' `
             -DestinationParent 'D:\games' `
@@ -104,14 +129,18 @@ Describe 'Get-WTRelocatePlan validation' {
 
 Describe 'Move-WTFolder dry-run / apply / undo round-trip' {
     BeforeEach {
-        $script:srcParent = Join-Path $TestDrive 'Desktop\2025'
+        $script:TestRoot = New-WTTestRoot
+        $script:srcParent = Join-Path $script:TestRoot 'Desktop\2025'
         $script:src = Join-Path $script:srcParent 'archive'
-        $script:destParent = Join-Path $TestDrive 'Archive\2025'
-        $script:journalDir = Join-Path $TestDrive 'backups\relocate'
+        $script:destParent = Join-Path $script:TestRoot 'Archive\2025'
+        $script:journalDir = Join-Path $script:TestRoot 'backups\relocate'
         New-Item -ItemType Directory -Path (Join-Path $script:src 'sub') `
             -Force | Out-Null
         Set-Content -LiteralPath (Join-Path $script:src 'a.txt') 'hello'
         Set-Content -LiteralPath (Join-Path $script:src 'sub\b.txt') 'world'
+    }
+    AfterEach {
+        Remove-WTTestRoot $script:TestRoot
     }
     It 'dry-run moves nothing' {
         $result = Move-WTFolder -Source $script:src `

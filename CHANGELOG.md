@@ -7,6 +7,19 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.24.1] - 2026-12-22
+
+### Fixed
+
+- **CI Pester fixtures vs AppData protection:** Pester's
+  `$TestDrive` lives under `AppData\Local\Temp`, which v1.24.0
+  correctly refuses as a move source/destination, so 10 relocate /
+  merge / duplicate round-trip tests failed in CI. Fixtures now
+  plant files in a repo-local test root (`tests/TestRoot.ps1`,
+  gitignored, Public-profile fallback); the AppData protection is
+  unchanged and regression-tested in Python and Pester.
+  645 Python tests pass.
+
 ## [1.24.0] - 2026-12-22
 
 ### Fixed / Security
