@@ -65,6 +65,7 @@ PAYLOAD_FILES = (
     "collect-results.ps1",
     "collect-memory-storage.ps1",
     "collect-boot.ps1",
+    "collect-app-updates.ps1",
     "collect-documents.ps1",
     "collect-drive.ps1",
     "collect-duplicates.ps1",
@@ -100,6 +101,8 @@ COLLECTOR_STEPS = (
      "collect-memory-storage.ps1", (), "memory-storage-results.txt"),
     ("Boot and startup check",
      "collect-boot.ps1", (), "data/boot-results.txt"),
+    ("App updates check (winget, read-only list)",
+     "collect-app-updates.ps1", (), "data/app-updates.json"),
 )
 
 # Result files embedded into the pre-loaded dashboard (same list as
@@ -115,6 +118,7 @@ RESULT_FILES = (
     "data/storage-scan.json",
     "data/process-census.json",
     "data/network-probes.csv",
+    "data/app-updates.json",
 )
 
 RESULTS_DIR_NAME = "WinTune-results"

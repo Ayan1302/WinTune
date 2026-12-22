@@ -198,9 +198,11 @@ class DashboardAndRunTests(unittest.TestCase):
                 (work / "data").mkdir(exist_ok=True)
                 (work / "data" / "boot-results.txt").write_text(
                     "x", encoding="utf-8")
+                (work / "data" / "app-updates.json").write_text(
+                    "{}", encoding="utf-8")
 
             failed = launcher.run_checks(work, runner=fake_runner)
-            self.assertEqual(len(calls), 3)
+            self.assertEqual(len(calls), 4)
             self.assertEqual(
                 failed, ["Memory, storage and processes check"])
 

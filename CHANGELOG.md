@@ -7,6 +7,36 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.19.0] - 2026-12-22
+
+### Added
+
+- **App updates audit:** new read-only winget collector
+  (`collect-app-updates.ps1`, part of the normal exe/.bat audit,
+  `data/app-updates.json`; CLI `python -m wintune_next
+  app-updates`) and dashboard **App updates tab** listing outdated
+  apps in plain language with counts (ready / named-directly /
+  unknown-version / pinned / excluded). The winget table is parsed
+  by column layout, not English headers (locale-safe; ANSI,
+  spinner, CRLF/BOM handled; winget-missing and source-agreement
+  states explained calmly, agreements never accepted in the
+  read-only check). Unknown-version and pinned apps are shown but
+  excluded from one-click. Safe update via the bridge: Preview
+  list -> tick apps or Update all safe (ready only) -> warnings +
+  "I understand app updates cannot be undone by WinTune"
+  acknowledgement -> confirm restating the list -> per-app
+  `winget upgrade --id <Id> --exact` (never `--all`, never
+  `--silent`; installer/UAC prompts shown, declining skips that
+  app calmly), progress + per-app results, and a note in
+  `backups/app-updates/` written before the first installer runs.
+  Honesty, pinned by tests: **app updates are NOT undoable by
+  WinTune** -- restore point suggested, close-the-app warning,
+  no Undo button, never batched into Fix what's safe. Only IDs
+  from the server-side preview plan can be upgraded; the browser
+  cannot invent or sneak in an excluded ID. Plain-file mode
+  degrades to per-app copy-commands; demo list is labelled
+  synthetic. See `docs/app-updates.md`. 435 Python tests.
+
 ## [1.18.0] - 2026-12-22
 
 ### Added

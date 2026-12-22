@@ -4,7 +4,8 @@
 #   1. Checks Python is installed (clear guidance if not; it never
 #      installs anything silently).
 #   2. Runs the read-only collectors: network, memory/storage/
-#      processes, boot/startup. One failing does not stop the rest.
+#      processes, boot/startup, app updates (winget list only).
+#      One failing does not stop the rest.
 #   3. Builds WinTune-Results.html -- the dashboard with YOUR data
 #      already loaded -- and opens it in your browser.
 #
@@ -94,7 +95,10 @@ $steps = @(
        Output = 'memory-storage-results.txt' },
     @{ Name = 'Boot and startup check';
        Script = 'collect-boot.ps1'; Args = @();
-       Output = 'data\boot-results.txt' }
+       Output = 'data\boot-results.txt' },
+    @{ Name = 'App updates check (winget, read-only list)';
+       Script = 'collect-app-updates.ps1'; Args = @();
+       Output = 'data\app-updates.json' }
 )
 $failed = @()
 $stepNo = 0
@@ -125,7 +129,8 @@ $resultFiles = @(
     'data\boot-results.txt', 'data\network-analysis.txt',
     'data\network-audit.json', 'data\boot-audit.json',
     'data\memory-audit.json', 'data\storage-scan.json',
-    'data\process-census.json', 'data\network-probes.csv'
+    'data\process-census.json', 'data\network-probes.csv',
+    'data\app-updates.json'
 ) | ForEach-Object { Join-Path $root $_ } |
     Where-Object { Test-Path $_ }
 

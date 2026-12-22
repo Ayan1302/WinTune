@@ -1,4 +1,4 @@
-# WinTune v1.18.0 — measure, decide, apply with undo
+# WinTune v1.19.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -32,9 +32,25 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.18.0.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.19.0.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.19.0
+
+- **App updates audit:** WinTune now asks winget which of your
+  apps have a newer version (read-only check, part of the normal
+  audit) and the dashboard's **App updates tab** lists them in
+  plain language with counts. Tick the apps you want (or Update
+  all safe), read the warnings, confirm -- each app updates one
+  by one via winget, installers and Windows permission prompts
+  shown, never silent, never bulk. Unknown-version and pinned
+  apps are listed but excluded from one-click. Honest exception
+  to the undo promise: **app updates are NOT undoable by
+  WinTune** -- the tab says so before you confirm, suggests a
+  restore point and closing the apps first, and keeps a note of
+  what changed (a record, not an undo). See
+  `docs/app-updates.md` in the ZIP. 435 Python tests.
 
 ## What's new in v1.18.0
 
@@ -200,7 +216,7 @@ release as assets; their scripts live in [`video/`](video/).
 
 ## Safety promises
 
-Dry-run by default. Journal before any change. Verified undo. Protected
+Dry-run by default. Journal before any change. Verified undo (app updates are the honest exception: preview + confirm, NOT undoable by WinTune, warned up front). Protected
 paths, game/app/system folders and shortcuts are refused. No placebo
 tweaks.
 

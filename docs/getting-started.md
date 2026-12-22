@@ -9,10 +9,11 @@ synthetic data, read-only, and shows the whole idea in two minutes.
 1. Download `WinTune.exe` from the latest release on GitHub
    (Releases -> Assets). No Python install, no unzip, no admin.
    Honest note: the published exe may lag the code in this repo
-   (v1.10.0 published; v1.18.0 code) -- the ZIP + `WinTune.bat`
+   (v1.10.0 published; v1.19.0 code) -- the ZIP + `WinTune.bat`
    path below always has the newest dashboard.
 2. **Double-click `WinTune.exe`.** That's it. Read-only checks run
-   (network, memory/storage/processes, boot/startup), then your
+   (network, memory/storage/processes, boot/startup, app updates
+   list via winget), then your
    results dashboard opens in your browser with grades, headline
    verdict and calm fix cards already loaded. Nothing is applied,
    changed or uploaded. SmartScreen may warn because the exe is
@@ -54,7 +55,12 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    journals, individual + Undo-all, honest before -> after proof);
    duplicates/relocate/startup/manual fixes are never batched. The
    copyable **short summary** at the top is redacted (no paths,
-   usernames or IPs) and safe to share.
+   usernames or IPs) and safe to share. The **App updates** tab
+   (v1.19.0) lists outdated apps from winget (read-only); updating
+   is Preview -> tick -> warnings -> confirm, one app at a time,
+   never silent -- and honestly **not undoable by WinTune**
+   (unknown-version/pinned apps excluded from one-click; see
+   `app-updates.md`).
 4. Privacy: the results dashboard/files describe your machine
    (file names, Wi-Fi name, process names) -- read before sharing.
 

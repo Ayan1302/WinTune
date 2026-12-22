@@ -45,6 +45,9 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
     python -m wintune_next history show|drift|export|record|delete
         # local history + drift watch (backups/history/history.json,
         # on this PC only, nothing uploaded)
+    python -m wintune_next app-updates [--out data/app-updates.json]
+        # read-only winget outdated audit (lists only; updating is
+        # dashboard-bridge only, preview + confirm, NOT undoable)
 """
 from __future__ import annotations
 
@@ -681,6 +684,16 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--confirm", action="store_true",
                     help="required for delete: removes only "
                          "backups/history/history.json")
+    sp = sub.add_parser("app-updates",
+                        help="read-only winget app-updates audit "
+                             "(lists outdated apps; installs nothing)")
+    sp.add_argument("--out", help="write audit JSON here "
+                                  "(e.g. data/app-updates.json)")
+    sp.add_argument("--from-file",
+                    help="parse saved 'winget upgrade' output "
+                         "instead of running winget (testing)")
+    sp.add_argument("--json", action="store_true",
+                    help="print audit JSON instead of plain text")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
@@ -716,6 +729,26 @@ def main(argv: list[str] | None = None) -> int:
               "embedded. Open it in a browser -- your grades and "
               "ranked fixes are already loaded. It contains your "
               "machine details: review before sharing.")
+        return 0
+
+    if args.cmd == "app-updates":
+        from .app_updates import (collect_app_updates, format_audit,
+                                  parse_winget_upgrade)
+        if args.from_file:
+            text = Path(args.from_file).read_text(
+                encoding="utf-8-sig", errors="replace")
+            audit = parse_winget_upgrade(text)
+        else:
+            audit = collect_app_updates()
+        if args.out:
+            out = Path(args.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_text(json.dumps(audit, indent=2) + "\n",
+                           encoding="utf-8")
+        print(json.dumps(audit, indent=2) if args.json
+              else format_audit(audit))
+        if args.out and not args.json:
+            print(f"Wrote {args.out}")
         return 0
 
     if args.cmd == "history":

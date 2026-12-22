@@ -75,6 +75,10 @@ svg.chart{width:100%;height:auto}.legend{display:flex;gap:16px;font-size:12.5px;
 .bridge-ack input{flex:0 0 auto;width:22px;height:22px;margin-top:1px;accent-color:var(--accent)}
 .bridge-ack[hidden]{display:none}
 .bridge-progress{width:100%;height:18px;margin-top:8px;accent-color:var(--accent)}
+.updates-list{display:grid;gap:10px;margin:14px 0}.update-row{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:8px;padding:12px;background:var(--panel)}
+.update-row input[type=checkbox]{flex:0 0 auto;width:22px;height:22px;margin-top:2px;accent-color:var(--accent)}
+.update-row .grow{flex:1;min-width:0}.update-row h3{margin:0 0 4px;font-size:16px}.update-row p{margin:4px 0;color:var(--muted);font-size:14px}
+.update-counts{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.update-warn{border:1px solid var(--warn);border-radius:8px;padding:12px;margin:12px 0}
 .bridge-btn[disabled]{opacity:.55;cursor:not-allowed}
 .empty{color:var(--muted);padding:20px}
 footer{margin-top:48px;border-top:2px solid var(--ink);padding-top:14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;font-size:13px;color:var(--muted)}
@@ -195,7 +199,7 @@ img,svg{max-width:100%}
     </div>
   </div>
 
-  <nav aria-label="Views"><a href="#overview">Overview</a><a href="#history">History</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Get audit</a></nav>
+  <nav aria-label="Views"><a href="#overview">Overview</a><a href="#history">History</a><a href="#updates">App updates</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Get audit</a></nav>
 
   <div class="drop" id="dropZone">
     <div>
@@ -246,7 +250,7 @@ img,svg{max-width:100%}
           <div class="warrow" aria-hidden="true">&rarr;</div>
           <div class="wstep"><b>3 · Undo</b><span>Changed your mind? Undo puts everything back the way it was.</span></div>
         </div>
-        <p class="welcome-mode">Prefer commands? Every card keeps its advanced copy-command for developers. Same engine, two layers.</p>
+        <p class="welcome-mode">One honest exception: <b>app updates cannot be undone by WinTune</b> &mdash; the App updates tab warns you plainly before you confirm, every time. Prefer commands? Every card keeps its advanced copy-command for developers. Same engine, two layers.</p>
       </div>
       <div class="welcome-bar">
         <div class="welcome-dots" role="group" aria-label="Welcome screens">
@@ -295,6 +299,12 @@ img,svg{max-width:100%}
     <div id="historyBody" aria-live="polite"></div>
   </section>
 
+
+  <section id="sec-updates">
+    <div class="sec-head"><h2>App updates</h2><span class="sub">WinTune asks winget (part of Windows) which of your apps have a newer version. Checking is read-only and installs nothing. Updating is your explicit choice, app by app &mdash; and honestly, <b>app updates are NOT undoable by WinTune</b>: there is no Undo button that puts an old version back. Apps whose version winget cannot determine, and apps you pinned, are listed but excluded from one-click.</span></div>
+    <div id="updatesBody" aria-live="polite"></div>
+  </section>
+
   <section id="sec-recs">
     <div class="sec-head"><h2>What to do, calmly</h2><span class="sub">Every finding as a plain-English card: what&rsquo;s wrong, why it matters, how to fix it, who fixes it, and the risk + undo. WinTune fixes start as a plan you review first: use the Preview/Apply buttons when WinTune opened this page, or copy the advanced preview command.</span></div>
     <div class="calm-summary" id="calmSummary" aria-live="polite"></div>
@@ -309,6 +319,7 @@ img,svg{max-width:100%}
       <button type="button" class="fbtn" aria-pressed="true" data-cat-filter="All">All</button>
       <button type="button" class="fbtn" data-cat-filter="Network">Network</button>
       <button type="button" class="fbtn" data-cat-filter="Files">Files</button>
+      <button type="button" class="fbtn" data-cat-filter="Apps">Apps</button>
       <button type="button" class="fbtn" data-cat-filter="Storage">Storage</button>
       <button type="button" class="fbtn" data-cat-filter="Boot">Boot</button>
       <button type="button" class="fbtn" data-cat-filter="Memory">Memory</button>
@@ -373,6 +384,16 @@ img,svg{max-width:100%}
           <div><dt>How</dt><dd>Use the buttons below: <b>Preview plan</b> with size/count first, then <b>Apply</b>. Advanced alternative: actions menu &rarr; Relocate, type <b>APPLY</b>. Close apps using the folder; project files with absolute paths may need relinking.</dd></div>
           <div><dt>Who fixes it</dt><dd><b>WinTune can do this safely</b></dd></div>
           <div><dt>Risk + undo</dt><dd>Medium (big moves deserve care); cross-drive is a long copy with progress shown, and Undo copies every byte back. Journal-first, partial copies are never auto-deleted. Refuses system/app/game folders, existing destinations, and destinations without enough free space.</dd></div>
+        </dl>
+      </article>
+      <article class="card catalogue-card" data-cat="Apps">
+        <h4>App updates (winget)</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Apps</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Lists apps with a newer version available (read-only), then updates only the ones you tick and confirm, one by one with <span class="mono">winget upgrade --id</span>. Never bulk <span class="mono">--all</span>, never silent: installers and Windows permission prompts still appear. Unknown-version and pinned apps are excluded from one-click.</dd></div>
+          <div><dt>How</dt><dd>Open the <b>App updates</b> tab: Preview list (changes nothing), tick apps, read the warnings, confirm. Opened as a plain file, use the copy-command per app instead.</dd></div>
+          <div><dt>Who fixes it</dt><dd><b>WinTune can do this, with your confirmation</b></dd></div>
+          <div><dt>Risk + undo</dt><dd><b>Not undoable by WinTune.</b> The app maker controls the installer; WinTune keeps a note of what changed, but a note is a record, not an undo. Consider a Windows restore point first, and close the apps being updated.</dd></div>
         </dl>
       </article>
       <article class="card catalogue-card" data-cat="Storage">
@@ -1186,7 +1207,7 @@ function render(){
     $("modeText").textContent = "Your audit — "+n+" file"+(n===1?"":"s")+" loaded, parsed locally";
   }
   renderFiles(); renderSummary(); renderHero(); renderNetwork(); renderMemory();
-  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe(); renderHistory();
+  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe(); renderHistory(); renderAppUpdates();
 }
 function redactSummaryText(text){
   return String(text || "")
@@ -1226,7 +1247,12 @@ function shortSummaryText(){
     return c.who === "you" && c.severity !== "ignore"; });
   if(manual.length) lines.push("Needs a human decision: " +
     manual.slice(0, 2).map(function(c){ return c.title; }).join("; ") + ".");
-  lines.push("Every WinTune fix is preview-first, journalled and undoable; nothing is auto-deleted.");
+  if(!state.demo && appUpdatesState && appUpdatesState.counts){
+    lines.push("App updates waiting: " + (appUpdatesState.counts.ready || 0) +
+      " ready, " + (appUpdatesState.counts.excluded || 0) +
+      " excluded (unknown version or pinned). App updates are not undoable by WinTune.");
+  }
+  lines.push("Every WinTune fix is preview-first, journalled and undoable; nothing is auto-deleted. App updates are the honest exception: preview + confirm, not undoable.");
   return redactSummaryText(lines.join("\n"));
 }
 function renderSummary(){
@@ -1434,6 +1460,356 @@ document.addEventListener("click", function(ev){
       }, fail);
   }
 });
+
+/* ============ app updates (v1.19.0) ============
+   Preview list -> tick -> warnings + acknowledgement -> confirm ->
+   winget upgrades each named app (bridge job, progress polled).
+   Honesty: app updates are NOT undoable by WinTune -- no Undo
+   button is ever rendered here. Unknown-version / pinned apps are
+   listed, explained, and cannot be ticked. No bridge (plain file /
+   demo): copy-command degrade, nothing can be updated from here.
+   Demo list is synthetic and labelled, kept separate from real. */
+var appUpdatesState = null;   /* audit dict from collector/bridge */
+var appUpdatesPlanId = null;  /* server-side preview plan id */
+var appUpdatesSelected = {};  /* id -> true (ready pre-ticked) */
+var appUpdatesAck = false;
+var appUpdatesMsg = "";
+var appUpdatesResult = null;  /* per-app results after a job */
+var appUpdatesBusy = false;
+
+function demoAppUpdates(){
+  return { demo:true, winget_available:true, status:"updates-available",
+    message:"Demo data \u2014 a synthetic example, not your machine. " +
+      "4 app update(s) found: 2 ready for one-click, 2 excluded " +
+      "(unknown version or pinned). Listing only \u2014 nothing was updated.",
+    counts:{total:4, ready:2, explicit:0, unknown:1, pinned:1, excluded:2},
+    updates:[
+      {name:"Example Browser", id:"Example.Browser", current:"120.0",
+       available:"121.0", source:"winget", status:"ready",
+       eligible:true, selectable:true, reason:"Update available.",
+       command:"winget upgrade --id Example.Browser --exact --source winget"},
+      {name:"Example Editor", id:"Example.Editor", current:"1.85",
+       available:"1.86", source:"winget", status:"ready",
+       eligible:true, selectable:true, reason:"Update available.",
+       command:"winget upgrade --id Example.Editor --exact --source winget"},
+      {name:"Example Chat", id:"Example.Chat", current:"Unknown",
+       available:"5.2", source:"winget", status:"unknown-version",
+       eligible:false, selectable:false,
+       reason:"winget cannot determine the installed version, so it " +
+         "cannot prove this is really an upgrade. Excluded from one-click.",
+       command:"winget upgrade --id Example.Chat --exact --source winget"},
+      {name:"Example Player", id:"Example.Player", current:"3.0",
+       available:"3.1", source:"winget", status:"pinned",
+       eligible:false, selectable:false,
+       reason:"Pinned: held back on purpose. WinTune respects that " +
+         "and will not one-click update it.",
+       command:"winget upgrade --id Example.Player --exact --source winget"}]};
+}
+var APP_UPDATE_WARNINGS = [
+  "App updates are NOT undoable by WinTune. Unlike WinTune's own " +
+    "fixes, there is no Undo button that puts the old version back " +
+    "\u2014 the app maker controls the installer. WinTune keeps a note " +
+    "of what was updated, but a note is a record, not an undo.",
+  "Consider creating a Windows restore point first (search Windows " +
+    "for 'Create a restore point'), especially before updating many " +
+    "apps at once. It is a safety net, not a guarantee.",
+  "Close the apps being updated first and save your work in them. " +
+    "Some installers close the app themselves, and unsaved work " +
+    "can be lost.",
+  "Windows may ask for administrator permission (a UAC prompt) for " +
+    "some apps, and an app's own installer window may appear. " +
+    "WinTune never installs silently. Declining a prompt simply " +
+    "skips that app; the rest continue.",
+  "Clicking Update tells winget you accept the winget source " +
+    "agreement and each selected app's package agreement. If you " +
+    "would rather read an app's terms first, use its copy-command " +
+    "instead and decide in the terminal."];
+function appUpdateStatusLabel(u){
+  return {ready:"Ready to update",
+    explicit:"Only when named directly \u2014 tick it on its own",
+    "unknown-version":"Unknown version \u2014 excluded from one-click",
+    pinned:"Pinned \u2014 excluded from one-click",
+    excluded:"Excluded from one-click"}[u.status] || u.status;
+}
+function renderAppUpdates(){
+  var body = $("updatesBody");
+  if(!body) return;
+  var isDemo = state.demo;
+  var audit = isDemo ? demoAppUpdates() : appUpdatesState;
+  var bridge = !!window.WINTUNE_BRIDGE && !isDemo;
+  var html = "";
+  if(isDemo){
+    html += '<p class="note"><b>Demo app updates</b> \u2014 a labelled ' +
+      'synthetic example, not your machine. Nothing here can update ' +
+      'anything. Run WinTune.exe / WinTune.bat on the real PC and ' +
+      'this tab lists your actual apps.</p>';
+  }
+  if(!audit){
+    html += '<div class="empty">No app-updates check loaded yet. ' +
+      'WinTune.exe / WinTune.bat runs it automatically (read-only: ' +
+      'winget lists, installs nothing), or drop ' +
+      '<span class="mono">data\\app-updates.json</span> onto this page.</div>';
+    if(bridge){
+      html += '<div class="bridge-panel"><div class="row">' +
+        '<button class="bridge-btn" type="button" data-updates-preview>' +
+        'Preview app updates (changes nothing)</button></div></div>';
+    } else {
+      html += '<p class="note">Opened as a plain file, this page ' +
+        'cannot update anything. Copy-command instead:</p>' +
+        '<div class="cmd"><code>winget upgrade</code>' +
+        '<button class="copy" type="button" data-updates-copy="winget upgrade">' +
+        'Copy list command (changes nothing)</button></div>' +
+        '<div class="cmd"><code>.\\collect-app-updates.ps1</code>' +
+        '<button class="copy" type="button" ' +
+        'data-updates-copy=".\\collect-app-updates.ps1">' +
+        'Copy collector command</button></div>';
+    }
+    html += '<div class="bridge-result" aria-live="polite">' +
+      esc(appUpdatesMsg) + '</div>';
+    body.innerHTML = html;
+    return;
+  }
+  var c = audit.counts || {};
+  html += '<p>' + esc(audit.message || "") + '</p>';
+  html += '<div class="update-counts">' +
+    '<span class="pill">' + (c.total || 0) + ' update(s) found</span>' +
+    '<span class="pill">' + (c.ready || 0) + ' ready</span>' +
+    (c.explicit ? '<span class="pill">' + c.explicit +
+      ' named-directly only</span>' : '') +
+    '<span class="pill">' + (c.unknown || 0) + ' unknown version</span>' +
+    '<span class="pill">' + (c.pinned || 0) + ' pinned</span>' +
+    '<span class="pill">' + (c.excluded || 0) +
+    ' excluded from one-click</span></div>';
+  if(audit.updates && audit.updates.length){
+    html += '<div class="updates-list">' + audit.updates.map(function(u){
+      var canTick = bridge && u.selectable && appUpdatesPlanId &&
+        !appUpdatesBusy;
+      var checked = appUpdatesSelected[u.id] ? " checked" : "";
+      return '<div class="update-row">' +
+        '<input type="checkbox" data-updates-tick="' + esc(u.id) + '"' +
+        checked + (canTick ? "" : " disabled") +
+        ' aria-label="Update ' + esc(u.name) + '">' +
+        '<div class="grow"><h3>' + esc(u.name) + '</h3>' +
+        '<p>' + esc(u.current) + ' \u2192 ' + esc(u.available) +
+        ' \u00b7 <b>' + esc(appUpdateStatusLabel(u)) + '</b></p>' +
+        (u.reason && u.status !== "ready"
+          ? '<p>' + esc(u.reason) + '</p>' : '') +
+        '<details><summary>Advanced: update this one app by command</summary>' +
+        '<div class="cmd"><code>' + esc(u.command || "") + '</code>' +
+        '<button class="copy" type="button" data-updates-copy="' +
+        esc(u.command || "") + '">Copy command</button></div>' +
+        '<p class="note">ID: <span class="mono">' + esc(u.id) +
+        '</span>' + (u.source ? ' \u00b7 source: ' + esc(u.source) : '') +
+        '. The command names this app exactly; it is not silent ' +
+        'and not undoable by WinTune.</p></details>' +
+        '</div></div>';
+    }).join("") + '</div>';
+  }
+  html += '<div class="update-warn"><b>Before you update, honestly:</b><ul>' +
+    APP_UPDATE_WARNINGS.map(function(w){
+      return '<li>' + esc(w) + '</li>'; }).join("") + '</ul>' +
+    '<p>Apps whose installed version winget cannot determine, and ' +
+    'apps you have pinned, are listed for honesty but excluded ' +
+    'from one-click update.</p></div>';
+  if(isDemo){
+    html += '<p class="note">Demo only \u2014 update buttons are ' +
+      'disabled here because these apps are made up.</p>';
+  } else if(bridge){
+    html += '<div class="bridge-panel"><div class="row">' +
+      '<button class="bridge-btn secondary" type="button" ' +
+      'data-updates-preview' + (appUpdatesBusy ? " disabled" : "") + '>' +
+      (appUpdatesPlanId ? 'Preview again (refresh list, changes nothing)'
+        : 'Preview app updates (changes nothing)') + '</button></div>';
+    if(appUpdatesPlanId){
+      html += '<label class="bridge-ack"><input type="checkbox" ' +
+        'data-updates-ack' + (appUpdatesAck ? " checked" : "") + '> ' +
+        '<span>I understand app updates cannot be undone by ' +
+        'WinTune, and I have closed the apps being updated</span></label>' +
+        '<div class="row" style="margin-top:10px">' +
+        '<button class="bridge-btn" type="button" data-updates-apply' +
+        ((appUpdatesAck && !appUpdatesBusy) ? "" : " disabled") + '>' +
+        'Update ticked apps</button>' +
+        '<button class="bridge-btn" type="button" data-updates-apply-all' +
+        ((appUpdatesAck && !appUpdatesBusy && c.ready) ? "" : " disabled") +
+        '>Update all safe (' + (c.ready || 0) + ' ready)</button></div>' +
+        '<p class="note">Update all safe means ready apps only: ' +
+        'unknown-version, pinned and named-directly-only apps are ' +
+        'never included.</p>';
+    } else {
+      html += '<p class="note">Preview first: WinTune re-checks ' +
+        'winget read-only and only then unlocks ticking apps. The ' +
+        'list above is from your last check.</p>';
+    }
+    html += '</div>';
+  } else {
+    html += '<p class="note">Opened as a plain file, this page ' +
+      'cannot update anything \u2014 that is by design. Reopen it via ' +
+      'WinTune.exe / WinTune.bat for Preview \u2192 tick \u2192 Update ' +
+      'buttons, or copy an app\'s command above and run it in a ' +
+      'terminal yourself.</p>';
+  }
+  if(appUpdatesResult && appUpdatesResult.results){
+    html += '<h3>Update results</h3><ul>' +
+      appUpdatesResult.results.map(function(r){
+        return '<li><b>' + esc(r.name) + '</b>: ' +
+          esc(r.message || r.status) + '</li>'; }).join("") + '</ul>';
+    if(appUpdatesResult.journal_path){
+      html += '<p class="note">A note of what changed was saved to ' +
+        '<span class="mono">' + esc(appUpdatesResult.journal_path) +
+        '</span>. It is a record only \u2014 app updates are NOT ' +
+        'undoable by WinTune, so there is no Undo button for this.</p>';
+    }
+    if(appUpdatesResult.requires_admin && bridge){
+      html += '<div class="bridge-panel"><div class="row">' +
+        '<button class="bridge-btn" type="button" data-updates-elevate>' +
+        'Reopen WinTune with permission</button></div>' +
+        '<p class="note">Some apps need administrator permission. ' +
+        'Approve the Windows prompt, then preview and confirm ' +
+        'again in the reopened dashboard. Nothing else changes.</p></div>';
+    }
+  }
+  html += '<div class="bridge-result" aria-live="polite">' +
+    esc(appUpdatesMsg) + '</div>';
+  body.innerHTML = html;
+}
+function appUpdatesPoll(jobId){
+  bridgeCall({action:"job-status", job_id:jobId}).then(function(res){
+    if(res.status === "running"){
+      appUpdatesMsg = res.message || "Updating apps\u2026";
+      renderAppUpdates();
+      setTimeout(function(){ appUpdatesPoll(jobId); }, 1500);
+      return;
+    }
+    appUpdatesBusy = false;
+    appUpdatesResult = res;
+    appUpdatesPlanId = null;
+    appUpdatesAck = false;
+    appUpdatesMsg = res.message || "App updates finished.";
+    renderAppUpdates();
+  }, function(){
+    appUpdatesBusy = false;
+    appUpdatesMsg = "Could not reach WinTune on this PC to check " +
+      "progress. Is the WinTune window still open? An installer " +
+      "may still be running \u2014 check before retrying.";
+    renderAppUpdates();
+  });
+}
+document.addEventListener("click", function(ev){
+  var copyBtn = ev.target.closest ? ev.target.closest("[data-updates-copy]") : null;
+  if(copyBtn){
+    copyText(copyBtn.getAttribute("data-updates-copy"), copyBtn,
+      "Copy command");
+    return;
+  }
+  var btn = ev.target.closest ?
+    ev.target.closest("[data-updates-preview],[data-updates-apply]," +
+      "[data-updates-apply-all],[data-updates-elevate]") : null;
+  if(!btn || state.demo || !window.WINTUNE_BRIDGE) return;
+  if(btn.hasAttribute("data-updates-preview")){
+    appUpdatesBusy = true;
+    appUpdatesMsg = "Asking winget what is outdated (read-only, " +
+      "installs nothing)\u2026";
+    renderAppUpdates();
+    bridgeCall({action:"app-updates", phase:"plan"}).then(function(res){
+      appUpdatesBusy = false;
+      if(res && res.updates){
+        appUpdatesState = res;
+        appUpdatesPlanId = res.plan_id || null;
+        appUpdatesSelected = {};
+        (res.updates || []).forEach(function(u){
+          if(u.status === "ready") appUpdatesSelected[u.id] = true; });
+        appUpdatesResult = null;
+        appUpdatesMsg = res.message || "";
+      } else {
+        appUpdatesMsg = (res && res.message) ||
+          "The preview did not return a list. Nothing was changed.";
+      }
+      renderAppUpdates();
+    }, function(){
+      appUpdatesBusy = false;
+      appUpdatesMsg = "Could not reach WinTune on this PC. Is the " +
+        "WinTune window still open? Nothing was changed.";
+      renderAppUpdates();
+    });
+    return;
+  }
+  if(btn.hasAttribute("data-updates-elevate")){
+    bridgeCall({action:"elevate", phase:"apply", confirm:true})
+      .then(function(res){
+        appUpdatesMsg = (res && res.message) || "";
+        renderAppUpdates();
+      }, function(){
+        appUpdatesMsg = "Could not reach WinTune on this PC.";
+        renderAppUpdates();
+      });
+    return;
+  }
+  var allSafe = btn.hasAttribute("data-updates-apply-all");
+  var ids = Object.keys(appUpdatesSelected).filter(function(id){
+    return appUpdatesSelected[id]; });
+  var audit = appUpdatesState || {};
+  var names = (audit.updates || []).filter(function(u){
+    return allSafe ? u.eligible : ids.indexOf(u.id) >= 0;
+  }).map(function(u){ return u.name + " " + u.current +
+    " \u2192 " + u.available; });
+  if(!names.length){
+    appUpdatesMsg = "No apps are ticked. Tick at least one ready " +
+      "app, or use Update all safe. Nothing was changed.";
+    renderAppUpdates();
+    return;
+  }
+  var ok = window.confirm(
+    "Update " + names.length + " app(s)?\n\n" + names.join("\n") +
+    "\n\nApp updates are NOT undoable by WinTune \u2014 there is no " +
+    "Undo button for this. Consider a Windows restore point " +
+    "first, and close these apps (save your work) before " +
+    "continuing. Installers and Windows permission prompts may " +
+    "appear; nothing installs silently.");
+  if(!ok){
+    appUpdatesMsg = "No problem \u2014 nothing was updated.";
+    renderAppUpdates();
+    return;
+  }
+  appUpdatesBusy = true;
+  appUpdatesMsg = "Starting app updates\u2026";
+  renderAppUpdates();
+  bridgeCall({action:"app-updates", phase:"apply", confirm:true,
+    acknowledge_not_undoable:true, plan_id:appUpdatesPlanId,
+    all_safe:allSafe, selected_ids:allSafe ? [] : ids})
+  .then(function(res){
+    if(res && res.job_id){
+      appUpdatesMsg = res.message || "Updating apps\u2026";
+      renderAppUpdates();
+      appUpdatesPoll(res.job_id);
+    } else {
+      appUpdatesBusy = false;
+      appUpdatesMsg = (res && res.message) ||
+        "WinTune did not start the updates. Nothing was changed.";
+      renderAppUpdates();
+    }
+  }, function(){
+    appUpdatesBusy = false;
+    appUpdatesMsg = "Could not reach WinTune on this PC. Is the " +
+      "WinTune window still open? Nothing was changed.";
+    renderAppUpdates();
+  });
+});
+document.addEventListener("change", function(ev){
+  var tick = ev.target.closest ?
+    ev.target.closest("[data-updates-tick]") : null;
+  if(tick){
+    appUpdatesSelected[tick.getAttribute("data-updates-tick")] =
+      tick.checked;
+    return;
+  }
+  var ack = ev.target.closest ?
+    ev.target.closest("[data-updates-ack]") : null;
+  if(ack){
+    appUpdatesAck = ack.checked;
+    renderAppUpdates();
+  }
+});
+
 
 /* ============ history + drift watch (v1.17.0) ============
    Real history arrives embedded by the launcher (redacted copy of
@@ -2798,6 +3174,13 @@ function parseJSONFile(j, name){
     historyState = {entries:j.entries, fix_events:j.fix_events || []};
     return ["history"];
   }
+  if(j && j.kind === "app-updates" && Array.isArray(j.updates)){
+    appUpdatesState = j; appUpdatesPlanId = null;
+    appUpdatesSelected = {};
+    (j.updates || []).forEach(function(u){
+      if(u.status === "ready") appUpdatesSelected[u.id] = true; });
+    return ["app updates"];
+  }
   /* nested containers: {boot:{...}}, {network:{...}}, audit wrappers */
   var roots=[j];
   ["audit","data","result","report"].forEach(function(k){ if(j[k] && typeof j[k]==="object") roots.push(j[k]); });
@@ -3050,7 +3433,9 @@ $("pickBtn").addEventListener("click",function(){ $("fileInput").click(); });
 $("pickBtn2").addEventListener("click",function(){ $("fileInput").click(); });
 $("fileInput").addEventListener("change",function(e){ handleFiles(e.target.files); e.target.value=""; });
 $("demoBtn").addEventListener("click",function(){
-  state=demoData(); loadedFiles=[]; recFilter="all"; render();
+  state=demoData(); loadedFiles=[]; recFilter="all";
+  appUpdatesState=null; appUpdatesPlanId=null; appUpdatesMsg="";
+  appUpdatesResult=null; render();
 });
 var dragDepth=0;
 window.addEventListener("dragenter",function(e){ e.preventDefault(); dragDepth++;

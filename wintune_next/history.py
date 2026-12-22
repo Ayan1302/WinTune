@@ -84,6 +84,7 @@ FIX_LABELS = {
     "network": "Network fix",
     "processes": "Startup / process trim",
     "boot": "Boot & startup trim",
+    "app-updates": "App updates (winget, not undoable)",
 }
 
 _IP_RE = re.compile(r"\b\d{1,3}(?:\.\d{1,3}){3}\b")

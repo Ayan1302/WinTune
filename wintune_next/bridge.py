@@ -28,7 +28,12 @@ Security design (see docs/dashboard-bridge.md for the threat model):
   apply, plus undo by journal. History (v1.17.0) adds exactly two
   more: export the redacted local history, and delete that one
   history file (backups/history/history.json) after explicit
-  confirmation -- no other file can be named or reached. Parameters are validated here and
+  confirmation -- no other file can be named or reached. App
+  updates (v1.19.0) add one more: a read-only winget preview whose
+  plan lives server-side, then per-app ``winget upgrade --id``
+  for IDs from that preview only (unknown/pinned excluded, never
+  --all/--silent, honestly NOT undoable -- a note is kept, no
+  Undo is offered). Parameters are validated here and
   again by the PowerShell lib/ safety checks (protected paths,
   shortcuts, game/app/system folders refused).
 * Apply requires a server-side ``plan_id`` issued by the plan phase
@@ -92,6 +97,9 @@ SAFE_FIX_EXCLUSIONS = [
     "need you to review the specific apps/files first.",
     "Ethernet/5 GHz and router SQM are manual fixes WinTune can " 
     "measure but cannot click for you.",
+    "App updates are left out: they are NOT undoable by WinTune, "
+    "so they keep their own preview + confirmation in the App "
+    "updates tab and are never batched here.",
 ]
 NETWORK_CHANGES = ("DnsServers", "NetworkProfilePrivate",
                    "NicPowerSavingOff")
@@ -635,7 +643,8 @@ class Bridge:
     def __init__(self, work_dir: Path, dashboard_html: str,
                  executor=None, idle_timeout: float = IDLE_TIMEOUT_SECONDS,
                  elevated: bool | None = None,
-                 relaunch_elevated=None):
+                 relaunch_elevated=None,
+                 app_collector=None, app_upgrader=None):
         self.work_dir = Path(work_dir)
         self.dashboard_html = dashboard_html
         self.executor = executor or PowerShellExecutor(self.work_dir)
@@ -643,6 +652,15 @@ class Bridge:
         # Callable that UAC-relaunches WinTune (bridge-only, same
         # results dashboard). None -> calm right-click instructions.
         self.relaunch_elevated = relaunch_elevated
+        # App updates (v1.19.0) run in Python, not PowerShell:
+        # winget argv is built by app_updates from the server-side
+        # preview plan only. Injectable for tests (no Windows).
+        if app_collector is None or app_upgrader is None:
+            from .app_updates import collect_app_updates, run_upgrades
+            app_collector = app_collector or collect_app_updates
+            app_upgrader = app_upgrader or run_upgrades
+        self.app_collector = app_collector
+        self.app_upgrader = app_upgrader
         self.token = secrets.token_urlsafe(32)
         self.idle_timeout = idle_timeout
         self.last_activity = time.monotonic()
@@ -702,6 +720,8 @@ class Bridge:
             return self._elevate(payload)
         if action == "history":
             return self._history(payload)
+        if action == "app-updates" and phase == "plan":
+            return self._app_updates_plan(payload)
         # Mutating phases: one at a time, ever (double-click /
         # refresh / second tab cannot double-apply; v1.16.0).
         if phase == "apply" or action in ("undo", "undo-all"):
@@ -795,6 +815,8 @@ class Bridge:
             return self._undo_all(payload)
         if action == "fix-safe":
             return self._fix_safe_apply(payload)
+        if action == "app-updates":
+            return self._app_updates_apply(payload)
         if action in ACTIONS:
             return self._apply(action, payload)
         raise BridgeError(400, "Unknown action. Nothing was changed.")
@@ -1204,6 +1226,20 @@ class Bridge:
             out["elapsed_seconds"] = elapsed
             out["percent"] = 100 if out.get("ok") else None
             return out
+        if snapshot.get("kind") == "app-updates":
+            prog = snapshot.get("progress") or {}
+            total = prog.get("total") or 0
+            idx = prog.get("index") or 0
+            return {"ok": True, "status": "running",
+                    "label": snapshot["label"],
+                    "elapsed_seconds": elapsed,
+                    "progress": prog,
+                    "percent": (int(100 * idx / total)
+                                if total else None),
+                    "message": prog.get("message") or
+                    "Updating apps... keep this tab and the WinTune "
+                    "window open. An app installer or Windows "
+                    "permission prompt may appear."}
         copied = _dir_size(snapshot.get("watch_path"))
         total = snapshot.get("total_bytes")
         percent = None
@@ -1228,6 +1264,132 @@ class Bridge:
                    and now - j["started"] > IDLE_TIMEOUT_SECONDS]
         for jid in expired:
             del self._jobs[jid]
+
+    # -- app updates (v1.19.0): winget preview -> confirm -> per-app
+    def _app_updates_plan(self, payload):
+        """Read-only winget audit; plan stored server-side.
+
+        The browser receives the list to display/tick, but apply
+        re-validates every ID against this stored audit, so an
+        invented or excluded (unknown/pinned) ID cannot be upgraded.
+        """
+        try:
+            audit = self.app_collector()
+        except Exception as exc:
+            message, code = calm_error(exc)
+            raise BridgeError(500, message, details=str(exc),
+                              error_code=code)
+        if not isinstance(audit, dict):
+            raise BridgeError(500, "The app-updates check did not "
+                                   "return a readable list. Nothing "
+                                   "was changed.")
+        plan_id = None
+        selectable = [u for u in audit.get("updates") or []
+                      if u.get("selectable")]
+        if selectable:
+            plan_id = secrets.token_urlsafe(24)
+            with self._lock:
+                self._prune_plans()
+                self._plans[plan_id] = {
+                    "action": "app-updates", "audit": audit,
+                    "expires": time.monotonic() + PLAN_TTL_SECONDS}
+        out = dict(audit)
+        out.update({"ok": True, "plan_id": plan_id,
+                    "can_elevate": self.relaunch_elevated is not None,
+                    "elevated": self.elevated})
+        return out
+
+    def _app_updates_apply(self, payload):
+        if payload.get("confirm") is not True:
+            raise BridgeError(
+                400, "Updating apps needs your explicit confirmation "
+                     "after seeing the preview list. Nothing was "
+                     "changed.")
+        plan_id = payload.get("plan_id")
+        with self._lock:
+            self._prune_plans()
+            peek = self._plans.get(plan_id) \
+                if isinstance(plan_id, str) else None
+            if (peek is not None and peek["action"] == "app-updates"
+                    and payload.get("acknowledge_not_undoable")
+                    is not True):
+                # Do not consume the plan: the honest warning must
+                # be ticked first (mirrors cross-drive ack gate).
+                from .app_updates import NOT_UNDOABLE
+                return {"ok": False,
+                        "error_code": "acknowledgement_required",
+                        "requires_acknowledgement": True,
+                        "message": NOT_UNDOABLE + " Tick \u201cI "
+                                   "understand app updates cannot "
+                                   "be undone by WinTune\u201d, "
+                                   "then click Update again. "
+                                   "Nothing was updated."}
+            stored = self._plans.pop(plan_id, None) \
+                if isinstance(plan_id, str) else None
+        if stored is None or stored["action"] != "app-updates":
+            raise BridgeError(
+                400, "That preview has expired or was already used. "
+                     "Preview the app updates again -- nothing was "
+                     "changed.")
+        from .app_updates import build_plan
+        try:
+            plan = build_plan(
+                stored["audit"],
+                selected_ids=payload.get("selected_ids"),
+                all_safe=payload.get("all_safe") is True)
+        except ValueError as exc:
+            raise BridgeError(400, str(exc))
+        return self._start_app_update_job(plan)
+
+    def _start_app_update_job(self, plan):
+        job_id = secrets.token_urlsafe(24)
+        job = {"status": "running", "kind": "app-updates",
+               "label": "Updating apps with winget",
+               "started": time.monotonic(), "result": None,
+               "progress": {"index": 0,
+                            "total": len(plan["updates"]),
+                            "status": "starting",
+                            "message": "Starting app updates..."}}
+        with self._lock:
+            self._prune_jobs()
+            self._jobs[job_id] = job
+
+        def progress(event):
+            with self._lock:
+                job["progress"] = dict(event)
+            self.last_activity = time.monotonic()
+
+        def run():
+            try:
+                result = self.app_upgrader(
+                    plan, self.work_dir, progress=progress)
+                result.setdefault("ok", True)
+            except Exception as exc:
+                message, code = calm_error(exc)
+                result = {"ok": False, "message": message,
+                          "details": str(exc), "error_code": code}
+            if result.get("requires_admin"):
+                result["can_elevate"] = \
+                    self.relaunch_elevated is not None
+            if result.get("ok") and result.get("updated"):
+                self._record_fix("app-updates", "applied",
+                                 result.get("journal_path"))
+            with self._lock:
+                job["status"] = "done"
+                job["result"] = result
+
+        threading.Thread(target=run, daemon=True).start()
+        from .app_updates import NOT_UNDOABLE
+        return {"ok": True, "job_id": job_id, "status": "running",
+                "app_updates": True,
+                "total": len(plan["updates"]),
+                "message": "Updating " +
+                           f"{len(plan['updates'])} app(s) one by "
+                           "one. Keep this tab and the WinTune "
+                           "window open; an app installer or a "
+                           "Windows permission prompt may appear. "
+                           + NOT_UNDOABLE}
+
 
     def _undo(self, payload: dict) -> dict:
         if payload.get("confirm") is not True:

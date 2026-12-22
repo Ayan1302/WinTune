@@ -80,6 +80,27 @@ after lines, honestly labelled when timings vary or do not
 improve. The combined plan is server-side, single-use and expires
 like every other plan.
 
+## App updates (v1.19.0)
+
+The **App updates** tab adds exactly one bridge action,
+`app-updates`, with two phases. `plan` is a read-only winget audit
+(`winget upgrade` with no package named; unknown/pinned apps
+included in the list and cross-checked against `winget pin list`,
+agreements never accepted in this step). The audit is stored
+server-side as a single-use plan; `apply` requires explicit
+confirmation plus the acknowledgement *"I understand app updates
+cannot be undone by WinTune"*, and only package IDs that were
+selectable rows of that preview can be upgraded -- unknown-version,
+pinned and invented IDs are refused, and "Update all safe" expands
+server-side to ready apps only. Each app runs individually as
+`winget upgrade --id <Id> --exact` (never `--all`, never
+`--silent`) as a progress job; installer/UAC prompts are shown,
+declining skips that app calmly, and a note (explicitly not an
+undo journal) is written to `backups/app-updates/` before the
+first installer runs. **App updates are NOT undoable by WinTune**
+and no Undo is offered; they are also excluded from Fix what's
+safe. Details: [app-updates.md](app-updates.md).
+
 Open `dashboard.html` / `WinTune-Results.html` as a plain file
 instead (demo data, drag-drop, GitHub Pages) and there are **no
 buttons** — the page can change nothing, and cards offer the
@@ -107,6 +128,9 @@ No. Four independent reasons, any one of which is enough:
   network fixes (DNS / profile / NIC), undo-by-journal, the
   read-only `measure` proof check, `fix-safe`/`undo-all`
   (whose fix list is itself allowlisted to the five safe fixes),
+  `app-updates` (read-only winget preview; apply only for
+  selectable IDs from that server-side preview, per-app
+  `--id --exact`, never `--all`/`--silent`),
   and `history` with exactly two phases: `export` (returns the
   redacted local history) and `delete` (explicit confirmation,
   removes only `backups/history/history.json` -- the browser

@@ -52,6 +52,20 @@ Every path that can change the system follows the same contract:
 The only network mutations that exist are DNS servers, home network
 profile and NIC power saving — each under the same contract.
 
+**One honest exception: app updates (v1.19.0).** Updating an app via
+winget cannot follow steps 3-5: the app maker controls the
+installer and there is no reliable way back, so **app updates are
+NOT undoable by WinTune**. They therefore get *more* friction, not
+less: read-only preview list, unknown-version/pinned apps excluded
+from one-click, warnings (restore point suggested, close the apps
+first) plus an explicit acknowledgement and a confirm restating
+the exact list, then per-app `winget upgrade --id --exact` (never
+`--all`, never `--silent`). A note of what changed is written to
+`backups/app-updates/` before the first installer runs — a record,
+explicitly not an undo journal, and no Undo is offered. App
+updates are never batched into "Fix what's safe". See
+[app-updates.md](app-updates.md).
+
 ## Config safety
 
 - Desired state is code (`wintune.json` + profiles + bundle). If it isn't
