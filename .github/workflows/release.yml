@@ -86,7 +86,7 @@ jobs:
         shell: pwsh
         run: .\packaging\build-windows.ps1
       - name: Upload exe for the release job
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: wintune-exe
           path: |
