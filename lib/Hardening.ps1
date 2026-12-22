@@ -102,7 +102,7 @@ function Get-WTUndoRecoveryMessage {
     param([Parameter(Mandatory)][string]$JournalPath,
           [string]$Target = '')
     if (-not (Test-Path -LiteralPath $JournalPath)) {
-        return "WinTune cannot undo automatically because its journal ($JournalPath) is missing -- it may have been deleted or the WinTune folder was moved. Nothing was changed. Recover by hand: move the files back from the destination/quarantine folder yourself (names are preserved), or put the journal back under backups\ and try Undo again."
+        return "Journal not found: $JournalPath -- WinTune cannot undo automatically because its journal ($JournalPath) is missing -- it may have been deleted or the WinTune folder was moved. Nothing was changed. Recover by hand: move the files back from the destination/quarantine folder yourself (names are preserved), or put the journal back under backups\ and try Undo again."
     }
     if ($Target -and -not (Test-Path -LiteralPath $Target)) {
         return "WinTune cannot undo because $Target no longer exists where the journal expects -- it may have been renamed or deleted. Nothing was changed. Rename it back, or move the files back by hand, then try Undo again."

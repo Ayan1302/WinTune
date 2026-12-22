@@ -224,7 +224,9 @@ def undo_recovery_message(journal_path: str,
     """Calm specific Undo failure; None means Undo can proceed."""
     if not journal_exists:
         return (
-            "WinTune cannot undo automatically because its journal "
+            f"Journal not found: {journal_path} -- WinTune cannot "
+            "undo automatically "
+            "because its journal "
             f"({journal_path}) is missing -- it may have been "
             "deleted or the WinTune folder was moved. Nothing was "
             "changed. To recover by hand: look in the destination "

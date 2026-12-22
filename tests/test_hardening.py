@@ -54,8 +54,11 @@ class TestHardening(unittest.TestCase):
             self.assertTrue(free_space_ok(Path(td), 1)["ok"])
 
     def test_undo_recovery_messages(self):
-        self.assertIn("journal", undo_recovery_message(
+        # Pester contract: missing journal error starts 'Journal not found'
+        self.assertIn("Journal not found", undo_recovery_message(
             "backups/x.json", False))
+        ps = (ROOT / "lib" / "Hardening.ps1").read_text()
+        self.assertIn("Journal not found:", ps)
         self.assertIn("renamed", undo_recovery_message(
             "backups/x.json", True, False, "D:\\gone"))
         self.assertIsNone(undo_recovery_message("j", True, True))
