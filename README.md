@@ -8,14 +8,14 @@
 [![Stars](https://img.shields.io/github/stars/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/commits/main)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)](https://github.com/Ayan1302/WinTune/releases)
-[![Tests: 363](https://img.shields.io/badge/tests-363%20passing-brightgreen)](tests/)
+[![Tests: 369](https://img.shields.io/badge/tests-369%20passing-brightgreen)](tests/)
 
 ![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
 
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.13.0** · **MIT licence** · **363 Python tests** · **CI green**
+> **v1.14.0** · **MIT licence** · **369 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
@@ -114,7 +114,7 @@ files in Downloads/Documents when found -- each with its own journal,
 individual + Undo-all buttons, one administrator prompt for the
 group, and honest before -> after proof (re-measured, variance
 labelled). Duplicates/relocate/startup/manual fixes are never
-batched. A copyable **short summary** (grade, healthy checks, fixes
+batched. Since v1.14.0 the dashboard wears a calm editorial design -- light report-card theme (dark follows your system), giant grade letter, module rows, sticky tab views (Overview / What to do / All fixes / module detail), collapsible catalogue, 44px tap targets and a print-friendly summary; screenshots in this README should be refreshed from the new look. A copyable **short summary** (grade, healthy checks, fixes
 done/available, proof; no paths/usernames/IPs) sits at the top. Opened as a plain file there are
 no buttons and nothing can run from the browser (see
 [docs/dashboard-bridge.md](docs/dashboard-bridge.md) for the threat
@@ -166,7 +166,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 363 tests
+python -m unittest discover -s tests -v    # 369 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -342,7 +342,7 @@ Full text: [docs/safety.md](docs/safety.md).
 
 - **PowerShell validation is uneven.** The network module is
   hardware-verified on the author's laptop, and all modules run in CI
-  (PSScriptAnalyzer + Pester on Windows, 363 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 369 Python tests on Linux).
   But memory/storage/processes are new in 1.1.x and their **first real
   laptop run is still pending** — treat their first outing as a test
   flight: read-only collectors first, dry-run everything.

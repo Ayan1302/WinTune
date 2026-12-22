@@ -15,7 +15,9 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    changed or uploaded. SmartScreen may warn because the exe is
    unsigned for now -- More info -> Run anyway, only if it came
    from this repo (see `exe-and-smartscreen.md`).
-3. The dashboard shows calm fix cards for your findings plus the
+3. The dashboard (calm editorial design since v1.14.0: tab views
+   for Overview / What to do / All fixes / module detail, dark
+   mode follows your system) shows calm fix cards for your findings plus the
    full "What WinTune can fix" catalogue (what/how/who/risk/undo
    for every fix, triggered or not). Fix cards have buttons --
    **Preview plan** (read-only scan, summary in the card), then

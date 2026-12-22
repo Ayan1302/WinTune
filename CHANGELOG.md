@@ -7,6 +7,23 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.14.0] - 2026-12-22
+
+### Changed
+
+- **Dashboard design adoption:** Ayan's editorial design (light
+  warm report-card theme, Bricolage Grotesque + IBM Plex with
+  system-font offline fallback, giant grade letter, module rows,
+  sticky tab views, collapsible catalogue) merged onto the
+  v1.13 dashboard with zero feature loss -- short summary + copy,
+  Fix what's safe, bridge Preview/Apply/Undo, catalogue, calm
+  cards, demo/embedded/drag-drop and no-bridge degrade all
+  preserved and guard-tested. Refinements: summary -> fix-safe
+  -> cards hierarchy with emphasis panels, 44px tap targets,
+  contrast-checked palettes in both themes (dark keeps a subtle
+  blue-black tint), responsive mobile, print-friendly summary.
+  369 Python tests.
+
 ## [1.13.0] - 2026-12-22
 
 ### Added
