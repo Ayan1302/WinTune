@@ -53,7 +53,7 @@ Nothing is changed or uploaded either way.
   Opened as a plain file, both tabs degrade to copy-commands
   plus a labelled demo. History now trends battery wear and
   Wi-Fi signal too. See `docs/battery-wifi.md` in the ZIP.
-  474 Python tests.
+  479 Python tests.
 
 ## What's new in v1.19.0
 

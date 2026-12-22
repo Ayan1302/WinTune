@@ -44,7 +44,10 @@ The version's single source of truth is `wintune_next/__init__.py`.
   drift watch flags a >=5-point health drop, +100 cycles, or a
   >=20-point signal drop. The copyable short summary gains a
   battery line and a redacted Wi-Fi walk-around line. See
-  `docs/battery-wifi.md`. 474 Python tests.
+  `docs/battery-wifi.md`. 479 Python tests (count
+  reconciled: includes the 5 CodeQL regression tests
+  that landed before v1.17.0 and were under-counted
+  in the v1.17-v1.19 notes).
 
 ## [1.19.0] - 2026-12-22
 
