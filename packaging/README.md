@@ -98,3 +98,25 @@ sitting in `packaging/`; the repo owner activates it once:
 
 Dependabot is already configured in `.github/dependabot.yml`
 (weekly GitHub Actions + build-time pip updates); no paste needed.
+
+## CI workflow permissions
+
+CodeQL flagged `.github/workflows/ci.yml` ("Workflow does not
+contain permissions"): without an explicit block the workflow token
+gets broader default permissions than CI needs. CI only checks out
+code and runs tests, so least privilege is `contents: read`.
+
+`ci-workflow-template.yml` in this folder is the current `ci.yml`
+plus that top-level permissions block. Like the other templates it
+does nothing sitting in `packaging/`; the repo owner activates it:
+
+1. On GitHub, open `.github/workflows/ci.yml` in `Ayan1302/WinTune`.
+2. Click the pencil (Edit), select all, delete.
+3. Paste the **entire contents** of
+   `packaging/ci-workflow-template.yml` and commit.
+4. Watch **Actions → CI** go green; the two CodeQL
+   workflow-permissions findings then close on the next CodeQL run.
+
+The release and CodeQL templates already declare top-level
+`permissions:` (read-only, with write scoped to the one job that
+needs it), so only `ci.yml` needs this paste.

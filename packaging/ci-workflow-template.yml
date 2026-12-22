@@ -1,0 +1,53 @@
+# WinTune CI: Python analytics tests on Linux,
+# PowerShell lint + Pester on Windows.
+#
+# MAINTAINER NOTE: this file is a TEMPLATE. It only takes effect when
+# copied over .github/workflows/ci.yml (open ci.yml on GitHub, pencil
+# Edit, select all, paste this entire file, commit). See
+# packaging/README.md, "CI workflow permissions".
+#
+# permissions: contents: read is the least privilege CI needs
+# (checkout + tests; nothing is written back). CodeQL flagged the
+# missing block ("Workflow does not contain permissions") because the
+# default GITHUB_TOKEN permissions are broader than this workflow
+# uses. No job here needs more, so no job overrides it.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Unit tests (analytics core)
+        run: python -m unittest discover -s tests -v
+      - name: Demo smoke test
+        run: python -m wintune_next demo --dir /tmp/wintune-demo
+
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -Force -Scope CurrentUser
+          $issues = Invoke-ScriptAnalyzer -Path . -Recurse `
+            -Severity Error,Warning `
+            -ExcludeRule PSAvoidUsingWriteHost
+          $issues | Format-Table -AutoSize
+          if ($issues | Where-Object Severity -eq 'Error') { exit 1 }
+      - name: Pester
+        shell: pwsh
+        run: |
+          Install-Module Pester -Force -Scope CurrentUser -MinimumVersion 5.0
+          Invoke-Pester -Path .\tests -CI

@@ -34,7 +34,20 @@ _BUNDLE_KEYS = {"schema_version", "bundle_version", "version",
 
 class BundleError(ValueError):
     """A bundle could not be exported/imported; message says exactly why."""
-_WINGET_ID_RE = re.compile(r"^[\w.+-]+(\.[\w.+-]+)+$")
+# Winget ids are Publisher.Package. The obvious regex
+# r"^[\w.+-]+(\.[\w.+-]+)+$" is catastrophically ambiguous (CodeQL
+# "inefficient regular expression"): '.' is in the character class AND
+# the separator, so a long non-matching id backtracks exponentially.
+# This charset regex is unambiguous (one quantifier, linear), and the
+# interior-dot check in _is_winget_id preserves the old regex's exact
+# language: charset-only, at least 3 chars, a '.' that is neither the
+# first nor the last character.
+_WINGET_ID_CHARS_RE = re.compile(r"^[\w.+-]+$")
+
+
+def _is_winget_id(app: str) -> bool:
+    return (len(app) >= 3 and "." in app[1:-1]
+            and _WINGET_ID_CHARS_RE.match(app) is not None)
 _FORBIDDEN_KEYS = {"password", "passwd", "secret", "token", "apikey",
                    "api_key", "licence", "licensekey", "privatekey"}
 
@@ -126,7 +139,7 @@ def validate_bundle(bundle: dict) -> list[str]:
         problems.append("apps must be a list of winget ids")
     else:
         for i, app in enumerate(apps):
-            if not isinstance(app, str) or not _WINGET_ID_RE.match(app):
+            if not isinstance(app, str) or not _is_winget_id(app):
                 problems.append(f"apps[{i}]: {app!r} is not a winget id "
                                 f"(expected Publisher.Package form, "
                                 f"e.g. 'Git.Git')")
