@@ -1,4 +1,4 @@
-"""v1.14.0: editorial dashboard design adoption guards.
+"""v1.14.0 design adoption + v1.14.1 overflow guards.
 
 The design (light warm report-card theme, Bricolage Grotesque +
 IBM Plex, giant grade letter, module rows, sticky tab nav,
@@ -61,6 +61,27 @@ class DesignSystemTests(unittest.TestCase):
                        "Preview plan (changes nothing)",
                        "Advanced: command instead of buttons",
                        "Demo data"):
+            self.assertIn(needle, DASH)
+
+
+    def test_long_text_wraps_inside_cards(self):
+        # Real-hardware find: a long mono technical-details line
+        # (cross-drive relocate refusal with full paths) overflowed
+        # its card horizontally. pre/code/details and the other
+        # long-text areas must wrap, and flex/grid children must be
+        # allowed to shrink below their content width.
+        for needle in (
+                "pre{white-space:pre-wrap}",
+                "details pre{",
+                "overflow-wrap:anywhere",
+                "word-break:break-word",
+                ".bridge-result,.short-summary{overflow-wrap:anywhere",
+                ".cmd code{min-width:0;overflow-wrap:anywhere}",
+                ".bridge-panel input,.bridge-panel select{min-width:0",
+                ".grid2{grid-template-columns:repeat(2,minmax(0,1fr))}",
+                ".grid2>*,.hero>*,.steps>*{min-width:0}",
+                ".filechip,.tag{overflow-wrap:anywhere",
+        ):
             self.assertIn(needle, DASH)
 
 

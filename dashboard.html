@@ -110,6 +110,30 @@ details summary{padding:8px 0;min-height:44px;display:flex;align-items:center}
   .bridge-btn{width:100%}
   .ring .grade b{font-size:96px}
 }
+
+/* v1.14.1: long paths/commands/errors must wrap inside their card,
+   never stretch the page (real-hardware screenshot find). */
+.wrap,.panel,.cards,.card,.bridge-panel,.bridge-result,details,dd,
+.short-summary,.fix-safe-list,.filechip,.tag,.cmd,.stat{min-width:0;max-width:100%}
+.grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.hero{grid-template-columns:260px minmax(0,1fr)}
+.grid2>*,.hero>*,.steps>*{min-width:0}
+pre,code,.mono{box-sizing:border-box;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+pre{white-space:pre-wrap}
+details pre{margin:8px 0 0;padding:10px 12px;background:var(--chip);border-radius:6px;
+  color:var(--muted);font-size:12.5px;line-height:1.55}
+.cmd code{min-width:0;overflow-wrap:anywhere}
+.bridge-result,.short-summary{overflow-wrap:anywhere;word-break:break-word}
+.bridge-panel input,.bridge-panel select{min-width:0;max-width:100%}
+.filechip,.tag{overflow-wrap:anywhere;word-break:break-word}
+dd,.note,.card h4,.mod .head,.mod .src,.sec-head .sub,.stat{overflow-wrap:anywhere}
+.barrow{grid-template-columns:minmax(0,130px) minmax(0,1fr) minmax(0,110px)}
+.barrow>*{min-width:0;overflow-wrap:anywhere}
+img,svg{max-width:100%}
+@media (max-width:760px){
+  .hero,.grid2{grid-template-columns:minmax(0,1fr)}
+  .barrow{grid-template-columns:minmax(0,90px) minmax(0,1fr) minmax(0,80px)}
+}
 @media print{
   :root{--bg:#fff;--panel:#fff;--ink:#000;--muted:#333;--faint:#444;--line:#bbb;--chip:#eee}
   body{background:#fff}

@@ -7,6 +7,22 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.14.1] - 2026-12-22
+
+### Fixed
+
+- **Dashboard long-text overflow (real-hardware screenshot find):**
+  a long mono line under "Advanced: technical details" (the
+  cross-drive relocate refusal with full paths) did not wrap and
+  stretched outside its card, breaking the layout. `pre`/`code`/
+  details content now uses `white-space: pre-wrap` +
+  `overflow-wrap: anywhere` with `max-width: 100%`, and the other
+  long-text areas were audited the same way -- bridge results,
+  short summary, advanced commands, path inputs, file chips,
+  card text and stat/bar labels all wrap, and flex/grid children
+  can shrink below content width (`min-width: 0` /
+  `minmax(0, 1fr)`). Guard-tested. 370 Python tests.
+
 ## [1.14.0] - 2026-12-22
 
 ### Changed
