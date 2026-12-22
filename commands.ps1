@@ -24,4 +24,5 @@ Write-Host "  Move-WTFolder -Source 'D:\Desktop\2025\archive' -DestinationParent
 Write-Host "  Undo-WTFolderMove -JournalPath '<path printed by apply>'"
 Write-Host "  Undo-WTStoragePlan -JournalPath '<path printed by apply>'"
 Write-Host 'Profile (new laptop): python -m wintune_next declarative-profile export --out wintune.json'
+Write-Host 'Update check (opt-in): python -m wintune_next check-update'
 Write-Host 'New window later? Run the same two lines again -- or just use the dashboard buttons.'

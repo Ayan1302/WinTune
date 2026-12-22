@@ -103,7 +103,10 @@ kept out of summaries/history/exports. See
 ## Privacy
 
 - **No telemetry, no cloud, no account.** Reports and dashboards are
-  local files.
+  local files. The only outbound call is the opt-in update check
+  (v1.22.0): latest-release number only, no PC data sent, 24-hour
+  on-PC cache, banner-link only, never a download/install -- see
+  `update-check.md`.
 - Sharing is manual and redacted: usernames, paths, machine names, emails
   and SIDs are stripped (`wintune_next/redact.py`), and bundles are
   validated to reject secrets.

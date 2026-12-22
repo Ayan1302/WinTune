@@ -1,0 +1,34 @@
+# WinGet default-locale manifest TEMPLATE -- see docs/winget.md.
+PackageIdentifier: Ayan1302.WinTune
+PackageVersion: __VERSION__
+PackageLocale: en-US
+Publisher: Ayan Mishra
+PublisherUrl: https://github.com/Ayan1302
+PublisherSupportUrl: https://github.com/Ayan1302/WinTune/issues
+PackageName: WinTune
+PackageUrl: https://github.com/Ayan1302/WinTune
+License: MIT
+LicenseUrl: https://github.com/Ayan1302/WinTune/blob/main/LICENSE
+Copyright: Copyright (c) 2026 Ayan Mishra
+ShortDescription: Measure-first Windows optimisation with preview, journal and verified undo. Not a debloater.
+Description: |-
+  WinTune measures a Windows PC first (network latency and bufferbloat,
+  memory pressure, storage, processes, boot time), explains what is
+  actually worth fixing in plain words, and applies only reviewed
+  changes with a preview, a journal and a verified undo. It never
+  auto-deletes files, never uninstalls apps by default, and never
+  disables Defender, the firewall, Windows Update or Windows services.
+  The portable exe runs read-only checks and opens a local results
+  dashboard; no Python install and no admin rights are needed.
+Moniker: wintune
+Tags:
+  - windows
+  - optimisation
+  - diagnostics
+  - network
+  - latency
+  - gaming
+  - privacy
+ReleaseNotesUrl: https://github.com/Ayan1302/WinTune/releases/tag/v__VERSION__
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

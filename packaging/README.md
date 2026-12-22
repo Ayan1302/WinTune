@@ -120,3 +120,26 @@ does nothing sitting in `packaging/`; the repo owner activates it:
 The release and CodeQL templates already declare top-level
 `permissions:` (read-only, with write scoped to the one job that
 needs it), so only `ci.yml` needs this paste.
+
+## Code signing + WinGet (v1.22.0 prep, nothing enabled/submitted)
+
+`release-workflow-template.yml` now contains optional signing
+steps that stay **disabled until secrets exist**: SSL.com eSigner
+(`ES_USERNAME`, `ES_PASSWORD`, `ES_CREDENTIAL_ID`,
+`ES_TOTP_SECRET`) or Azure Artifact Signing via OIDC
+(`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`,
+`AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`,
+`AZURE_CERT_PROFILE`) -- pick one path, set only its secrets in
+repo Settings -> Secrets and variables -> Actions. With no
+secrets the release is unsigned exactly as before. If secrets are
+set, the workflow verifies the Authenticode signature (failing a
+half-signed release), re-runs the self-test, and regenerates the
+SHA256 last. Research, costs, eligibility (Azure is not available
+to an individual in India today) and the recommendation:
+[docs/code-signing.md](../docs/code-signing.md).
+
+`winget/` holds portable-exe WinGet manifest templates
+(`Ayan1302.WinTune`, placeholders deliberate) plus
+`render_manifest.py` to render them for a published release.
+Nothing is submitted; the guide is
+[docs/winget.md](../docs/winget.md).

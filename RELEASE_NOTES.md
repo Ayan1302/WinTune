@@ -1,4 +1,4 @@
-# WinTune v1.21.0 — measure, decide, apply with undo
+# WinTune v1.22.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -33,9 +33,32 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.21.0.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.22.0.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.22.0
+
+- **Opt-in update check:** the dashboard gains a **Check for
+  updates** button (and an automatic box you tick yourself).
+  Nothing is checked until you ask. The check asks GitHub only
+  for WinTune's latest release number -- nothing about your PC
+  is sent, though GitHub sees your IP address like any website --
+  caches the answer on your PC for 24 hours, and stays calm when
+  offline. If a newer version exists you get a banner linking to
+  the release page; WinTune **never downloads or installs
+  updates itself**. Developers: `python -m wintune_next
+  check-update`. See `docs/update-check.md` in the ZIP.
+- **Code signing + WinGet, prepared honestly:** this release is
+  still **unsigned** (SmartScreen guidance unchanged) and is
+  **not on WinGet yet**. What shipped is the prep: researched
+  signing options with costs/eligibility
+  (`docs/code-signing.md` -- including why Azure Artifact Signing
+  is not available to an individual developer in India today,
+  and the Certum/SSL.com routes that are), signing steps in the
+  release workflow template that stay disabled until secrets
+  exist, and a portable-exe WinGet manifest template plus
+  submission guide (`docs/winget.md`). 542 Python tests.
 
 ## What's new in v1.21.0
 

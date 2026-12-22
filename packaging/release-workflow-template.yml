@@ -7,6 +7,25 @@
 # Nothing goes public until you open the draft and click
 # "Publish release".
 #
+# Code signing (v1.22.0 prep, docs/code-signing.md): the signing
+# steps in build-exe are DISABLED until the matching repository
+# secrets exist -- with no secrets the release is unsigned exactly
+# as before and a notice step says so. Two mutually exclusive
+# paths are wired, pick ONE by setting only its secrets:
+#   A) SSL.com eSigner (IV/OV cert + cloud HSM, CI-automatable):
+#      ES_USERNAME, ES_PASSWORD, ES_CREDENTIAL_ID, ES_TOTP_SECRET
+#   B) Azure Artifact Signing (formerly Trusted Signing; only if
+#      eligibility ever covers the maintainer -- it does not for
+#      an individual in India as of Dec 2026): AZURE_CLIENT_ID,
+#      AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID (OIDC, no client
+#      secret), AZURE_SIGNING_ENDPOINT, AZURE_SIGNING_ACCOUNT,
+#      AZURE_CERT_PROFILE
+# Never commit secret values here; add them under repo Settings ->
+# Secrets and variables -> Actions. Signing runs BEFORE the final
+# checksum is computed, then the signature is verified and the exe
+# smoke-tested again, so the published .sha256 always matches the
+# published (signed) bytes.
+#
 # MAINTAINER NOTE: this file is a TEMPLATE. It only takes effect when
 # copied to .github/workflows/release.yml (replacing the older
 # ZIP-only version). See packaging/README.md for the exact steps.
@@ -57,6 +76,11 @@ jobs:
   build-exe:
     needs: [python, powershell]
     runs-on: windows-latest
+    permissions:
+      contents: read
+      # Only used by the optional Azure signing login (OIDC);
+      # harmless when those secrets are absent.
+      id-token: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -85,6 +109,68 @@ jobs:
       - name: Build and smoke-test WinTune.exe
         shell: pwsh
         run: .\packaging\build-windows.ps1
+      - name: Code signing status (unsigned until secrets exist)
+        if: ${{ secrets.ES_USERNAME == '' && secrets.AZURE_CLIENT_ID == '' }}
+        shell: pwsh
+        run: |
+          Write-Host "::notice::No code-signing secrets configured; WinTune.exe will be UNSIGNED and SmartScreen will warn. See docs/code-signing.md."
+      # Path A: SSL.com eSigner. Disabled until all four ES_*
+      # secrets exist. Pin this action to a full commit SHA before
+      # first real use (docs/code-signing.md) -- @develop is the
+      # ref SSL.com's own guide documents, not a pin we verified.
+      - name: Sign WinTune.exe (SSL.com eSigner, optional)
+        if: ${{ secrets.ES_USERNAME != '' && secrets.ES_PASSWORD != '' && secrets.ES_CREDENTIAL_ID != '' && secrets.ES_TOTP_SECRET != '' }}
+        uses: sslcom/actions-codesigner@develop
+        with:
+          command: sign
+          username: ${{ secrets.ES_USERNAME }}
+          password: ${{ secrets.ES_PASSWORD }}
+          credential_id: ${{ secrets.ES_CREDENTIAL_ID }}
+          totp_secret: ${{ secrets.ES_TOTP_SECRET }}
+          file_path: ${{ github.workspace }}\dist\WinTune.exe
+      # Path B: Azure Artifact Signing via OIDC (no stored client
+      # secret). Disabled until the AZURE_* secrets exist; also
+      # requires a federated credential on the Entra app trusting
+      # this repo's release tags, and the Artifact Signing
+      # Certificate Profile Signer role. See docs/code-signing.md.
+      - name: Azure login for signing (optional, OIDC)
+        if: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != '' && secrets.AZURE_SIGNING_ENDPOINT != '' && secrets.AZURE_SIGNING_ACCOUNT != '' && secrets.AZURE_CERT_PROFILE != '' }}
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign WinTune.exe (Azure Artifact Signing, optional)
+        if: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != '' && secrets.AZURE_SIGNING_ENDPOINT != '' && secrets.AZURE_SIGNING_ACCOUNT != '' && secrets.AZURE_CERT_PROFILE != '' }}
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ secrets.AZURE_CERT_PROFILE }}
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+      - name: Verify signature (if signed), re-smoke-test, final checksum
+        shell: pwsh
+        run: |
+          $exe = 'dist\WinTune.exe'
+          $sig = Get-AuthenticodeSignature $exe
+          Write-Host "Signature status: $($sig.Status)"
+          if ($sig.Status -eq 'Valid') {
+            Write-Host "Signed by: $($sig.SignerCertificate.Subject)"
+          } elseif ('${{ secrets.ES_USERNAME }}' -ne '' -or '${{ secrets.AZURE_CLIENT_ID }}' -ne '') {
+            Write-Host "::error::Signing secrets are set but the signature is not Valid ($($sig.Status)). Refusing to publish a half-signed release."
+            exit 1
+          } else {
+            Write-Host "::notice::Unsigned build (expected until signing secrets are added)."
+          }
+          & $exe --self-test
+          if ($LASTEXITCODE -ne 0) { throw 'post-signing self-test failed' }
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  WinTune.exe" | Set-Content -Path "$exe.sha256" -Encoding ascii
+          Write-Host "Final SHA256 $hash"
       - name: Upload exe for the release job
         uses: actions/upload-artifact@v4
         with:

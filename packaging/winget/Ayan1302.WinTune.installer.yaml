@@ -1,0 +1,24 @@
+# WinGet installer manifest TEMPLATE -- see docs/winget.md.
+# WinTune.exe is a portable single-file program (no installer, no
+# admin rights, installs nothing), so InstallerType is "portable":
+# WinGet downloads the exe, verifies InstallerSha256, places it in
+# its portable packages folder and creates the command alias. There
+# are deliberately no silent switches -- there is no installer to
+# silence -- and no nested file, because the asset is the exe itself
+# rather than a zip containing one.
+PackageIdentifier: Ayan1302.WinTune
+PackageVersion: __VERSION__
+InstallerType: portable
+Scope: user
+InstallModes:
+  - interactive
+  - silent
+UpgradeBehavior: install
+Commands:
+  - WinTune
+Installers:
+  - Architecture: x64
+    InstallerUrl: __INSTALLER_URL__
+    InstallerSha256: __SHA256__
+ManifestType: installer
+ManifestVersion: 1.10.0

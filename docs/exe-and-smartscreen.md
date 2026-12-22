@@ -89,9 +89,15 @@ with — delete it.
   compare behaviour.
 - **Future:** an Authenticode code-signing certificate (paid, yearly,
   identity-verified) would show a named publisher and, over time,
-  build the reputation that stops the warning. It's on the list when
-  the project justifies the cost — until then we won't pretend the
-  warning away.
+  build the reputation that stops the warning. The options, costs
+  and eligibility are now researched in
+  [code-signing.md](code-signing.md) (v1.22.0) and the release
+  template has signing steps ready but disabled until secrets
+  exist -- until a certificate is actually bought and a signed
+  release published, we won't pretend the warning away. Signing
+  also is not instant trust: reputation builds over weeks of
+  clean installs, and EV certificates no longer bypass
+  SmartScreen (Microsoft, 2024).
 
 ## Privacy, as always
 

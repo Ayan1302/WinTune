@@ -1,0 +1,11 @@
+# WinGet version manifest TEMPLATE -- not submitted anywhere.
+# Render a real copy for a published release with:
+#   python packaging/winget/render_manifest.py --version X.Y.Z \
+#       --sha256 <sha256 of the published WinTune.exe> --out <dir>
+# See docs/winget.md. Placeholders below are deliberate: this file
+# must never be submitted as-is.
+PackageIdentifier: Ayan1302.WinTune
+PackageVersion: __VERSION__
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.10.0

@@ -21,7 +21,9 @@ itself and lets the page ask politely:
    own PC only** (`127.0.0.1`, a random port) and opens the
    dashboard from it. The address looks like
    `http://127.0.0.1:54321/` — that is your own machine, not the
-   internet. Nothing is uploaded, ever.
+   internet. Nothing about your PC is uploaded, ever. (The one
+   outbound call in WinTune is the opt-in update check below,
+   which asks GitHub for a version number and sends no PC data.)
 2. The page WinTune serves contains a **one-time random token**
    (like a wristband for this one session). Every button click
    presents that token; the server refuses anything without it.
@@ -137,6 +139,16 @@ settings values only -- no SSID, gateway, interface name,
 username or path. Request bodies are capped at 256 KB (the
 profile file limit). Details:
 [declarative-profile.md](declarative-profile.md).
+
+## Update check (v1.22.0)
+
+One bridge action: `update-check`/`check`, no parameters accepted
+(the browser cannot supply a URL, repo or version). It runs only
+on the user's click or their ticked automatic preference, asks
+GitHub for the latest published release, caches the answer on-PC
+for 24 hours, and returns banner data -- it cannot download or
+install anything, and offline is a calm result, not an error.
+Details: [update-check.md](update-check.md).
 
 Open `dashboard.html` / `WinTune-Results.html` as a plain file
 instead (demo data, drag-drop, GitHub Pages) and there are **no

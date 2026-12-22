@@ -7,6 +7,50 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.22.0] - 2026-12-22
+
+### Added
+
+- **Opt-in update check:** dashboard **Check for updates** button
+  plus an automatic box the user ticks themselves (browser-local
+  preference), and CLI `python -m wintune_next check-update`.
+  This is WinTune's only outbound network call: one unauthenticated
+  GET to GitHub's latest-release endpoint for `Ayan1302/WinTune`,
+  nothing about the PC sent (privacy copy shown before clicking;
+  GitHub sees the IP, like any website), answer cached on-PC for
+  24 hours (`backups/update-check/cache.json`), offline/rate-limit
+  calm with stale cache labelled, drafts/pre-releases and foreign
+  release URLs refused, numeric semver-ish comparison (release >
+  its pre-releases, unparseable never newer, ahead-of-published
+  stated honestly). A newer release shows a dashboard banner
+  linking to the release page -- **no silent download, no install,
+  ever**. Plain-file dashboard explains and links instead of
+  fetching. See `docs/update-check.md`.
+- **Code-signing prep (not enabled, nothing purchased):**
+  `docs/code-signing.md` researches current options with sources
+  and check dates -- Azure Artifact Signing (~$9.99/month but
+  individuals US/Canada only and India absent from the
+  organisation list, so not eligible for the maintainer today),
+  Certum Open Source cloud (~EUR 49/year, non-commercial public
+  OSS, manual SimplySign signing), Certum Standard OV, SSL.com
+  IV + eSigner (~$309/year all-in, CI-automatable), other OV CAs,
+  and EV (no SmartScreen advantage since 2024; do not buy for
+  that). Recommendation and sequencing included. The release
+  workflow **template** in `packaging/` gains signing steps
+  disabled until secrets exist (SSL.com eSigner `ES_*` or Azure
+  OIDC `AZURE_*`, pick one), signature verification that fails a
+  half-signed release, and final checksum regeneration after
+  signing. `.github/workflows/` untouched; exe still unsigned.
+- **WinGet prep (not submitted):** portable-exe manifest templates
+  in `packaging/winget/` (`Ayan1302.WinTune`, `InstallerType:
+  portable`, x64, user scope, command alias, deliberate
+  placeholders), a local renderer
+  (`packaging/winget/render_manifest.py`) that refuses bad
+  versions/hashes, and `docs/winget.md` submission guide
+  (validate, sandbox install test, one version per PR, sign
+  first). WinTune is not on WinGet yet and does not claim to be.
+  542 Python tests (27 new; network always mocked).
+
 ## [1.21.0] - 2026-12-22
 
 ### Added

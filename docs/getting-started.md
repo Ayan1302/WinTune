@@ -9,7 +9,7 @@ synthetic data, read-only, and shows the whole idea in two minutes.
 1. Download `WinTune.exe` from the latest release on GitHub
    (Releases -> Assets). No Python install, no unzip, no admin.
    Honest note: the published exe may lag the code in this repo
-   (v1.10.0 published; v1.21.0 code) -- the ZIP + `WinTune.bat`
+   (v1.10.0 published; v1.22.0 code) -- the ZIP + `WinTune.bat`
    path below always has the newest dashboard.
 2. **Double-click `WinTune.exe`.** That's it. Read-only checks run
    (network, memory/storage/processes, boot/startup, app updates
@@ -70,7 +70,11 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    verified settings to a redacted `wintune.json` for a new
    laptop and imports one with preview -> tick -> apply -> undo
    (settings only, not a PC clone; see
-   `declarative-profile.md`).
+   `declarative-profile.md`). **Check for updates** (v1.22.0) is
+   opt-in: click it (or tick automatic) and WinTune asks GitHub
+   only for the latest release number, caches the answer 24 hours,
+   and shows a banner link if newer -- it never downloads or
+   installs anything (see `update-check.md`).
 4. Privacy: the results dashboard/files describe your machine
    (file names, Wi-Fi name, process names) -- read before sharing.
 

@@ -45,7 +45,11 @@ Security design (see docs/dashboard-bridge.md for the threat model):
   (journal-first, admin items grouped/skipped calmly when this
   session is not elevated, winget app installs opt-in behind an
   acknowledgement and honestly not undoable), and undo by the
-  profile journal under backups/profile only.
+  profile journal under backups/profile only. Update check
+  (v1.22.0) adds exactly one more: an opt-in, parameter-free
+  "is a newer release published?" question to GitHub (the only
+  outbound call WinTune makes, cached 24 h on this PC, offline-
+  calm, banner-link only -- it never downloads or installs).
   Parameters are validated here and
   again by the PowerShell lib/ safety checks (protected paths,
   shortcuts, game/app/system folders refused).
@@ -663,7 +667,8 @@ class Bridge:
                  elevated: bool | None = None,
                  relaunch_elevated=None,
                  app_collector=None, app_upgrader=None,
-                 battery_collector=None, wifi_sampler=None):
+                 battery_collector=None, wifi_sampler=None,
+                 update_checker=None):
         self.work_dir = Path(work_dir)
         self.dashboard_html = dashboard_html
         self.executor = executor or PowerShellExecutor(self.work_dir)
@@ -694,6 +699,14 @@ class Bridge:
         # cache keeps a misbehaving page (or a second tab) from
         # spawning netsh in a tight loop.
         self._wifi_cache: tuple[float, dict] | None = None
+        # Update check (v1.22.0): injectable so tests mock the
+        # network; default is update_check.check_for_update with
+        # its on-PC 24 h cache under backups/update-check/.
+        if update_checker is None:
+            from .update_check import check_for_update
+            update_checker = lambda: check_for_update(  # noqa: E731
+                work_dir=self.work_dir)
+        self.update_checker = update_checker
         self.token = secrets.token_urlsafe(32)
         self.idle_timeout = idle_timeout
         self.last_activity = time.monotonic()
@@ -759,6 +772,8 @@ class Bridge:
             return self._battery_check(payload)
         if action == "wifi":
             return self._wifi_sample(payload)
+        if action == "update-check":
+            return self._update_check(payload)
         if action == "profile" and phase in ("export", "plan"):
             return self._profile_read(payload)
         # Mutating phases: one at a time, ever (double-click /
@@ -1491,6 +1506,31 @@ class Bridge:
             self._wifi_cache = (time.monotonic(), dict(out))
         return out
 
+
+    def _update_check(self, payload):
+        if payload.get("phase") != "check":
+            raise BridgeError(
+                400, "Update-check phase must be 'check' "
+                     "(read-only). Nothing was changed.")
+        self._refuse_params(payload, "update")
+        try:
+            result = self.update_checker()
+        except Exception:
+            # The checker is offline-calm by design; even an
+            # unexpected failure must read calmly, not as a 500.
+            result = {
+                "status": "offline", "update_available": False,
+                "message": "Couldn't check for updates just now. "
+                           "Nothing was changed; try again later.",
+                "release_url":
+                    "https://github.com/Ayan1302/WinTune/releases"}
+        if not isinstance(result, dict):
+            raise BridgeError(500, "The update check did not "
+                                   "return a readable result. "
+                                   "Nothing was changed.")
+        out = dict(result)
+        out["ok"] = True
+        return out
 
     # -- declarative profile (v1.21.0): export / import / undo ----
     def _profile_current(self, include_apps=False):

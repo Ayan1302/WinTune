@@ -56,6 +56,10 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
         # portable wintune.json profile (v1.21.0): export verified
         # settings redacted, import preview diff, apply ticked items
         # journal-first with undo; apps opt-in, not undoable
+    python -m wintune_next check-update [--json] [--force]
+        # opt-in update check (v1.22.0): asks GitHub for the latest
+        # published release only, cached 24 h on this PC, offline-
+        # calm, never downloads/installs; running it IS the opt-in
     python -m wintune_next wifi [--json] [--redact]
         # one read-only Wi-Fi sample (signal/band/channel/link
         # rate); SSID shown locally only, --redact hides it; the
@@ -924,6 +928,18 @@ def main(argv: list[str] | None = None) -> int:
                                       "printed by apply")
     sp.add_argument("--json", action="store_true",
                     help="machine-readable output")
+    sp = sub.add_parser(
+        "check-update",
+        help="opt-in: ask GitHub if a newer WinTune release is "
+             "published (cached 24 h, never downloads/installs)")
+    sp.add_argument("--work-dir", default=".",
+                    help="folder holding backups/update-check cache")
+    sp.add_argument("--force", action="store_true",
+                    help="ignore the 24 h cache and ask GitHub again")
+    sp.add_argument("--from-file",
+                    help="parse a saved GitHub release JSON instead "
+                         "of the network (offline/testing)")
+    sp.add_argument("--json", action="store_true")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
@@ -959,6 +975,20 @@ def main(argv: list[str] | None = None) -> int:
               "embedded. Open it in a browser -- your grades and "
               "ranked fixes are already loaded. It contains your "
               "machine details: review before sharing.")
+        return 0
+
+    if args.cmd == "check-update":
+        from .update_check import check_for_update, format_result
+        fetcher = None
+        if args.from_file:
+            saved = json.loads(Path(args.from_file).read_text(
+                encoding="utf-8-sig"))
+            fetcher = lambda: saved  # noqa: E731
+        result = check_for_update(
+            work_dir=Path(args.work_dir), fetcher=fetcher,
+            force=bool(args.force or args.from_file))
+        print(json.dumps(result, indent=2) if args.json
+              else format_result(result))
         return 0
 
     if args.cmd == "app-updates":

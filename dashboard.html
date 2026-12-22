@@ -188,6 +188,14 @@ img,svg{max-width:100%}
 .spot-row.best{font-weight:600}
 .spot-row .grow{flex:1 1 160px;min-width:0;overflow-wrap:anywhere}
 .battery-verdict{font-size:16px;line-height:1.55}
+.update-bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:14px 0 0}
+.update-bar .note{flex:1 1 320px;margin:0}
+.update-auto{display:inline-flex;gap:7px;align-items:center;font-size:14px}
+.update-auto input{width:20px;height:20px;accent-color:var(--accent)}
+.update-banner{margin:14px 0 0;padding:14px 16px;border:1px solid var(--accent);border-radius:14px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.update-banner[hidden]{display:none}
+.update-banner b{font-size:16px}
+.update-status{flex:1 1 100%;margin:0}
 @media (max-width:560px){.welcome{padding:18px 14px}.welcome h2{font-size:25px}
   .welcome-bar .btn{flex:1 1 auto}.welcome-dots{margin-right:0;width:100%}}
 </style>
@@ -206,6 +214,19 @@ img,svg{max-width:100%}
   </div>
 
   <nav aria-label="Views"><a href="#overview">Overview</a><a href="#history">History</a><a href="#updates">App updates</a><a href="#battery">Battery</a><a href="#wifi">Wi-Fi</a><a href="#profile">Profile</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Get audit</a></nav>
+
+  <div class="update-banner" id="updateBanner" role="status" hidden>
+    <b id="updateBannerText">New version available</b>
+    <a class="btn primary" id="updateBannerLink" href="https://github.com/Ayan1302/WinTune/releases" target="_blank" rel="noopener">View release &#8599;</a>
+    <button class="btn" id="updateBannerDismiss" type="button">Dismiss</button>
+    <span class="note">WinTune never downloads or installs updates itself &mdash; downloading, checking the SHA256 checksum, and replacing the file stay your reviewed steps.</span>
+  </div>
+  <div class="update-bar" id="updateBar">
+    <button class="btn" id="updateCheckBtn" type="button">Check for updates</button>
+    <label class="update-auto"><input type="checkbox" id="updateAuto"> Check automatically when this dashboard opens</label>
+    <p class="note">Opt-in only: nothing is checked until you click (or tick automatic). The check asks GitHub only for WinTune&rsquo;s latest release number &mdash; nothing about your PC is sent, though GitHub sees your IP address like any website. The answer is cached on this PC for 24 hours. No download, no install, ever.</p>
+    <p class="note update-status" id="updateStatus" aria-live="polite"></p>
+  </div>
 
   <div class="drop" id="dropZone">
     <div>
@@ -4697,6 +4718,98 @@ document.querySelectorAll(".catalogue-card h4").forEach(function(h){
   /* First visit only; results above are already rendered, and focus
      is never stolen on auto-show. */
   if(!readDismissed()) open(null, false);
+})();
+
+</script>
+<script>
+/* ============ opt-in update check (v1.22.0) ============
+   The ONLY outbound network call WinTune makes, and only on an
+   explicit click or the automatic box the user ticked themselves
+   (remembered in this browser only). The request goes through the
+   local bridge, which asks GitHub for the latest release number,
+   caches the answer on this PC for 24 h, and answers calmly when
+   offline. Plain-file/demo mode has no bridge, so the button
+   explains and links instead of fetching anything itself.
+   A banner link is the most this can produce: no silent download,
+   no install. */
+(function(){
+  var btn = $("updateCheckBtn"), auto = $("updateAuto"),
+      status = $("updateStatus"), banner = $("updateBanner"),
+      bannerText = $("updateBannerText"),
+      bannerLink = $("updateBannerLink"),
+      dismiss = $("updateBannerDismiss");
+  if(!btn || !status) return;
+  var KEY = "wintune-update-auto";
+  function readAuto(){
+    try { return window.localStorage.getItem(KEY) === "1"; }
+    catch(e){ return false; }
+  }
+  function writeAuto(on){
+    try { window.localStorage.setItem(KEY, on ? "1" : "0"); }
+    catch(e){}
+  }
+  if(auto){
+    auto.checked = readAuto();
+    auto.addEventListener("change", function(){
+      writeAuto(auto.checked);
+      status.textContent = auto.checked
+        ? "Automatic update check on: when WinTune opens this " +
+          "dashboard it will ask GitHub for the latest release " +
+          "number (cached 24 hours on this PC). Untick any time."
+        : "Automatic update check off. WinTune will not ask " +
+          "GitHub anything unless you click Check for updates.";
+      if(auto.checked) check();
+    });
+  }
+  if(dismiss) dismiss.addEventListener("click", function(){
+    banner.hidden = true;
+  });
+  function showResult(res){
+    if(!res || res.ok === false){
+      status.textContent = (res && res.message) ||
+        "Couldn't check for updates just now. Nothing was " +
+        "changed; try again later.";
+      return;
+    }
+    status.textContent = res.message || "";
+    if(res.update_available){
+      bannerText.textContent = "New version available: WinTune " +
+        res.latest_version + " (you have " +
+        res.current_version + ")";
+      if(res.release_url &&
+         res.release_url.indexOf(
+           "https://github.com/Ayan1302/WinTune/releases/") === 0)
+        bannerLink.href = res.release_url;
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+    }
+  }
+  var busy = false;
+  function check(){
+    if(busy) return;
+    if(!window.WINTUNE_BRIDGE){
+      status.textContent = "Update checks run when WinTune.exe / " +
+        "WinTune.bat opened this dashboard (this copy is a plain " +
+        "file, so nothing here can ask GitHub). You can always " +
+        "look yourself: github.com/Ayan1302/WinTune/releases";
+      return;
+    }
+    busy = true; btn.disabled = true;
+    status.textContent = "Asking GitHub for the latest WinTune " +
+      "release number\u2026";
+    bridgeCall({action: "update-check", phase: "check"})
+      .then(showResult, function(){
+        status.textContent = "Couldn't check for updates -- " +
+          "you may be offline. Nothing was changed; try again " +
+          "later.";
+      }).then(function(){ busy = false; btn.disabled = false; });
+  }
+  btn.addEventListener("click", check);
+  /* Automatic only because the user ticked it on a previous visit;
+     the server-side 24 h cache means this is usually no network
+     call at all. */
+  if(window.WINTUNE_BRIDGE && readAuto()) check();
 })();
 </script>
 </body>
