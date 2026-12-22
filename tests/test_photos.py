@@ -229,6 +229,36 @@ class PlanTests(unittest.TestCase):
                             for r in cross["refusals"]))
 
 
+class PesterRegressionTests(unittest.TestCase):
+    """CI #92 (v1.25.0): 3 Pester fails, 2 root causes."""
+
+    def test_ps_heic_tiff_signature_and_mov_chunks(self):
+        lib = (ROOT / "lib" / "PhotoOrganiser.ps1").read_text(
+            encoding="utf-8")
+        # HEIC Exif item has no Exif prefix: TIFF-signature scan.
+        self.assertIn("[byte[]](0x49, 0x49, 0x2A, 0x00)", lib)
+        self.assertIn("[byte[]](0x4D, 0x4D, 0x00, 0x2A)", lib)
+        # @($head) enumerates byte[] into single bytes.
+        self.assertNotIn("$chunks = @($head)", lib)
+        self.assertIn("[void]$chunks.Add($head)", lib)
+
+    def test_python_scan_finds_tiff_without_exif_prefix(self):
+        from wintune_next.photos import _scan_exif_dates
+        import base64
+        heic = base64.b64decode(
+            "AAAAGGZ0eXBoZWljAAAAAGhlaWNtaWYxAAAAu21ldGEAAAAAAAAAI2lp"
+            "bmYAAAAAAAEAAAAVaW5mZQIAAAAAAQAARXhpZgAAAAAgaWxvYwEAAABE"
+            "AAABAAEAAQAAAAEAAAAAAAAAZAAAAGxpZGF0AAAAAE1NACoAAAAIAAIB"
+            "MgACAAAAFAAAADiHaQAEAAAAAQAAACYAAAAAAAGQAwACAAAAFAAAAEwAA"
+            "AAAMjAyNTowMTowMyAwOTowNTowNwAyMDI1OjAxOjAzIDA5OjA1OjA3"
+            "AAAAAEhtZGF0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+        dates = _scan_exif_dates(heic)
+        self.assertEqual(
+            dates["DateTimeOriginal"].isoformat(),
+            "2025-01-03T09:05:07")
+
+
 class WiringTests(unittest.TestCase):
     def test_surfaces_wired(self):
         lib = (ROOT / "lib" / "PhotoOrganiser.ps1").read_text(

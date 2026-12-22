@@ -242,6 +242,32 @@ function Get-WTPhotoDate {
             }
             $start = $idx + 4
         }
+        # Real HEIC Exif items (iloc/idat) start with a 4-byte
+        # offset then the TIFF header -- no 'Exif\0\0' prefix,
+        # so the scan above misses them (CI Pester v1.25.0).
+        # Fall back to TIFF signatures; Get-WTTiffDates only
+        # returns plausible EXIF dates, so a stray signature in
+        # compressed data yields nothing.
+        $sigs = [System.Collections.ArrayList]@()
+        [void]$sigs.Add([byte[]](0x49, 0x49, 0x2A, 0x00))
+        [void]$sigs.Add([byte[]](0x4D, 0x4D, 0x00, 0x2A))
+        foreach ($sig in $sigs) {
+            $start = 0
+            while ($true) {
+                $idx = Find-WTBytes $bytes $sig $start
+                if ($idx -lt 0) { break }
+                $dates = Get-WTTiffDates $bytes $idx
+                if ($dates.ContainsKey('DateTimeOriginal')) {
+                    return [pscustomobject]@{
+                        date = $dates['DateTimeOriginal']
+                        source = 'exif-datetimeoriginal' }
+                }
+                if ($dates.Count -and -not $best) {
+                    $best = $dates
+                }
+                $start = $idx + 4
+            }
+        }
         if ($best) {
             foreach ($name in @('CreateDate', 'DateTime')) {
                 if ($best.ContainsKey($name)) {
@@ -257,7 +283,11 @@ function Get-WTPhotoDate {
         $info = Get-Item -LiteralPath $Path -ErrorAction SilentlyContinue
         if (-not $info) { return $null }
         $head = Read-WTPhotoBytes $Path (8 * 1024 * 1024)
-        $chunks = @($head)
+        # ArrayList, not @($head): @() enumerates a byte[] into
+        # single bytes, so the creationdate scan saw 1-char chunks
+        # and never matched (CI Pester v1.25.0).
+        $chunks = [System.Collections.ArrayList]@()
+        [void]$chunks.Add($head)
         if ($info.Length -gt 16 * 1024 * 1024) {
             $stream = $null
             try {
@@ -270,7 +300,7 @@ function Get-WTPhotoDate {
                     if ($n -le 0) { break }
                     $read += $n
                 }
-                $chunks += , $tail
+                [void]$chunks.Add($tail)
             } catch { }
             finally { if ($stream) { $stream.Dispose() } }
         }

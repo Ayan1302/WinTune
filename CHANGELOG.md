@@ -7,6 +7,20 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.25.1] - 2026-12-22
+
+### Fixed
+
+- **Photo organiser Pester failures (CI #92, 3 fails):** HEIC
+  `Get-WTPhotoDate` only scanned for an `Exif\0\0` prefix, but
+  real HEIC Exif items (iloc/idat) carry a 4-byte offset then the
+  TIFF header -- now falls back to TIFF-signature scan (Python
+  scan fallback mirrors it). MOV `creationdate` scan built
+  `$chunks = @($head)`, and `@()` enumerates a `byte[]` into
+  single bytes, so no chunk ever contained the text -- chunks
+  are an ArrayList now. Apply/undo failure was downstream of
+  the HEIC date miss. 662 Python tests pass.
+
 ## [1.25.0] - 2026-12-22
 
 ### Added

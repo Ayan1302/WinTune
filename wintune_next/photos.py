@@ -394,13 +394,31 @@ def _scan_exif_dates(head: bytes) -> dict:
     while True:
         idx = head.find(b"Exif\x00\x00", start)
         if idx < 0 or idx > 16 * 1024 * 1024:
-            return best
+            break
         dates = _tiff_dates(head, idx + 6)
         if "DateTimeOriginal" in dates:
             return dates
         if dates and not best:
             best = dates
         start = idx + 6
+    if best:
+        return best
+    # HEIC Exif items (iloc/idat) carry a 4-byte offset then TIFF,
+    # with no Exif prefix; scan TIFF signatures as the
+    # PowerShell mirror does. Only plausible dates are returned.
+    for sig in (b"II*\x00", b"MM\x00*"):
+        start = 0
+        while True:
+            idx = head.find(sig, start)
+            if idx < 0 or idx > 16 * 1024 * 1024:
+                break
+            dates = _tiff_dates(head, idx)
+            if "DateTimeOriginal" in dates:
+                return dates
+            if dates and not best:
+                best = dates
+            start = idx + 4
+    return best
 
 
 def _video_dates(path: Path, tz=None) -> dict:

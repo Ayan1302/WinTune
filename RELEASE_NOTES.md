@@ -1,4 +1,4 @@
-# WinTune v1.25.0 — measure, decide, apply with undo
+# WinTune v1.25.1 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -36,9 +36,17 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.25.0.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.25.1.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.25.1
+
+- **Photo organiser fixes:** HEIC date reading now finds the
+  Exif TIFF block inside real iPhone HEIC files (iloc/idat
+  layout, no `Exif` prefix), and MOV `creationdate` reading no
+  longer splits the file head into single bytes. Caught by CI
+  Pester on v1.25.0. 662 Python tests.
 
 ## What's new in v1.25.0
 
