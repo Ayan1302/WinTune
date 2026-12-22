@@ -16,7 +16,10 @@ treated like the results files themselves (review before sharing).
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
+
+from . import __version__
 
 PLACEHOLDER = "/*__WINTUNE_EMBEDDED__*/null"
 
@@ -33,7 +36,8 @@ def escape_for_script(json_text: str) -> str:
 
 def build_results_dashboard(dashboard_html: str,
                             files: list[tuple[str, str]],
-                            history: dict | None = None) -> str:
+                            history: dict | None = None,
+                            source: str = "launcher") -> str:
     """Return dashboard HTML with ``files`` [(name, text)] embedded.
 
     ``history`` is the redacted local-history copy (grades/metrics
@@ -46,6 +50,10 @@ def build_results_dashboard(dashboard_html: str,
             "update WinTune (git pull / fresh ZIP) and re-run.")
     payload = {
         "generated_by": "WinTune one-click launcher",
+        "version": __version__,
+        "source": source,
+        "generated_at": datetime.now(timezone.utc).strftime(
+            "%Y-%m-%d %H:%M UTC"),
         "files": [{"name": name, "text": text.lstrip("\ufeff")}
                       for name, text in files],
         "history": history,
@@ -60,12 +68,19 @@ def collect_embedded_files(paths: list[str | Path]) -> list[tuple[str, str]]:
     seen: set[str] = set()
     for raw in paths:
         path = Path(raw)
-        if not path.is_file() or path.name in seen:
+        if not path.is_file() or path.name.lower() in seen:
             continue
-        seen.add(path.name)
-        out.append((path.name,
-                    # utf-8-sig: PowerShell 5.1 Set-Content -Encoding UTF8
-                    # writes a BOM; JSON.parse() in the dashboard
-                    # rejects a leading BOM, so strip it here.
-                    path.read_text(encoding="utf-8-sig", errors="replace")))
+        seen.add(path.name.lower())
+        try:
+            if path.stat().st_size > 25 * 1024 * 1024:
+                continue
+        except OSError:
+            continue
+        try:
+            text = path.read_text(encoding="utf-8-sig",
+                                  errors="replace")
+        except OSError:
+            continue
+        # utf-8-sig above: PS 5.1 BOM would break JSON.parse.
+        out.append((path.name, text))
     return out

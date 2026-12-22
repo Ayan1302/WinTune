@@ -176,11 +176,33 @@ function Get-WTRelocatePlan {
     # System/app/game folders are never relocated, and nothing is
     # relocated INTO them. The trailing dummy segment makes the
     # folder-segment check include the leaf itself.
-    if ($leaf -and (Test-WTPathInSystemOrAppFolder "$src\.")) {
-        & $addRefusal 'source_protected' "Source is (or is inside) a system/app/game folder: $src"
+    if ($leaf -and ((Test-WTPathInSystemOrAppFolder "$src\.") -or
+            (Test-WTProtectedUserPath $src))) {
+        & $addRefusal 'source_protected' "Source is (or is inside) a system/app/game folder, AppData/.ssh, the profile root, or a known-folder root: $src"
     }
-    if (Test-WTPathInSystemOrAppFolder "$parent\.") {
-        & $addRefusal 'destination_protected' "Destination parent is (or is inside) a system/app/game folder: $parent"
+    if ((Test-WTPathInSystemOrAppFolder "$parent\.") -or
+            (Test-WTProtectedUserPath $destination)) {
+        & $addRefusal 'destination_protected' "Destination is (or is inside) a system/app/game folder, AppData/.ssh, the profile root, or a known-folder root: $destination"
+    }
+    # A junction/symlink source or destination parent would move
+    # (or land in) somewhere other than the named folder.
+    if ($null -eq $SourceExistsOverride -and
+            (Test-Path -LiteralPath $src)) {
+        $srcItem = Get-Item -LiteralPath $src -Force `
+            -ErrorAction SilentlyContinue
+        if ($srcItem -and ($srcItem.Attributes -band
+                [System.IO.FileAttributes]::ReparsePoint)) {
+            & $addRefusal 'source_protected' "Source is a junction/link, not a plain folder: $src"
+        }
+    }
+    if (Test-Path -LiteralPath $parent) {
+        $parentItem = Get-Item -LiteralPath $parent -Force `
+            -ErrorAction SilentlyContinue
+        if ($parentItem -and ((-not $parentItem.PSIsContainer) -or
+                ($parentItem.Attributes -band
+                    [System.IO.FileAttributes]::ReparsePoint))) {
+            & $addRefusal 'destination_protected' "Destination parent is not a plain folder: $parent"
+        }
     }
     $sameDrive = Test-WTSameDrive $src $parent
     $crossDrive = -not $sameDrive
@@ -288,8 +310,7 @@ function Write-WTRelocateJournal {
         [Parameter(Mandatory)]$Journal,
         [Parameter(Mandatory)][string]$Path
     )
-    $Journal | ConvertTo-Json -Depth 6 |
-        Set-Content -LiteralPath $Path -Encoding UTF8
+    Write-WTAtomicJson -Object $Journal -Path $Path -Depth 6 | Out-Null
 }
 
 # ---------------------------------------------------------------------------
@@ -372,8 +393,8 @@ function Move-WTFolder {
     if (-not (Test-Path -LiteralPath $JournalDir)) {
         New-Item -ItemType Directory -Path $JournalDir -Force | Out-Null
     }
-    $journalPath = Join-Path $JournalDir `
-        ("relocate-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $journalPath = Get-WTUniqueJournalPath -Directory $JournalDir `
+        -Prefix 'relocate'
     $journal = [pscustomobject][ordered]@{
         kind = 'folder-relocate'; status = 'applying'
         time = (Get-Date).ToString('o')
@@ -396,8 +417,19 @@ function Move-WTFolder {
             New-Item -ItemType Directory `
                 -Path $plan.destination_parent -Force | Out-Null
         }
+        # Re-check destination absence immediately before moving,
+        # and move TO the destination path itself (not the parent:
+        # Move-Item to a parent drops the folder inside whatever
+        # folder appeared there in the meantime).
+        if (Test-Path -LiteralPath $plan.destination) {
+            throw "Destination appeared since preview: $($plan.destination) -- refusing to merge or overwrite. Nothing moved."
+        }
+        if (-not (Test-Path -LiteralPath $plan.source `
+                -PathType Container)) {
+            throw "Source folder vanished since preview: $($plan.source) -- nothing moved."
+        }
         Move-Item -LiteralPath $plan.source `
-            -Destination $plan.destination_parent -ErrorAction Stop
+            -Destination $plan.destination -ErrorAction Stop
     } catch {
         $journal.status = 'failed'
         $journal | Add-Member -NotePropertyName error `
@@ -450,7 +482,7 @@ function Move-WTFolder {
         $destStats.file_count, $destStats.total_gb) -ForegroundColor Green
     Write-Host "Journal: $journalPath"
     Write-Host 'Undo everything with:'
-    Write-Host "  Undo-WTFolderMove -JournalPath '$journalPath'"
+    Write-Host "  Undo-WTFolderMove -JournalPath $(ConvertTo-WTQuotedArgument $journalPath)"
     return [pscustomobject]@{
         dry_run = $false; plan = $plan; stats = $destStats
         journal_path = $journalPath
@@ -467,8 +499,8 @@ function Undo-WTFolderMove {
     if (-not (Test-Path -LiteralPath $JournalPath)) {
         throw (Get-WTUndoRecoveryMessage -JournalPath $JournalPath)
     }
-    $journal = Get-Content -LiteralPath $JournalPath -Raw |
-        ConvertFrom-Json
+    $journal = Get-Content -LiteralPath $JournalPath -Raw `
+        -Encoding UTF8 | ConvertFrom-Json
     if ($journal.kind -ne 'folder-relocate') {
         throw "Not a folder-relocate journal: $JournalPath"
     }
@@ -516,8 +548,12 @@ function Undo-WTFolderMove {
     if (-not (Test-Path -LiteralPath $sourceParent)) {
         New-Item -ItemType Directory -Path $sourceParent -Force | Out-Null
     }
+    if (Test-Path -LiteralPath $journal.source) {
+        throw ("Original location was occupied during undo: " +
+            "$($journal.source) -- refusing to merge/overwrite.")
+    }
     Move-Item -LiteralPath $journal.destination `
-        -Destination $sourceParent -ErrorAction Stop
+        -Destination $journal.source -ErrorAction Stop
     if (-not (Test-Path -LiteralPath $journal.source -PathType Container)) {
         throw ("Undo move did not land at $($journal.source) -- " +
             'inspect both locations; journal unchanged.')

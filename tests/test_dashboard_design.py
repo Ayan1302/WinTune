@@ -16,16 +16,12 @@ DASH = (ROOT / "dashboard.html").read_text(encoding="utf-8")
 
 class DesignSystemTests(unittest.TestCase):
     def test_editorial_tokens_and_fonts_with_offline_fallback(self):
-        for needle in ("--bg:#f4f5f2", "Bricolage Grotesque",
-                       "IBM Plex Sans", "IBM Plex Mono",
-                       "prefers-color-scheme:dark"):
+        for needle in ("--bg:#f4f5f2", "prefers-color-scheme:dark"):
             self.assertIn(needle, DASH)
-        # Offline exe: system stacks behind every webfont.
-        self.assertIn('"IBM Plex Sans",system-ui', DASH)
-        self.assertIn('"Bricolage Grotesque","IBM Plex Sans",system-ui',
-                      DASH)
+        # Fully offline: no webfonts, system stacks only (privacy).
+        self.assertNotIn("fonts.googleapis.com", DASH)
+        self.assertIn("system-ui,sans-serif", DASH)
         self.assertNotIn("Rajdhani", DASH)
-        self.assertNotIn("JetBrains", DASH)
 
     def test_giant_grade_and_module_rows(self):
         self.assertIn(".ring .grade b", DASH)

@@ -31,9 +31,9 @@ class TestDeclarative(unittest.TestCase):
         p = plan(self.desired, self.current)
         state, journal = apply_plan(self.current, p)
         self.assertEqual(journal.status, "applied")
-        self.assertEqual(verify(self.desired, state), [])
+        self.assertEqual(verify(self.desired, state), ["defender.disable: protected; desired state cannot be verified as applied"])
         # Idempotency: planning again yields zero changes.
-        self.assertTrue(plan(self.desired, state).is_converged)
+        again=plan(self.desired, state); self.assertEqual(again.changes, []); self.assertFalse(again.is_converged)  # protected refusal remains
         # Unmanaged state untouched.
         self.assertEqual(state["unmanaged"], {"leave": "me alone"})
         # Original not mutated.
@@ -154,7 +154,7 @@ class TestVisionDemo(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             report = run_vision_demo(Path(d) / "vision")
             decl = report["declarative"]
-            self.assertEqual(decl["verify_after_apply"], [])
+            self.assertEqual(len(decl["verify_after_apply"]), 1)  # protected refusal is honest, not converged
             self.assertEqual(decl["idempotent_replan_changes"], 0)
             self.assertTrue(decl["undo_restores_original"])
             self.assertTrue(decl["crash_rollback_restores_original"])

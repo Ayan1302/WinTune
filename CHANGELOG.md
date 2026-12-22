@@ -7,6 +7,18 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.24.0] - 2026-12-22
+
+### Fixed / Security
+
+- Full-project audit: dashboard XSS, offline fonts, version stamp,
+  stale-result embedding, bridge launch-token cookie + request race,
+  lock signal-0, journal path containment, protected AppData paths,
+  relocate self-move, collision seeding, PowerShell journal-first /
+  junction / PID-reuse / atomic-journal fixes, profile/history
+  integrity, workflow template signing + checksum verification.
+  644 Python tests pass.
+
 ## [1.23.1] - 2026-12-22
 
 ### Fixed

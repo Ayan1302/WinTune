@@ -113,7 +113,8 @@ class CollectorCommandTests(unittest.TestCase):
         cmd = launcher.collector_command(
             Path("C:/WinTune-results/collect-results.ps1"),
             ("-SkipTests",))
-        self.assertEqual(cmd[:5], ["powershell.exe", "-NoProfile",
+        self.assertTrue(cmd[0].lower().endswith(r"\powershell.exe"))
+        self.assertEqual(cmd[1:5], ["-NoProfile",
                                    "-ExecutionPolicy", "Bypass", "-File"])
         self.assertIn("-SkipTests", cmd)
         self.assertNotIn("-SkipBufferbloat", cmd)

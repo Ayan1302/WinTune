@@ -861,6 +861,7 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--work-dir", default=".",
                     help="WinTune folder holding backups/history "
                          "(default: current folder)")
+    sp.add_argument("--source", default="bat", choices=["bat","exe","cli"])
     sp.add_argument("--record-history", action="store_true",
                     help="record this audit into local history first "
                          "(used by WinTune.bat; demo never records)")
@@ -993,8 +994,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             from .history import embedded_history
             html = build_results_dashboard(
-                dashboard.read_text(encoding="utf-8"), files,
-                history=embedded_history(Path(args.work_dir)))
+                dashboard.read_text(encoding="utf-8-sig"), files,
+                history=embedded_history(Path(args.work_dir)),
+                source=args.source)
         except ValueError as exc:
             print(str(exc))
             return 1

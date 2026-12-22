@@ -9,7 +9,9 @@ Every message is mom-calm; raw detail stays in Advanced.
 from __future__ import annotations
 
 import os
+import secrets
 import shutil
+import sys
 import time
 from pathlib import Path
 
@@ -33,12 +35,78 @@ APPLY_IN_PROGRESS_MESSAGE = (
     "extra was changed.")
 
 
+# A lock file is created empty (O_EXCL) and filled a moment later.
+# An empty / half-written lock younger than this is a live owner in
+# the act of starting, never a stale lock to steal.
+LOCK_WRITE_GRACE_SECONDS = 30.0
+
+
+def _pid_alive(pid: int) -> bool | None:
+    """True/False if ``pid`` is running, None if it cannot be told.
+
+    Windows must NEVER use ``os.kill(pid, 0)``: on Windows Python
+    maps os.kill to TerminateProcess, so a "liveness probe" would
+    kill the other WinTune window. OpenProcess + exit-code query
+    is the read-only Windows check; if even that is unavailable we
+    answer None and the caller falls back to lock-file age only.
+    """
+    if pid <= 0:
+        return False
+    if pid == os.getpid():
+        return True
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            kernel32 = ctypes.WinDLL("kernel32",
+                                     use_last_error=True)
+            # PROCESS_QUERY_LIMITED_INFORMATION: query only, no
+            # terminate / write access is ever requested.
+            kernel32.OpenProcess.restype = wintypes.HANDLE
+            kernel32.OpenProcess.argtypes = [
+                wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            kernel32.GetExitCodeProcess.argtypes = [
+                wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+            handle = kernel32.OpenProcess(0x1000, False, pid)
+            if not handle:
+                error = ctypes.get_last_error()
+                if error == 87:      # ERROR_INVALID_PARAMETER: no pid
+                    return False
+                if error == 5:       # ERROR_ACCESS_DENIED: it exists
+                    return True
+                return None
+            try:
+                code = wintypes.DWORD()
+                if kernel32.GetExitCodeProcess(
+                        handle, ctypes.byref(code)):
+                    return code.value == 259  # STILL_ACTIVE
+                return None
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:
+            return None
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return None
+    return True
+
+
 class SingleInstanceLock:
     """One bridge/apply session per work folder.
 
-    Lock file created with O_EXCL; a stale lock (dead pid or older
-    than max_age) is reclaimed so a crashed window cannot lock the
-    user out forever.
+    Lock file created with O_EXCL and stamped ``<pid> <owner-token>``;
+    the random owner token means ``release()`` (and stale reclaim)
+    can tell *our* lock from a successor's and never unlink theirs.
+    A stale lock (dead pid, or an unreadable/empty file older than
+    the write grace / max age) is reclaimed so a crashed window
+    cannot lock the user out forever; a fresh empty file is a live
+    owner still starting and is never stolen.
     """
 
     def __init__(self, work_dir: Path, name: str = ".wintune.lock",
@@ -46,46 +114,105 @@ class SingleInstanceLock:
         self.path = Path(work_dir) / name
         self.max_age = max_age_seconds
         self.acquired = False
+        self._owner_token = secrets.token_urlsafe(18)
+
+    def _contents(self) -> str:
+        return f"{os.getpid()} {self._owner_token}\n"
 
     def acquire(self) -> bool:
-        try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            if not self._stale():
-                return False
+        if self.acquired:
+            return True
+        for _attempt in range(5):
             try:
-                self.path.unlink()
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(self.path,
+                             os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                snapshot = self._snapshot()
+                if snapshot is None or not self._stale(snapshot):
+                    return False
+                # Reclaim only the exact file we judged stale: if
+                # its contents changed under us, a new owner has
+                # it now -- loop and judge that lock afresh rather
+                # than unlinking a live successor's lock.
+                if self._snapshot() != snapshot:
+                    continue
+                try:
+                    self.path.unlink()
+                except OSError:
+                    return False
+                continue
             except OSError:
                 return False
-            return self.acquire()
-        except OSError:
-            return False
-        with os.fdopen(fd, "w") as fh:
-            fh.write(str(os.getpid()))
-        self.acquired = True
-        return True
-
-    def _stale(self) -> bool:
-        try:
-            age = time.time() - self.path.stat().st_mtime
-            if age > self.max_age:
-                return True
-            pid = int(self.path.read_text().strip())
-        except (OSError, ValueError):
-            return True
-        if pid == os.getpid():
-            return False
-        try:
-            os.kill(pid, 0)
-        except OSError:
+            try:
+                with os.fdopen(fd, "w") as fh:
+                    fh.write(self._contents())
+                    fh.flush()
+                    os.fsync(fh.fileno())
+            except OSError:
+                # Our own half-written lock: remove it (owner check
+                # is trivially us -- we just created it O_EXCL).
+                try:
+                    self.path.unlink()
+                except OSError:
+                    pass
+                return False
+            self.acquired = True
             return True
         return False
+
+    def _snapshot(self) -> tuple[str, float] | None:
+        """(contents, mtime) of the lock file, or None if unreadable."""
+        try:
+            return (self.path.read_text(encoding="utf-8",
+                                        errors="replace"),
+                    self.path.stat().st_mtime)
+        except OSError:
+            return None
+
+    def _stale(self, snapshot: tuple[str, float] | None = None) -> bool:
+        if snapshot is None:
+            snapshot = self._snapshot()
+            if snapshot is None:
+                # Vanished between checks: caller retries O_EXCL.
+                return True
+        text, mtime = snapshot
+        age = time.time() - mtime
+        parts = text.split()
+        pid = None
+        if parts:
+            try:
+                pid = int(parts[0])
+            except ValueError:
+                pid = None
+        if pid is None or pid <= 0 or pid > 0x7FFFFFFF:
+            # Empty / garbled: a starting owner writes within the
+            # grace window, so only an old unreadable file (crashed
+            # mid-create, or junk) may be reclaimed.
+            return age > min(LOCK_WRITE_GRACE_SECONDS, self.max_age) \
+                if age <= self.max_age else True
+        alive = _pid_alive(pid)
+        if alive is True:
+            # A live owner is never stale, however long its copy
+            # job runs; pid-reuse after a crash is the accepted
+            # trade (the user can close that window / delete the
+            # lock), stealing a live lock is not.
+            return False
+        if alive is False:
+            return True
+        # Liveness unknowable (Windows API unavailable): age only.
+        return age > self.max_age
 
     def release(self) -> None:
         if self.acquired:
             try:
-                self.path.unlink()
+                # Unlink only if the file is still *ours*: if a
+                # successor reclaimed/replaced it, deleting it
+                # would unlock their live session.
+                snapshot = self._snapshot()
+                if snapshot is not None and \
+                        snapshot[0].split()[1:2] == [self._owner_token]:
+                    self.path.unlink()
             except OSError:
                 pass
             self.acquired = False

@@ -25,9 +25,21 @@ if (-not $root) { $root = (Get-Location).Path }
 if (-not (Test-Path (Join-Path $root 'lib\Storage.ps1'))) {
     Write-Host "I can't find lib\Storage.ps1 next to this script." -ForegroundColor Red
     Write-Host "Put collect-documents.ps1 inside the WinTune folder and re-run."
+    $global:LASTEXITCODE = 1
     return
 }
 Set-Location $root
+
+# Rename stale outputs from a previous run aside first: if this
+# run fails, no old plan may be mistaken for a fresh one.
+foreach ($stale in @('data\documents-plan.txt', 'data\documents-plan.csv', 'data\documents-inventory.json')) {
+    $stalePath = Join-Path $root $stale
+    if (Test-Path -LiteralPath $stalePath) {
+        Move-Item -LiteralPath $stalePath `
+            -Destination "$stalePath.stale" -Force `
+            -ErrorAction SilentlyContinue
+    }
+}
 
 # Dot-source at top level (scope-safe; see collect-results.ps1).
 . (Join-Path $root 'lib\Storage.ps1')
@@ -37,6 +49,7 @@ foreach ($cmd in @('Get-WTDocumentsInventory', 'Get-WTDocumentsPlan',
                    'Get-WTControlledFolderAccessStatus')) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
         Write-Host "Missing command $cmd -- update with 'git pull' and re-run." -ForegroundColor Red
+        $global:LASTEXITCODE = 1
         return
     }
 }
@@ -94,3 +107,4 @@ Write-Host '  $planResult = Get-WTDocumentsPlan -Inventory $inventory'
 Write-Host '  Invoke-WTStoragePlan -Plan $planResult.plan          # dry-run'
 Write-Host '  Invoke-WTStoragePlan -Plan $planResult.plan -Apply   # journal + move'
 Write-Host "  Undo-WTStoragePlan -JournalPath '<path printed by apply>'"
+$global:LASTEXITCODE = 0

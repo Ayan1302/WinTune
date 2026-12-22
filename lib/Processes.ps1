@@ -36,7 +36,8 @@
 
 # Standalone: auto-load dependencies when they are not already loaded
 # (inside the original WinTune, its own helpers win). See lib/Common.ps1.
-if (-not (Get-Command Get-WTMedian -ErrorAction SilentlyContinue)) {
+if (-not (Get-Command Get-WTMedian -ErrorAction SilentlyContinue) -or
+        -not (Get-Command Write-WTAtomicJson -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Common.ps1')
 }
 
@@ -855,15 +856,15 @@ function Invoke-WTProcessReductionPlan {
     if (-not (Test-Path $journalDir)) {
         New-Item -ItemType Directory -Path $journalDir -Force | Out-Null
     }
-    $journalPath = Join-Path $journalDir `
-        ("processes-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $journalPath = Get-WTUniqueJournalPath -Directory $journalDir `
+        -Prefix 'processes'
     $journal = [ordered]@{
         kind = 'process-reduction'; version = 1
         time = (Get-Date).ToString('o'); applied = $false
         entries = $executable
     }
-    $journal | ConvertTo-Json -Depth 6 |
-        Set-Content -Path $journalPath -Encoding UTF8
+    Write-WTAtomicJson -Object $journal -Path $journalPath `
+        -Depth 6 | Out-Null
 
     $removedAny = $false
     foreach ($entry in $executable) {
@@ -878,8 +879,8 @@ function Invoke-WTProcessReductionPlan {
             $entry.removed = $true
             $removedAny = $true
             $journal.applied = $true
-            $journal | ConvertTo-Json -Depth 6 |
-                Set-Content -Path $journalPath -Encoding UTF8
+            Write-WTAtomicJson -Object $journal -Path $journalPath `
+                -Depth 6 | Out-Null
             Write-Host "Verified removed: '$($entry.value_name)' from $($entry.key_path) ($($entry.target) will not autostart at next logon; it is not closed now)."
             if ($entry.action -eq 'delay-autostart') {
                 Write-Host '  Delay note: no delayed launch was created automatically.'
@@ -893,7 +894,7 @@ function Invoke-WTProcessReductionPlan {
     if ($removedAny) {
         Write-Host "Journal: $journalPath"
         Write-Host 'Undo with:'
-        Write-Host "  Undo-WTProcessReduction -JournalPath '$journalPath'"
+        Write-Host "  Undo-WTProcessReduction -JournalPath $(ConvertTo-WTQuotedArgument $journalPath)"
     } else {
         Write-Host "Nothing was removed; journal (applied=false) at $journalPath is a no-op to undo."
     }
@@ -910,7 +911,8 @@ function Read-WTProcessJournal {
     }
     try {
         $journal = Get-Content -LiteralPath $JournalPath -Raw `
-            -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+            -Encoding UTF8 -ErrorAction Stop |
+            ConvertFrom-Json -ErrorAction Stop
     } catch {
         throw "Journal at $JournalPath could not be read/parsed ($($_.Exception.Message)) -- nothing changed."
     }
@@ -989,8 +991,8 @@ function Undo-WTProcessReduction {
             -NotePropertyValue $true -Force
         $journal | Add-Member -NotePropertyName undone_at `
             -NotePropertyValue (Get-Date).ToString('o') -Force
-        $journal | ConvertTo-Json -Depth 6 |
-            Set-Content -Path $JournalPath -Encoding UTF8
+        Write-WTAtomicJson -Object $journal -Path $JournalPath `
+            -Depth 6 | Out-Null
     } catch {
         Write-Host "Warning: values are back, but the journal could not be marked undone: $($_.Exception.Message)"
     }

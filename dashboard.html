@@ -5,10 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WinTune Dashboard</title>
 <meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src http://127.0.0.1:*; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="data:,">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
 <style>
 
 :root{--bg:#f4f5f2;--panel:#fff;--ink:#171a17;--muted:#565d57;--faint:#7d857e;--line:#dadcd5;--chip:#eceee8;
@@ -17,10 +15,10 @@
 --accent:#8aa2ff;--accent2:#62c48a;--warn:#e0aa45;--orange:#f08a52;--bad:#f27b84;--on:#10131f}}
 *{box-sizing:border-box}[hidden]{display:none!important}html{scroll-behavior:smooth}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "IBM Plex Sans",system-ui,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,sans-serif}
 .wrap{max-width:1040px;margin:0 auto;padding:22px 20px 56px}
-h1,h2,h3,h4{font-family:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;line-height:1.2;margin:0}
-.mono,code,pre{font-family:"IBM Plex Mono",ui-monospace,monospace}
+h1,h2,h3,h4{font-family:system-ui,sans-serif;line-height:1.2;margin:0}
+.mono,code,pre{font-family:ui-monospace,monospace}
 a{color:var(--accent)}button{font:inherit;cursor:pointer;color:inherit}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .topbar{display:flex;flex-wrap:wrap;gap:14px;align-items:center;border-bottom:2px solid var(--ink);padding-bottom:14px}
 .topbar h1{font-size:28px;letter-spacing:-.02em}
@@ -32,11 +30,11 @@ a{color:var(--accent)}button{font:inherit;cursor:pointer;color:inherit}:focus-vi
 nav{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:22px;overflow-x:auto;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px;white-space:nowrap}
 nav a{color:var(--muted);text-decoration:none}nav a:hover{color:var(--ink)}
 .hero{display:grid;grid-template-columns:260px 1fr;gap:32px;margin-top:28px}
-.ring svg{display:none}.ring .grade b{display:block;font:700 150px/1 "Bricolage Grotesque",system-ui,sans-serif}.ring .grade span{color:var(--muted);font-size:13px}
+.ring svg{display:none}.ring .grade b{display:block;font:700 150px/1 system-ui,sans-serif}.ring .grade span{color:var(--muted);font-size:13px}
 .verdict h2{font-size:24px;margin:18px 0 6px}.verdict p{margin:0;color:var(--muted)}
 .modules{border-top:1px solid var(--line);align-self:start}
 .mod{display:grid;grid-template-columns:110px 1fr 42px;gap:2px 14px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:13px 4px}
-.mod:hover{background:var(--panel)}.mod .row{display:contents}.mod h3{font-size:17px;grid-area:1/1}.mod .g{grid-area:1/3/3/4;font:700 34px "Bricolage Grotesque",system-ui,sans-serif;text-align:right}
+.mod:hover{background:var(--panel)}.mod .row{display:contents}.mod h3{font-size:17px;grid-area:1/1}.mod .g{grid-area:1/3/3/4;font:700 34px system-ui,sans-serif;text-align:right}
 .mod .head{grid-area:1/2;font-size:13.5px}.mod .src{grid-area:2/2;color:var(--faint);font-size:12px}.mod .bar{display:none!important}
 .gA{color:var(--accent2)}.gB{color:var(--accent)}.gC{color:var(--warn)}.gD{color:var(--orange)}.gF{color:var(--bad)}.gQ{color:var(--faint)}
 .drop{margin-top:26px;border:1px dashed var(--faint);border-radius:8px;padding:14px 18px;display:flex;gap:14px;flex-wrap:wrap;justify-content:space-between}
@@ -69,7 +67,7 @@ svg.chart{width:100%;height:auto}.legend{display:flex;gap:16px;font-size:12.5px;
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}.step .n{color:var(--accent);font-weight:600;font-size:13px}
 .cmd{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.cmd code{flex:1 1 220px;background:var(--chip);border-radius:6px;padding:9px 12px;font-size:12.5px;white-space:pre-wrap;word-break:break-all;color:var(--ink)}
 .next{font-size:12.5px}.bridge-panel{margin-top:12px}.bridge-panel .row{display:flex;flex-wrap:wrap;gap:8px}
-.bridge-panel input,.bridge-panel select,.bridge-panel textarea{flex:1 1 180px;font:inherit}min-height:38px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);padding:0 10px}
+.bridge-panel input,.bridge-panel select,.bridge-panel textarea{flex:1 1 180px;font:inherit;min-height:38px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);padding:0 10px}
 .bridge-result{margin-top:8px;white-space:pre-wrap;color:var(--muted);font-size:13.5px}
 .bridge-ack{display:flex;gap:10px;align-items:flex-start;min-height:44px;margin-top:10px;padding:10px 12px;border:1px solid var(--warn);border-radius:6px;color:var(--ink);font-size:14px;cursor:pointer}
 .bridge-ack input{flex:0 0 auto;width:22px;height:22px;margin-top:1px;accent-color:var(--accent)}
@@ -90,9 +88,9 @@ section{margin-top:22px}.hero{margin-top:18px}.wrap{padding-bottom:24px}footer{m
 /* v1.14 refinements: mom-test hierarchy, tap targets, print, contrast */
 :root{--faint:#5f675f}
 @media (prefers-color-scheme:dark){:root{--bg:#101418;--panel:#171c22;--line:#2b333d;--chip:#20262f;--faint:#9aa3ad}}
-body{font-family:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
-h1,h2,h3,h4{font-family:"Bricolage Grotesque","IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
-.mono,code,pre{font-family:"IBM Plex Mono",ui-monospace,"Cascadia Mono",Consolas,monospace}
+body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+h1,h2,h3,h4{font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+.mono,code,pre{font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
 .btn,.copy,.fbtn,.bridge-btn{min-height:44px;padding:10px 16px;font-size:14px}
 .bridge-panel input,.bridge-panel select,.bridge-panel textarea{min-height:44px;font-size:15px}
 nav a{padding:12px 2px}
@@ -166,7 +164,7 @@ img,svg{max-width:100%}
 .welcome-points span{color:var(--muted);font-size:14px}
 .welcome-flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:10px;margin:18px 0 4px}
 .welcome-flow .wstep{flex:1 1 160px;border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--bg)}
-.welcome-flow .wstep b{display:block;font-family:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;font-size:19px;margin-bottom:4px}
+.welcome-flow .wstep b{display:block;font-family:system-ui,sans-serif;font-size:19px;margin-bottom:4px}
 .welcome-flow .wstep span{color:var(--muted);font-size:14px}
 .welcome-flow .warrow{align-self:center;color:var(--faint);font-size:20px}
 .welcome-mode{margin:16px 0 0;padding:12px 14px;background:var(--chip);border-radius:6px;color:var(--muted);font-size:14.5px;max-width:72ch}
@@ -650,7 +648,7 @@ img,svg{max-width:100%}
   </section>
 
   <footer>
-    <span>WinTune — measure, decide, apply with undo. Not a debloater.</span>
+    <span>WinTune — measure, decide, apply with undo. Not a debloater. <span id="buildStamp">WinTune v1.24.0</span></span>
     <span><button class="btn" type="button" id="helpBtnFooter" aria-controls="sec-welcome">Help / About — replay the welcome</button> <a href="https://github.com/Ayan1302/WinTune" target="_blank" rel="noopener">github.com/Ayan1302/WinTune</a> · MIT licence</span>
   </footer>
 </div>
@@ -1045,7 +1043,9 @@ function buildIssueCards(s){
           "nothing is deleted by WinTune.",
         "Every move is journalled with an undo command that puts files back " +
           "exactly where they were.",
-        ".\\collect-drive.ps1 -Root '" + worst.name + "\\'   # read-only scan; it prints the preview (dry-run) command to review next"));
+        (/^[A-Z]:$/i.test(String(worst.name||""))
+          ? ".\\collect-drive.ps1 -Root '" + String(worst.name).toUpperCase() + "\\'   # read-only scan; it prints the preview (dry-run) command to review next"
+          : ".\\collect-drive.ps1   # read-only scan; it prints the preview (dry-run) command to review next")));
     } else if(pctFree != null){
       add(makeCard("storage-tight", "storage", "ignore", "none",
         "Storage has comfortable headroom",
@@ -1340,9 +1340,12 @@ function render(){
 }
 function redactSummaryText(text){
   return String(text || "")
-    .replace(/[A-Za-z]:\\[^\s"']+/g, "[path removed]")
+    .replace(/\\\\[^\s"']+/g, "[path removed]")
+    .replace(/[A-Za-z]:[\\/][^\s"']+/g, "[path removed]")
+    .replace(/\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g, "[email removed]")
+    .replace(/\b(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}\b/gi, "[address removed]")
     .replace(/\b\d{1,3}(\.\d{1,3}){3}\b/g, "[address removed]")
-    .replace(/[A-Za-z]:\\Users\\[^\\\s]+/gi, "[user removed]");
+    .replace(/\/(?:home|Users)\/[^\/\s]+/g, "[user removed]");
 }
 function shortSummaryText(){
   var cards = buildIssueCards(state);
@@ -1377,8 +1380,8 @@ function shortSummaryText(){
   if(manual.length) lines.push("Needs a human decision: " +
     manual.slice(0, 2).map(function(c){ return c.title; }).join("; ") + ".");
   if(!state.demo && appUpdatesState && appUpdatesState.counts){
-    lines.push("App updates waiting: " + (appUpdatesState.counts.ready || 0) +
-      " ready, " + (appUpdatesState.counts.excluded || 0) +
+    lines.push("App updates waiting: " + (num(appUpdatesState.counts.ready)||0) +
+      " ready, " + (num(appUpdatesState.counts.excluded)||0) +
       " excluded (unknown version or pinned). App updates are not undoable by WinTune.");
   }
   if(!state.demo && batteryState){
@@ -1722,13 +1725,13 @@ function renderAppUpdates(){
   var c = audit.counts || {};
   html += '<p>' + esc(audit.message || "") + '</p>';
   html += '<div class="update-counts">' +
-    '<span class="pill">' + (c.total || 0) + ' update(s) found</span>' +
-    '<span class="pill">' + (c.ready || 0) + ' ready</span>' +
-    (c.explicit ? '<span class="pill">' + c.explicit +
+    '<span class="pill">' + esc(num(c.total)||0) + ' update(s) found</span>' +
+    '<span class="pill">' + esc(num(c.ready)||0) + ' ready</span>' +
+    (c.explicit ? '<span class="pill">' + esc(num(c.explicit)||0) +
       ' named-directly only</span>' : '') +
-    '<span class="pill">' + (c.unknown || 0) + ' unknown version</span>' +
-    '<span class="pill">' + (c.pinned || 0) + ' pinned</span>' +
-    '<span class="pill">' + (c.excluded || 0) +
+    '<span class="pill">' + esc(num(c.unknown)||0) + ' unknown version</span>' +
+    '<span class="pill">' + esc(num(c.pinned)||0) + ' pinned</span>' +
+    '<span class="pill">' + esc(num(c.excluded)||0) +
     ' excluded from one-click</span></div>';
   if(audit.updates && audit.updates.length){
     html += '<div class="updates-list">' + audit.updates.map(function(u){
@@ -1781,7 +1784,7 @@ function renderAppUpdates(){
         'Update ticked apps</button>' +
         '<button class="bridge-btn" type="button" data-updates-apply-all' +
         ((appUpdatesAck && !appUpdatesBusy && c.ready) ? "" : " disabled") +
-        '>Update all safe (' + (c.ready || 0) + ' ready)</button></div>' +
+        '>Update all safe (' + esc(num(c.ready)||0) + ' ready)</button></div>' +
         '<p class="note">Update all safe means ready apps only: ' +
         'unknown-version, pinned and named-directly-only apps are ' +
         'never included.</p>';
@@ -1902,6 +1905,10 @@ document.addEventListener("click", function(ev){
     return allSafe ? u.eligible : ids.indexOf(u.id) >= 0;
   }).map(function(u){ return u.name + " " + u.current +
     " \u2192 " + u.available; });
+  if(!appUpdatesAck){
+    appUpdatesMsg = "Tick the acknowledgement first -- app updates cannot be undone. Nothing was changed.";
+    renderAppUpdates(); return;
+  }
   if(!names.length){
     appUpdatesMsg = "No apps are ticked. Tick at least one ready " +
       "app, or use Update all safe. Nothing was changed.";
@@ -1923,8 +1930,7 @@ document.addEventListener("click", function(ev){
   appUpdatesBusy = true;
   appUpdatesMsg = "Starting app updates\u2026";
   renderAppUpdates();
-  bridgeCall({action:"app-updates", phase:"apply", confirm:true,
-    acknowledge_not_undoable:true, plan_id:appUpdatesPlanId,
+  bridgeCall({action:"app-updates", phase:"apply", confirm:true, acknowledge_not_undoable: !!appUpdatesAck, plan_id:appUpdatesPlanId,
     all_safe:allSafe, selected_ids:allSafe ? [] : ids})
   .then(function(res){
     if(res && res.job_id){
@@ -2534,9 +2540,11 @@ function demoHistory(){
   ]};
 }
 
+function safeScore(v){ var n=num(v); return n==null?null:clamp(Math.round(n),0,100); }
+function safeGrade(v){ return /^[A-F?]$/.test(String(v||""))?String(v):"?"; }
 function histEntries(hist){
   return (hist && hist.entries || []).filter(function(e){
-    return e && e.overall && e.overall.score != null; });
+    return e && e.overall && safeScore(e.overall.score) != null; }).map(function(e){ e=JSON.parse(JSON.stringify(e)); e.overall.score=safeScore(e.overall.score); e.overall.grade=safeGrade(e.overall.grade); if(e.modules) Object.keys(e.modules).forEach(function(k){ var m=e.modules[k]; if(m&&typeof m==="object"){ m.score=safeScore(m.score); m.grade=safeGrade(m.grade);} else delete e.modules[k]; }); if(!Array.isArray(e.fixes_applied)) e.fixes_applied=[]; return e; });
 }
 function histDate(ts){
   var d = new Date(ts);
@@ -2664,7 +2672,7 @@ function historyMonthly(hist, entries){
   var windowEntries = entries.filter(function(e){
     return (new Date(e.timestamp).getTime() || latestMs) >= start; });
   if(!windowEntries.length) windowEntries = [latest];
-  var fixes = (hist.fix_events || []).filter(function(f){
+  var fixes = (Array.isArray(hist.fix_events) ? hist.fix_events : []).filter(function(f){
     return f.action === "applied" &&
       (new Date(f.timestamp).getTime() || latestMs) >= start; });
   var first = windowEntries[0];
@@ -3619,9 +3627,11 @@ function bridgeCall(payload){
         "for it to finish -- clicking again will not apply it " +
         "twice. Nothing extra was changed."});
   }
+  var priorDisabled = [];
   if(mutating){
     bridgeApplyInProgress = true;
     document.querySelectorAll(".bridge-btn").forEach(function(b){
+      priorDisabled.push([b, b.disabled]);
       b.disabled = true; b.setAttribute("aria-busy","true"); });
   }
   return fetch(window.WINTUNE_BRIDGE.api, {
@@ -3631,13 +3641,15 @@ function bridgeCall(payload){
     body: JSON.stringify(payload)
   }).then(function(r){ return r.json(); }).then(function(res){
     if(mutating){ bridgeApplyInProgress = false;
-      document.querySelectorAll(".bridge-btn").forEach(function(b){
-        b.disabled = false; b.removeAttribute("aria-busy"); }); }
+      priorDisabled.forEach(function(pair){
+        if(document.contains(pair[0])) pair[0].disabled = pair[1];
+        pair[0].removeAttribute("aria-busy"); }); }
     return res;
   }, function(err){
     if(mutating){ bridgeApplyInProgress = false;
-      document.querySelectorAll(".bridge-btn").forEach(function(b){
-        b.disabled = false; b.removeAttribute("aria-busy"); }); }
+      priorDisabled.forEach(function(pair){
+        if(document.contains(pair[0])) pair[0].disabled = pair[1];
+        pair[0].removeAttribute("aria-busy"); }); }
     throw err;
   });
 }
@@ -4460,8 +4472,16 @@ function parseCSVFile(text, name){
 
 /* ============ file intake ============ */
 function handleFiles(fileList){
-  var files=Array.prototype.slice.call(fileList||[]);
+  var files=Array.prototype.slice.call(fileList||[])
+    .sort(function(a,b){return a.name<b.name?-1:1;});
   if(!files.length) return;
+  files=files.filter(function(file){
+    if(file.size>25*1024*1024){
+      loadedFiles.push({name:file.name,ok:false,detail:"too large (over 25 MB), skipped"});
+      return false;
+    } return true;
+  });
+  if(!files.length){ render(); return; }
   if(state.demo) state=emptyState();
   var pending=files.length;
   files.forEach(function(file){
@@ -4494,7 +4514,10 @@ $("fileInput").addEventListener("change",function(e){ handleFiles(e.target.files
 $("demoBtn").addEventListener("click",function(){
   state=demoData(); loadedFiles=[]; recFilter="all";
   appUpdatesState=null; appUpdatesPlanId=null; appUpdatesMsg="";
-  appUpdatesResult=null; render();
+  appUpdatesResult=null; batteryState=null; historyState=null;
+  fixSafeState={planId:null,results:null,proof:[],summaryLines:[]};
+  if(typeof wifiState!=="undefined") wifiState={running:false,demo:false,sample:null,spots:[],msg:""};
+  render();
 });
 var dragDepth=0;
 window.addEventListener("dragenter",function(e){ e.preventDefault(); dragDepth++;
@@ -4523,6 +4546,12 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"),function(b
 /* ============ embedded results (one-click launcher) ============ */
 (function loadEmbedded(){
   var emb=window.WINTUNE_EMBEDDED;
+  if(emb && emb.version){
+    var stamp=$("buildStamp");
+    if(stamp) stamp.textContent="WinTune v"+emb.version+
+      (emb.source?" · "+emb.source:"")+
+      (emb.generated_at?" · "+emb.generated_at:"");
+  }
   if(emb && emb.history) historyState = emb.history;
   if(!emb || !emb.files || !emb.files.length) return;
   state=emptyState();
@@ -4541,7 +4570,7 @@ Array.prototype.forEach.call(document.querySelectorAll("[data-copy]"),function(b
       detail: err || (found.length?found.join(" + "):"no WinTune data found")});
   });
   if(!loadedFiles.some(function(f){return f.ok;})){
-    state=demoData(); loadedFiles=[];
+    state=demoData(); /* keep error chips visible, do not hide failure */
   }
 })();
 render();

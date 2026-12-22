@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MB = 1024 * 1024
 
 
-def f(path, size_mb=100.0, digest="abc", age=100):
+def f(path, size_mb=100.0, digest="a"*64, age=100):
     return {"path": path, "size_mb": size_mb,
             "size_bytes": int(size_mb * MB), "hash": digest,
             "age_days": age}
@@ -60,10 +60,10 @@ class KeepChoiceTests(unittest.TestCase):
 class GroupingTests(unittest.TestCase):
     def test_hash_grouping_requires_same_size_and_hash(self):
         result = group_duplicate_files([
-            f(r"D:\Downloads\a.zip", digest="aaa"),
-            f(r"D:\Downloads\a (1).zip", digest="aaa"),
-            f(r"D:\Downloads\b.zip", digest="bbb"),
-            f(r"D:\Downloads\c.zip", size_mb=200.0, digest="aaa"),
+            f(r"D:\Downloads\a.zip", digest="a"*64),
+            f(r"D:\Downloads\a (1).zip", digest="a"*64),
+            f(r"D:\Downloads\b.zip", digest="b"*64),
+            f(r"D:\Downloads\c.zip", size_mb=200.0, digest="c"*64),
         ])
         self.assertEqual(len(result["groups"]), 1)
         self.assertEqual(len(result["groups"][0]["files"]), 2)
@@ -123,7 +123,7 @@ class PlanTests(unittest.TestCase):
         "min_size_mb": 1,
         "scanned_files": 2316,
         "groups": [{
-            "hash": "abc", "size_mb": 8500.0,
+            "hash": "a"*64, "size_mb": 8500.0,
             "size_bytes": int(8500 * MB),
             "files": [
                 {"path": r"D:\Downloads\Organised\Archives\2024"
@@ -168,7 +168,7 @@ class PlanTests(unittest.TestCase):
 
     def test_plan_destination_collisions_suffixed(self):
         scan = {"groups": [{
-            "hash": "x", "size_mb": 10.0,
+            "hash": "b"*64, "size_mb": 10.0,
             "size_bytes": int(10 * MB),
             "files": [
                 {"path": r"D:\Downloads\a\keep.zip", "age_days": 9},
@@ -245,7 +245,7 @@ class PowerShellStaticTests(unittest.TestCase):
     def test_phantom_group_same_path_twice_dropped(self):
         # v1.4.2: overlapping roots listed each organised file
         # twice, forming phantom groups with keep-only plan lines.
-        scan = {"groups": [{"hash": "abc", "size_mb": 10.0,
+        scan = {"groups": [{"hash": "a"*64, "size_mb": 10.0,
                             "size_bytes": 10 * MB,
                             "files": [
                                 {"path": r"D:\Downloads\Organised\a.zip"},

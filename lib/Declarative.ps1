@@ -10,7 +10,8 @@
 
 # Standalone: auto-load dependencies when they are not already loaded
 # (inside the original WinTune, its own helpers win). See lib/Common.ps1.
-if (-not (Get-Command Get-WTPath -ErrorAction SilentlyContinue)) {
+if (-not (Get-Command Get-WTPath -ErrorAction SilentlyContinue) -or
+        -not (Get-Command Write-WTAtomicJson -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Common.ps1')
 }
 if (-not (Get-Command Assert-WTApplyGate -ErrorAction SilentlyContinue)) {
@@ -136,8 +137,8 @@ function Invoke-WTDeclarativeApply {
     $journalDir = Join-Path (Get-WTPath 'backups') 'declarative'
     if (-not (Test-Path $journalDir)) {
         New-Item -ItemType Directory -Path $journalDir -Force | Out-Null }
-    $journalPath = Join-Path $journalDir `
-        ("journal-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $journalPath = Get-WTUniqueJournalPath -Directory $journalDir `
+        -Prefix 'journal'
     $journal = [ordered]@{
         status = 'applying'; time = (Get-Date).ToString('o')
         entries = @($Plan.Changes | ForEach-Object {
@@ -146,14 +147,12 @@ function Invoke-WTDeclarativeApply {
                         landed = $false } })
     }
     # Journal FIRST. This line is the whole point (IDEAS.md critique #1).
-    $journal | ConvertTo-Json -Depth 6 |
-        Set-Content -Path $journalPath -Encoding UTF8
+    Write-WTAtomicJson -Object $journal -Path $journalPath -Depth 6 | Out-Null
     try {
         foreach ($entry in $journal.entries) {
             & $Setter $entry.path $entry.after
             $entry.landed = $true
-            $journal | ConvertTo-Json -Depth 6 |
-                Set-Content -Path $journalPath -Encoding UTF8
+            Write-WTAtomicJson -Object $journal -Path $journalPath -Depth 6 | Out-Null
         }
         $journal.status = 'applied'
     } catch {
@@ -165,14 +164,12 @@ function Invoke-WTDeclarativeApply {
             }
         }
         $journal.status = 'rolled-back'
-        $journal | ConvertTo-Json -Depth 6 |
-            Set-Content -Path $journalPath -Encoding UTF8
+        Write-WTAtomicJson -Object $journal -Path $journalPath -Depth 6 | Out-Null
         throw
     }
-    $journal | ConvertTo-Json -Depth 6 |
-        Set-Content -Path $journalPath -Encoding UTF8
+    Write-WTAtomicJson -Object $journal -Path $journalPath -Depth 6 | Out-Null
     Write-Host "Applied + journalled: $journalPath"
-    Write-Host "Undo: Undo-WTDeclarativeApply -JournalPath '$journalPath' -Setter <same setter>"
+    Write-Host "Undo: Undo-WTDeclarativeApply -JournalPath $(ConvertTo-WTQuotedArgument $journalPath) -Setter <same setter>"
     $journalPath
 }
 
@@ -181,9 +178,19 @@ function Undo-WTDeclarativeApply {
         [Parameter(Mandatory)][string]$JournalPath,
         [Parameter(Mandatory)][scriptblock]$Setter
     )
-    $journal = Get-Content $JournalPath -Raw | ConvertFrom-Json
-    foreach ($entry in @($journal.entries) | Sort-Object path -Descending) {
-        if ($entry.landed) { & $Setter $entry.path $entry.before }
+    $journal = Get-Content -LiteralPath $JournalPath -Raw `
+        -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+    if ([string]$journal.status -eq 'undone') {
+        throw "Declarative journal $JournalPath was already undone; nothing changed."
     }
+    foreach ($entry in @($journal.entries) | Sort-Object path -Descending) {
+        if ($entry.landed) {
+            & $Setter $entry.path $entry.before
+            $entry.landed = $false
+        }
+    }
+    $journal.status = 'undone'
+    Write-WTAtomicJson -Object $journal -Path $JournalPath `
+        -Depth 6 | Out-Null
     Write-Host "Restored before-state from $JournalPath. Verify with a fresh plan (expect converged to old state / drift vs desired)."
 }

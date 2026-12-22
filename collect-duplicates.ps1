@@ -39,9 +39,21 @@ if (-not $repoRoot) { $repoRoot = (Get-Location).Path }
 if (-not (Test-Path (Join-Path $repoRoot 'lib\Duplicates.ps1'))) {
     Write-Host "I can't find lib\Duplicates.ps1 next to this script." -ForegroundColor Red
     Write-Host "Put collect-duplicates.ps1 inside the WinTune folder and re-run."
+    $global:LASTEXITCODE = 1
     return
 }
 Set-Location $repoRoot
+
+# Rename stale outputs from a previous run aside first: if this
+# run fails, no old plan may be mistaken for a fresh one.
+foreach ($stale in @('data\duplicates-plan.txt', 'data\duplicates-plan.csv', 'data\duplicates-plan.json', 'data\duplicates-scan.json')) {
+    $stalePath = Join-Path $repoRoot $stale
+    if (Test-Path -LiteralPath $stalePath) {
+        Move-Item -LiteralPath $stalePath `
+            -Destination "$stalePath.stale" -Force `
+            -ErrorAction SilentlyContinue
+    }
+}
 
 # Dot-source at top level (scope-safe; see collect-results.ps1).
 . (Join-Path $repoRoot 'lib\Duplicates.ps1')
@@ -50,6 +62,7 @@ foreach ($cmd in @('Get-WTDuplicateScan', 'Get-WTDuplicatePlan',
                    'Undo-WTStoragePlan')) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
         Write-Host "Missing command $cmd -- update with 'git pull' and re-run." -ForegroundColor Red
+        $global:LASTEXITCODE = 1
         return
     }
 }
@@ -91,3 +104,4 @@ Write-Host '  $planResult = Get-WTDuplicatePlan -Scan $scan'
 Write-Host "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots 'D:\Downloads' -AllowedDestinationRoots 'D:\WinTune-Quarantine' -AllowOrganisedSources          # dry-run"
 Write-Host "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots 'D:\Downloads' -AllowedDestinationRoots 'D:\WinTune-Quarantine' -AllowOrganisedSources -Apply   # journal + move"
 Write-Host "  Undo-WTStoragePlan -JournalPath '<path printed by apply>'"
+$global:LASTEXITCODE = 0

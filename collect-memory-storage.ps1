@@ -35,6 +35,7 @@ foreach ($module in @('lib\Memory.ps1', 'lib\Storage.ps1', 'lib\Processes.ps1'))
         Write-Host "Put collect-memory-storage.ps1 inside the WinTune folder"
         Write-Host "(next to the lib folder), update with 'git pull' or a fresh"
         Write-Host "ZIP download, and run it again."
+        $global:LASTEXITCODE = 1
         return
     }
 }
@@ -55,17 +56,23 @@ function Invoke-WTPython {
     param([string[]]$PyCallArgs)
     if (-not $script:PyExe) {
         Write-Host "Python not found. Install it from python.org (tick 'Add python.exe to PATH'), then re-run."
+        $script:CollectorFailed = $true
         return
     }
     & $script:PyExe @($script:PyArgs + @('-u') + $PyCallArgs)
+    if ($LASTEXITCODE -ne 0) { $script:CollectorFailed = $true }
 }
 
+$script:CollectorFailed = $false
 function Invoke-Step {
     param([string]$Title, [scriptblock]$Body)
     Write-Host ""
     Write-Host "===== $Title =====" -ForegroundColor Cyan
     try { & $Body }
-    catch { Write-Host "STEP FAILED: $($_.Exception.Message)" -ForegroundColor Yellow }
+    catch {
+        Write-Host "STEP FAILED: $($_.Exception.Message)" -ForegroundColor Yellow
+        $script:CollectorFailed = $true
+    }
 }
 
 # Run one Python analysis command and make sure its output lands in
@@ -80,10 +87,12 @@ function Invoke-WTPythonAnalysis {
         Write-Host "Input file missing ($InputPath), so there is nothing to analyse yet."
         Write-Host "That usually means the audit/scan step above failed -- send"
         Write-Host "memory-storage-results.txt back, it shows what happened."
+        $script:CollectorFailed = $true
         return
     }
     if (-not $script:PyExe) {
         Write-Host "Python not found, so the analysis cannot run. Install it from python.org (tick 'Add python.exe to PATH'), then re-run."
+        $script:CollectorFailed = $true
         return
     }
     $analysisOut = & $script:PyExe @($script:PyArgs + @('-u') + $AnalysisArgs) 2>&1
@@ -93,11 +102,33 @@ function Invoke-WTPythonAnalysis {
     }
     if ($analysisExit -ne 0) {
         Write-Host "Analysis exited with code $analysisExit -- send memory-storage-results.txt back, the output above shows why." -ForegroundColor Yellow
+        $script:CollectorFailed = $true
     }
 }
 
 $resultsPath = Join-Path $root 'memory-storage-results.txt'
-try { Start-Transcript -Path $resultsPath -Force | Out-Null } catch { }
+# Rename stale JSON outputs aside first: a failed audit/scan/census must
+# not leave last run's file to be analysed or embedded as fresh.
+foreach ($stale in @('data\memory-audit.json',
+                     'data\storage-scan.json',
+                     'data\process-census.json')) {
+    $stalePath = Join-Path $root $stale
+    if (Test-Path -LiteralPath $stalePath) {
+        Move-Item -LiteralPath $stalePath `
+            -Destination "$stalePath.stale" -Force `
+            -ErrorAction SilentlyContinue
+    }
+}
+# Transcript ownership: only stop a transcript WE started.
+$script:TranscriptStarted = $false
+try {
+    Start-Transcript -Path $resultsPath -Force -ErrorAction Stop |
+        Out-Null
+    $script:TranscriptStarted = $true
+} catch {
+    Write-Host 'Note: could not start a transcript (one may already be running); memory-storage-results.txt may not be updated.'
+    $script:CollectorFailed = $true
+}
 
 Write-Host "WinTune memory + storage + processes check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
@@ -130,7 +161,11 @@ if ($missingFunctions.Count -gt 0) {
     Write-Host "folder (next to the lib folder), update with 'git pull' or a"
     Write-Host "fresh ZIP download, then run it again."
     Write-Host "Send memory-storage-results.txt back either way -- it shows what happened."
-    try { Stop-Transcript | Out-Null } catch { }
+    if ($script:TranscriptStarted) {
+        try { Stop-Transcript | Out-Null } catch { }
+        $script:TranscriptStarted = $false
+    }
+    $global:LASTEXITCODE = 1
     return
 }
 Write-Host "Modules loaded OK (verified: $($requiredFunctions -join ', '))."
@@ -145,11 +180,10 @@ try {
         if ($null -ne $audit) {
             $audit | ConvertTo-Json -Depth 10 | Set-Content -Path $auditPath -Encoding UTF8
             Write-Host "Audit JSON saved to data\memory-audit.json"
-        } elseif (Test-Path $auditPath) {
-            Write-Host "Audit JSON saved to data\memory-audit.json"
         } else {
             Write-Host "The memory audit returned nothing to save -- the Python" -ForegroundColor Yellow
             Write-Host "analysis below will be skipped. Send the results file back." -ForegroundColor Yellow
+            $script:CollectorFailed = $true
         }
     }
 
@@ -161,11 +195,10 @@ try {
         if ($null -ne $scan) {
             $scan | ConvertTo-Json -Depth 10 | Set-Content -Path $scanPath -Encoding UTF8
             Write-Host "Scan JSON saved to data\storage-scan.json"
-        } elseif (Test-Path $scanPath) {
-            Write-Host "Scan JSON saved to data\storage-scan.json"
         } else {
             Write-Host "The storage scan returned nothing to save -- the Python" -ForegroundColor Yellow
             Write-Host "analysis below will be skipped. Send the results file back." -ForegroundColor Yellow
+            $script:CollectorFailed = $true
         }
     }
 
@@ -177,11 +210,10 @@ try {
         if ($null -ne $census) {
             $census | ConvertTo-Json -Depth 10 | Set-Content -Path $censusPath -Encoding UTF8
             Write-Host "Census JSON saved to data\process-census.json"
-        } elseif (Test-Path $censusPath) {
-            Write-Host "Census JSON saved to data\process-census.json"
         } else {
             Write-Host "The process census returned nothing to save -- the Python" -ForegroundColor Yellow
             Write-Host "analysis below will be skipped. Send the results file back." -ForegroundColor Yellow
+            $script:CollectorFailed = $true
         }
     }
 
@@ -217,5 +249,9 @@ try {
     Write-Host "read it through, and only then send it back for assessment." -ForegroundColor Yellow
 }
 finally {
-    try { Stop-Transcript | Out-Null } catch { }
+    if ($script:TranscriptStarted) {
+        try { Stop-Transcript | Out-Null } catch { }
+        $script:TranscriptStarted = $false
+    }
 }
+$global:LASTEXITCODE = if ($script:CollectorFailed) { 1 } else { 0 }

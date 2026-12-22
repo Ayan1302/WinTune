@@ -173,9 +173,10 @@ function Get-WTMergePlan {
         if (-not $leaf -or $leaf -match '^[A-Za-z]:$') {
             & $addRefusal 'drive_root' `
                 "Source '$src' is a drive root or empty."
-        } elseif (Test-WTPathInSystemOrAppFolder "$src\.") {
+        } elseif ((Test-WTPathInSystemOrAppFolder "$src\.") -or
+                (Test-WTProtectedUserPath $src)) {
             & $addRefusal 'source_protected' `
-                "Source is (or is inside) a system/app/game folder: $src"
+                "Source is (or is inside) a system/app/game folder, AppData/.ssh, the profile root, or a known-folder root: $src"
         }
         if (-not (Test-Path -LiteralPath $src -PathType Container)) {
             & $addRefusal 'source_missing' `
@@ -195,9 +196,15 @@ function Get-WTMergePlan {
     if (-not $destLeaf -or $destLeaf -match '^[A-Za-z]:$') {
         & $addRefusal 'drive_root' `
             "Destination '$Destination' is a drive root or empty."
-    } elseif (Test-WTPathInSystemOrAppFolder "$dest\.") {
+    } elseif ((Test-WTPathInSystemOrAppFolder "$dest\.") -or
+            (Test-WTProtectedUserPath $dest)) {
         & $addRefusal 'destination_protected' `
-            "Destination is (or is inside) a system/app/game folder: $dest"
+            "Destination is (or is inside) a system/app/game folder, AppData/.ssh, the profile root, or a known-folder root: $dest"
+    }
+    if ((Test-Path -LiteralPath $dest) -and
+            -not (Test-Path -LiteralPath $dest -PathType Container)) {
+        & $addRefusal 'destination_protected' `
+            "Destination exists and is not a folder: $dest"
     }
     foreach ($src in $srcs) {
         if ($dest.ToLowerInvariant() -eq $src.ToLowerInvariant()) {
@@ -270,7 +277,16 @@ function Get-WTMergePlan {
         [void]$sizeGroups[$key].Add($Item)
     }
     foreach ($file in @($destWalk.files)) {
-        if ($file.is_container) { continue }
+        if ($file.is_container) {
+            # A junction/link directory at the destination occupies
+            # its relative path exactly like a folder does.
+            $destIndex[$file.rel.ToLowerInvariant()] = [pscustomobject]@{
+                rel = $file.rel; path = $file.path
+                size = [long]0; hash = $null
+                origin = 'destination-directory'
+            }
+            continue
+        }
         $item = [pscustomobject]@{
             rel = $file.rel; path = $file.path
             size = [long]$file.length; hash = $null
@@ -325,6 +341,22 @@ function Get-WTMergePlan {
 
     $taken = @{}
     foreach ($key in @($destIndex.Keys)) { $taken[$key] = $true }
+    # Existing destination DIRECTORIES (and junction dirs, indexed
+    # above) occupy their relative paths: an incoming file with
+    # that rel must be renamed, never moved onto/into the folder.
+    foreach ($dirRel in @($destWalk.dirs)) {
+        $taken[$dirRel.ToLowerInvariant()] = $true
+    }
+    # An incoming directory whose rel is an existing destination
+    # FILE cannot be created; refuse the plan rather than failing
+    # half-way through the apply.
+    foreach ($dir in @($directories)) {
+        $dirKey = ([string]$dir.rel).ToLowerInvariant()
+        if ($destIndex.ContainsKey($dirKey)) {
+            & $addRefusal 'destination_protected' `
+                "Destination already has a file or junction where a merged folder must go: $(Join-Path $dest ([string]$dir.rel))"
+        }
+    }
     $asideTaken = @{}
     $canonical = @{}
     foreach ($item in @($destIndex.Values)) {
@@ -367,9 +399,10 @@ function Get-WTMergePlan {
             $srcLeaf = @($item.source -split '\\' |
                 Where-Object { $_ })[-1]
             $asideRel = "merge-$DateStamp\$srcLeaf\$($item.rel)"
-            if ($asideTaken.ContainsKey(
-                    $asideRel.ToLowerInvariant()) -or
+            while ($asideTaken.ContainsKey(
+                        $asideRel.ToLowerInvariant()) -or
                     (Test-Path -LiteralPath (Join-Path $qRoot $asideRel))) {
+                $asideTaken[$asideRel.ToLowerInvariant()] = $true
                 $asideRel = Get-WTMergeRenamedRel -Rel $asideRel `
                     -Taken $asideTaken
             }
@@ -452,8 +485,7 @@ function Get-WTMergePlan {
 function Write-WTMergeJournal {
     param([Parameter(Mandatory)]$Journal,
           [Parameter(Mandatory)][string]$Path)
-    $Journal | ConvertTo-Json -Depth 8 |
-        Set-Content -LiteralPath $Path -Encoding UTF8
+    Write-WTAtomicJson -Object $Journal -Path $Path -Depth 8 | Out-Null
 }
 
 function Invoke-WTMergePlan {
@@ -553,8 +585,8 @@ function Invoke-WTMergePlan {
         New-Item -ItemType Directory -Path $JournalDir -Force |
             Out-Null
     }
-    $journalPath = Join-Path $JournalDir `
-        ("merge-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $journalPath = Get-WTUniqueJournalPath -Directory $JournalDir `
+        -Prefix 'merge'
     $journalEntries = @($entries | ForEach-Object {
         [pscustomobject][ordered]@{
             action = [string]$_.action
@@ -583,6 +615,35 @@ function Invoke-WTMergePlan {
         created_directories = @($createdDirs)
         removed_directories = @()
     }
+    # Record exactly which destination/quarantine directories do
+    # not exist yet, so Undo removes ONLY folders this merge
+    # created (never a pre-existing destination subfolder that
+    # merely happens to be empty after undo).
+    $createdDestDirs = [System.Collections.ArrayList]@()
+    foreach ($entry in @($journalEntries |
+            Where-Object { $_.action -in @('move', 'duplicate') })) {
+        $cursor = Split-Path ([string]$entry.to) -Parent
+        $stopAt = if ($entry.action -eq 'duplicate' -and
+                $entry.quarantine_root) {
+            [string]$entry.quarantine_root
+        } else { [string]$Plan.destination }
+        while ($cursor -and
+                ((Test-WTPathUnderRoot $cursor $stopAt) -or
+                 $cursor.ToLowerInvariant() -eq
+                    $stopAt.ToLowerInvariant())) {
+            if (-not (Test-Path -LiteralPath $cursor) -and
+                    $createdDestDirs -notcontains $cursor) {
+                [void]$createdDestDirs.Add($cursor)
+            }
+            if ($cursor.ToLowerInvariant() -eq
+                    $stopAt.ToLowerInvariant()) { break }
+            $cursor = Split-Path $cursor -Parent
+        }
+    }
+    $journal | Add-Member -NotePropertyName `
+        created_destination_directories `
+        -NotePropertyValue @($createdDestDirs) `
+        -Force
     # Journal FIRST, before anything moves.
     Write-WTMergeJournal -Journal $journal -Path $journalPath
     $done = 0
@@ -594,6 +655,32 @@ function Invoke-WTMergePlan {
             if (-not (Test-Path -LiteralPath $parent)) {
                 New-Item -ItemType Directory -Path $parent -Force |
                     Out-Null
+            }
+            # Pre-move leaf check, immediately before moving: the
+            # plan may be stale. Source must still be a plain file
+            # (not swapped for a folder/junction), destination must
+            # still be absent (Move-Item onto an existing folder
+            # would drop the file INSIDE it), and the parent must
+            # be a real folder, not a file or junction.
+            $srcItem = Get-Item -LiteralPath $entry.from -Force `
+                -ErrorAction Stop
+            if ($srcItem.PSIsContainer -or
+                    ($srcItem.Attributes -band
+                        [System.IO.FileAttributes]::ReparsePoint)) {
+                throw "Merge source is no longer a plain file: $($entry.from) -- stopped, journal kept."
+            }
+            if ([long]$srcItem.Length -ne [long]$entry.size) {
+                throw "Merge source changed size since preview: $($entry.from) -- stopped, journal kept. Preview again."
+            }
+            $parentItem = Get-Item -LiteralPath $parent -Force `
+                -ErrorAction Stop
+            if (-not $parentItem.PSIsContainer -or
+                    ($parentItem.Attributes -band
+                        [System.IO.FileAttributes]::ReparsePoint)) {
+                throw "Merge destination parent is not a plain folder: $parent -- stopped, journal kept."
+            }
+            if (Test-Path -LiteralPath $entry.to) {
+                throw "Merge target appeared since preview: $($entry.to) -- WinTune never overwrites. Stopped, journal kept."
             }
             Move-Item -LiteralPath $entry.from `
                 -Destination $entry.to -ErrorAction Stop
@@ -656,7 +743,7 @@ function Invoke-WTMergePlan {
         $skips.Count, $removed.Count) -ForegroundColor Green
     Write-Host "Journal: $journalPath"
     Write-Host 'Undo everything with:'
-    Write-Host "  Undo-WTMergeFolders -JournalPath '$journalPath'"
+    Write-Host "  Undo-WTMergeFolders -JournalPath $(ConvertTo-WTQuotedArgument $journalPath)"
     return [pscustomobject]@{
         dry_run = $false; plan = $Plan
         journal_path = $journalPath; count = $moves.Count
@@ -708,8 +795,8 @@ function Undo-WTMergeFolders {
     if (-not (Test-Path -LiteralPath $JournalPath)) {
         throw (Get-WTUndoRecoveryMessage -JournalPath $JournalPath)
     }
-    $journal = Get-Content -LiteralPath $JournalPath -Raw |
-        ConvertFrom-Json
+    $journal = Get-Content -LiteralPath $JournalPath -Raw `
+        -Encoding UTF8 | ConvertFrom-Json
     if ($journal.kind -ne 'folder-merge') {
         throw "Not a folder-merge journal: $JournalPath"
     }
@@ -789,23 +876,18 @@ function Undo-WTMergeFolders {
             }
         }
     } finally { Stop-WTSleepGuard }
-    # Clean up only folders WinTune created and only when empty:
-    # merged subfolders, quarantine merge folder, destination
-    # ancestors created by the merge.
+    # Clean up ONLY folders this merge created (recorded in the
+    # journal before anything moved) and only when still empty and
+    # not a junction. Pre-existing destination/quarantine folders
+    # are never removed, even if undo left them empty. Journals
+    # from older versions lack created_destination_directories:
+    # for those, only the recorded destination ancestors are
+    # candidates -- when in doubt, leave the folder.
     $cleanup = [System.Collections.ArrayList]@()
-    foreach ($dir in @($journal.directories)) {
-        [void]$cleanup.Add((Join-Path ([string]$journal.destination) `
-            ([string]$dir.rel)))
-    }
-    foreach ($entry in $movable) {
-        if ($entry.action -eq 'duplicate' -and $entry.to) {
-            $cursor = Split-Path ([string]$entry.to) -Parent
-            while ($cursor -and $entry.quarantine_root -and
-                    (Test-WTPathUnderRoot $cursor `
-                        ([string]$entry.quarantine_root))) {
-                [void]$cleanup.Add($cursor)
-                $cursor = Split-Path $cursor -Parent
-            }
+    if ($journal.PSObject.Properties[
+            'created_destination_directories']) {
+        foreach ($dir in @($journal.created_destination_directories)) {
+            [void]$cleanup.Add([string]$dir)
         }
     }
     foreach ($dir in @($journal.created_directories)) {
@@ -813,9 +895,17 @@ function Undo-WTMergeFolders {
     }
     foreach ($dir in @($cleanup | Select-Object -Unique |
             Sort-Object { $_.Length } -Descending)) {
-        if ((Test-Path -LiteralPath $dir -PathType Container) -and
-                @(Get-ChildItem -LiteralPath $dir -Force `
-                    -ErrorAction SilentlyContinue).Count -eq 0) {
+        if (-not (Test-Path -LiteralPath $dir -PathType Container)) {
+            continue
+        }
+        $dirItem = Get-Item -LiteralPath $dir -Force `
+            -ErrorAction SilentlyContinue
+        if (-not $dirItem -or ($dirItem.Attributes -band
+                [System.IO.FileAttributes]::ReparsePoint)) {
+            continue
+        }
+        if (@(Get-ChildItem -LiteralPath $dir -Force `
+                -ErrorAction SilentlyContinue).Count -eq 0) {
             Remove-Item -LiteralPath $dir -Force `
                 -ErrorAction SilentlyContinue
         }

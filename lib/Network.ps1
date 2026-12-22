@@ -22,7 +22,8 @@
 
 # Standalone: auto-load dependencies when they are not already loaded
 # (inside the original WinTune, its own helpers win). See lib/Common.ps1.
-if (-not (Get-Command Get-WTMedian -ErrorAction SilentlyContinue)) {
+if (-not (Get-Command Get-WTMedian -ErrorAction SilentlyContinue) -or
+        -not (Get-Command Write-WTAtomicJson -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Common.ps1')
 }
 
@@ -504,10 +505,28 @@ function Invoke-WTBufferbloatTest {
     }
 }
 
+function Test-WTTracerouteTarget {
+    <# .SYNOPSIS A tracert target must be a plain IP literal or
+       hostname. Option-shaped ('-h', '--help'), whitespace, and
+       shell metacharacters are refused: the value is handed to a
+       native exe, where a leading dash would be parsed as a flag. #>
+    param([AllowEmptyString()][string]$Target)
+    if (-not $Target -or $Target.StartsWith('-')) { return $false }
+    if (Test-WTIPAddressText $Target) { return $true }
+    if ($Target.Length -gt 253) { return $false }
+    return ($Target -match '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$')
+}
+
 function Invoke-WTTraceroute {
     <# .SYNOPSIS Traceroute to an endpoint, parsed + honestly annotated. #>
     param([Parameter(Mandatory)][string]$Target)
-    $raw = tracert -d -w 1000 $Target 2>$null | Out-String
+    if (-not (Test-WTTracerouteTarget $Target)) {
+        throw "Refusing traceroute target '$Target': give a plain IP address or hostname (no options, spaces, or symbols)."
+    }
+    $raw = & tracert.exe -d -w 1000 $Target 2>$null | Out-String
+    if ($LASTEXITCODE -ne 0 -and -not $raw) {
+        throw "tracert to $Target failed (exit $LASTEXITCODE)."
+    }
     $hops = ConvertFrom-WTTracertText $raw
     foreach ($h in $hops) {
         $times = if ($h.Timeout) { '* * * (ICMP filtered/rate-limited; ' +
@@ -606,21 +625,73 @@ function Invoke-WTNetworkApply {
         [string[]]$DnsServers = @('1.1.1.1', '9.9.9.9'),
         [switch]$Apply
     )
-    $audit = Get-WTNetworkAudit
+    if ($Change -eq 'DnsServers') {
+        if (@($DnsServers).Count -lt 1 -or @($DnsServers).Count -gt 4) {
+            throw 'Give 1-4 DNS server IP addresses; nothing changed.'
+        }
+        foreach ($server in @($DnsServers)) {
+            if (-not (Test-WTIPAddressText ([string]$server))) {
+                throw "DNS server '$server' is not a valid IP address; nothing changed."
+            }
+        }
+    }
     $active = Get-NetAdapter | Where-Object Status -eq 'Up' |
               Select-Object -First 1
     if (-not $active) { throw 'No active network adapter found; nothing changed.' }
+    # Before-state is read from THIS adapter only. The audit picks
+    # DNS/profile/NIC from possibly different adapters (first with
+    # a gateway / first profile / first Up), so journalling audit
+    # values against $active could restore another adapter's
+    # settings onto this one.
     $before = switch ($Change) {
-        'DnsServers'            { @{ servers = @($audit.dns.servers)
-                                     interface = $active.Name } }
-        'NetworkProfilePrivate' { @{ profile = $audit.network_profile
-                                     interface = $active.Name } }
-        'NicPowerSavingOff'     { @{ allow_turn_off = $audit.nic.allow_turn_off
-                                     interface = $active.Name } }
+        'DnsServers' {
+            $dnsNow = Get-DnsClientServerAddress `
+                -InterfaceAlias $active.Name -AddressFamily IPv4 `
+                -ErrorAction Stop
+            $servers = @($dnsNow.ServerAddresses |
+                Where-Object { $_ } | ForEach-Object { [string]$_ })
+            # DHCP vs static: a non-empty NameServer in the
+            # interface's Tcpip registry key means static. Undo
+            # must ResetServerAddresses for DHCP, not pin the
+            # DHCP-leased addresses as static forever.
+            $isDhcp = $true
+            try {
+                $guid = [string]$active.InterfaceGuid
+                $key = "HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\$guid"
+                $props = Get-ItemProperty -Path $key `
+                    -ErrorAction SilentlyContinue
+                if ($props -and $props.NameServer -and
+                        ([string]$props.NameServer).Trim()) {
+                    $isDhcp = $false
+                }
+            } catch { }
+            @{ servers = $servers; dhcp = $isDhcp
+               interface = $active.Name }
+        }
+        'NetworkProfilePrivate' {
+            $profileNow = Get-NetConnectionProfile `
+                -InterfaceAlias $active.Name -ErrorAction Stop |
+                Select-Object -First 1
+            if (-not $profileNow) {
+                throw "No connection profile on $($active.Name); nothing changed."
+            }
+            @{ profile = [string]$profileNow.NetworkCategory
+               interface = $active.Name }
+        }
+        'NicPowerSavingOff' {
+            $pm = Get-NetAdapterPowerManagement -Name $active.Name `
+                -ErrorAction Stop
+            $allow = ConvertTo-WTNicAllowTurnOff `
+                $pm.AllowComputerToTurnOffDevice
+            if ($null -eq $allow) {
+                throw "Adapter $($active.Name) does not report a NIC power-saving state; refusing to guess. Nothing changed."
+            }
+            @{ allow_turn_off = $allow; interface = $active.Name }
+        }
     }
     $plan = switch ($Change) {
-        'DnsServers'            { "Set DNS on $($active.Name) to $($DnsServers -join ', ') (was: $($audit.dns.servers -join ', ')). Affects resolution speed/privacy/filtering only; in-game ping unchanged." }
-        'NetworkProfilePrivate' { "Set $($active.Name) profile Public -> Private. Home network only." }
+        'DnsServers'            { "Set DNS on $($active.Name) to $($DnsServers -join ', ') (was: $(if ($before.dhcp) { 'automatic/DHCP' } else { $before.servers -join ', ' })). Affects resolution speed/privacy/filtering only; in-game ping unchanged." }
+        'NetworkProfilePrivate' { "Set $($active.Name) profile $($before.profile) -> Private. Home network only." }
         'NicPowerSavingOff'     { "Untick 'allow computer to turn off this device' on $($active.Name). WARNING: changing NIC power management can briefly disconnect/reset the adapter -- Wi-Fi may drop and need a moment (or a manual reconnect) before it returns. A/B test it; undo if within noise." }
     }
     if (-not $Apply) {
@@ -633,24 +704,38 @@ function Invoke-WTNetworkApply {
     $journalDir = Join-Path (Get-WTPath 'backups') 'network'
     if (-not (Test-Path $journalDir)) {
         New-Item -ItemType Directory -Path $journalDir -Force | Out-Null }
-    $journalPath = Join-Path $journalDir `
-        ("network-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $journalPath = Get-WTUniqueJournalPath -Directory $journalDir `
+        -Prefix 'network'
     $journal = [ordered]@{
         change = $Change; before = $before; applied = $false
         time = (Get-Date).ToString('o'); plan = $plan
     }
-    $journal | ConvertTo-Json -Depth 5 |
-        Set-Content -Path $journalPath -Encoding UTF8
+    Write-WTAtomicJson -Object $journal -Path $journalPath `
+        -Depth 5 | Out-Null
     try {
         switch ($Change) {
             'DnsServers' {
                 Set-DnsClientServerAddress -InterfaceAlias $active.Name `
                     -ServerAddresses $DnsServers -ErrorAction Stop
+                $dnsCheck = @((Get-DnsClientServerAddress `
+                    -InterfaceAlias $active.Name -AddressFamily IPv4 `
+                    -ErrorAction Stop).ServerAddresses)
+                foreach ($server in @($DnsServers)) {
+                    if ($dnsCheck -notcontains $server) {
+                        throw "DNS on $($active.Name) did not verify: $server not in re-read list ($($dnsCheck -join ', '))."
+                    }
+                }
                 Clear-DnsClientCache -ErrorAction SilentlyContinue
             }
             'NetworkProfilePrivate' {
                 Set-NetConnectionProfile -InterfaceAlias $active.Name `
                     -NetworkCategory Private -ErrorAction Stop
+                $profileCheck = [string](Get-NetConnectionProfile `
+                    -InterfaceAlias $active.Name -ErrorAction Stop |
+                    Select-Object -First 1).NetworkCategory
+                if ($profileCheck -ne 'Private') {
+                    throw "Network profile on $($active.Name) did not verify (re-read $profileCheck)."
+                }
             }
             'NicPowerSavingOff' {
                 # Enum Enabled/Disabled, not Boolean (v1.0.3 cast error);
@@ -659,8 +744,8 @@ function Invoke-WTNetworkApply {
             }
         }
         $journal.applied = $true
-        $journal | ConvertTo-Json -Depth 5 |
-            Set-Content -Path $journalPath -Encoding UTF8
+        Write-WTAtomicJson -Object $journal -Path $journalPath `
+            -Depth 5 | Out-Null
         Write-Host "Applied. Journal: $journalPath"
         if ($Change -eq 'NicPowerSavingOff') {
             # The setting change verified above, but the adapter may
@@ -673,7 +758,7 @@ function Invoke-WTNetworkApply {
             }
         }
         Write-Host 'Verify with probes, A/B the change, undo if within noise:'
-        Write-Host "  Undo-WTNetworkApply -JournalPath '$journalPath'"
+        Write-Host "  Undo-WTNetworkApply -JournalPath $(ConvertTo-WTQuotedArgument $journalPath)"
     } catch {
         Write-Host "FAILED mid-apply: $($_.Exception.Message)"
         Write-Host "Journal (before-state) is safe at $journalPath; undo from it."
@@ -693,7 +778,8 @@ function Undo-WTNetworkApply {
         throw "Journal not found: $JournalPath -- nothing restored. Pass the exact path printed by Invoke-WTNetworkApply -Apply (in backups\network\)."
     }
     try {
-        $journal = Get-Content -LiteralPath $JournalPath -Raw -ErrorAction Stop |
+        $journal = Get-Content -LiteralPath $JournalPath -Raw `
+            -Encoding UTF8 -ErrorAction Stop |
             ConvertFrom-Json -ErrorAction Stop
     } catch {
         throw "Journal at $JournalPath could not be read/parsed ($($_.Exception.Message)) -- nothing restored."
@@ -709,9 +795,30 @@ function Undo-WTNetworkApply {
         return
     }
     $iface = $journal.before.interface
+    if ($journal.change -eq 'DnsServers' -and
+            -not ($journal.before.PSObject.Properties['dhcp'] -and
+                  $journal.before.dhcp -eq $true)) {
+        foreach ($server in @($journal.before.servers)) {
+            if ($server -and
+                    -not (Test-WTIPAddressText ([string]$server))) {
+                throw "Journal DNS server '$server' is not a valid IP address -- nothing restored."
+            }
+        }
+    }
+    if ($journal.change -eq 'NetworkProfilePrivate' -and
+            [string]$journal.before.profile -notin
+                @('Private', 'Public', 'DomainAuthenticated')) {
+        throw "Journal network profile '$($journal.before.profile)' is not recognised -- nothing restored."
+    }
     switch ($journal.change) {
         'DnsServers' {
-            if (@($journal.before.servers).Count -and
+            if ($journal.before.PSObject.Properties['dhcp'] -and
+                    $journal.before.dhcp -eq $true) {
+                # Was DHCP-assigned: reset to automatic instead of
+                # pinning the old leased addresses as static.
+                Set-DnsClientServerAddress -InterfaceAlias $iface `
+                    -ResetServerAddresses -ErrorAction Stop
+            } elseif (@($journal.before.servers).Count -and
                 $journal.before.servers[0]) {
                 Set-DnsClientServerAddress -InterfaceAlias $iface `
                     -ServerAddresses @($journal.before.servers) -ErrorAction Stop

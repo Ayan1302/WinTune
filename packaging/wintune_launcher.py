@@ -49,6 +49,7 @@ from __future__ import annotations
 import argparse
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -189,6 +190,56 @@ def missing_payload(root: Path) -> list[str]:
     return [rel for rel in PAYLOAD_FILES if not (root / rel).is_file()]
 
 
+def powershell_exe(environ: dict | None = None) -> str:
+    """Absolute path to Windows PowerShell -- never a PATH lookup.
+
+    A bare ``powershell.exe`` resolves through PATH / the current
+    directory, so a planted powershell.exe beside WinTune.exe or
+    in the results folder would run with WinTune's arguments.
+    ``%SystemRoot%`` is set by Windows itself; validate its shape
+    and fall back to the standard location.
+    """
+    env = os.environ if environ is None else environ
+    root = ""
+    for key in ("SystemRoot", "SYSTEMROOT", "WINDIR", "windir"):
+        if env.get(key):
+            root = str(env[key]).strip()
+            break
+    if not re.fullmatch(r"[A-Za-z]:[\\/][^\\/][^\"<>|?*\x00-\x1f]*",
+                        root) \
+            or ".." in re.split(r"[\\/]", root):
+        root = r"C:\Windows"
+    return (root.rstrip("\\/")
+            + r"\System32\WindowsPowerShell\v1.0\powershell.exe")
+
+
+# FILE_ATTRIBUTE_REPARSE_POINT: symlinks, junctions, mount points
+# and cloud placeholders all carry it on Windows.
+_REPARSE_POINT_ATTR = 0x400
+
+
+def _is_link_or_reparse(path: Path) -> bool:
+    """Symlink / junction / reparse point at exactly ``path``."""
+    try:
+        if os.path.islink(path):
+            return True
+        attrs = getattr(os.lstat(path), "st_file_attributes", 0)
+    except OSError:
+        return False
+    return bool(attrs & _REPARSE_POINT_ATTR)
+
+
+def _existing_components(base: Path, rel: str) -> list[Path]:
+    """``base`` plus each existing component of ``base/rel``."""
+    parts = [base]
+    current = base
+    for segment in Path(rel).parts:
+        current = current / segment
+        if os.path.lexists(current):
+            parts.append(current)
+    return parts
+
+
 def stage_payload(root: Path, work: Path) -> list[Path]:
     """Copy the bundled collectors/lib/dashboard into ``work``.
 
@@ -196,18 +247,98 @@ def stage_payload(root: Path, work: Path) -> list[Path]:
     bundled version, so an old folder can't mix versions); nothing
     else in ``work`` is touched and nothing is ever deleted.
     Returns the paths written.
+
+    Symlink/junction/reparse refusal + resolved containment,
+    checked for the WHOLE payload before anything is written: a
+    pre-planted ``WinTune-results\\lib`` junction, a
+    ``dashboard.html`` symlink to a file elsewhere, or a bundle
+    file that is itself a link out of the bundle must not turn
+    staging (or the collectors/bridge that later run from the
+    staged tree) into a write/execute outside ``work``.
     """
+    root = Path(root)
+    work = Path(work)
     missing = missing_payload(root)
     if missing:
         raise FileNotFoundError(
             "WinTune bundle is incomplete; missing: " + ", ".join(missing))
-    written: list[Path] = []
+    if os.path.lexists(work) and _is_link_or_reparse(work):
+        raise PermissionError(
+            f"Refusing to stage WinTune files into {work}: it is "
+            "a link/junction to somewhere else. Move WinTune.exe "
+            "to a normal folder you own and run it again. "
+            "Nothing was written.")
+    if os.path.lexists(work) and not work.is_dir():
+        raise PermissionError(
+            f"Refusing to stage WinTune files into {work}: a "
+            "file with that name is in the way. Nothing was "
+            "written.")
+    root_resolved = root.resolve()
+    work_resolved = work.resolve()
+    plan: list[tuple[Path, Path, bool]] = []
     for rel in PAYLOAD_FILES:
         src = root / rel
         dst = work / rel
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        if dst.exists() and src.resolve() == dst.resolve():
+        for component in _existing_components(root, rel)[1:]:
+            if _is_link_or_reparse(component):
+                raise PermissionError(
+                    f"Refusing to stage {rel}: the bundled copy "
+                    "is a link/junction, so the bundle cannot be "
+                    "trusted. Re-download WinTune. "
+                    "Nothing was written.")
+        try:
+            src.resolve().relative_to(root_resolved)
+        except (OSError, ValueError):
+            raise PermissionError(
+                f"Refusing to stage {rel}: it resolves outside "
+                "the WinTune bundle. Re-download WinTune. "
+                "Nothing was written.")
+        for component in _existing_components(work, rel)[1:]:
+            if component != dst and not component.is_dir():
+                raise PermissionError(
+                    f"Refusing to write {rel} in {work}: "
+                    f"{component.name} is a file where a folder "
+                    "is needed. Nothing was written.")
+            if _is_link_or_reparse(component):
+                raise PermissionError(
+                    f"Refusing to write {rel} in {work}: part of "
+                    "that path is a link/junction to somewhere "
+                    "else, so staging could overwrite files "
+                    "outside the results folder. Remove the link "
+                    "or move WinTune.exe to a normal folder you "
+                    "own, then run it again. Nothing was written.")
+        if dst.exists() and not dst.is_file():
+            raise PermissionError(
+                f"Refusing to write {rel} in {work}: a folder "
+                "with that name is in the way. Nothing was "
+                "written.")
+        same_file = dst.exists() and src.resolve() == dst.resolve()
+        if not same_file:
+            try:
+                dst.resolve().relative_to(work_resolved)
+            except (OSError, ValueError):
+                raise PermissionError(
+                    f"Refusing to write {rel}: it resolves "
+                    f"outside {work}. Nothing was written.")
+        plan.append((src, dst, same_file))
+    written: list[Path] = []
+    work.mkdir(parents=True, exist_ok=True)
+    for src, dst, same_file in plan:
+        if same_file:
             continue  # running from source in the repo root
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        # Re-check containment after creating parents: the tree
+        # we validated is the tree we write into.
+        try:
+            dst.parent.resolve().relative_to(work_resolved)
+        except (OSError, ValueError):
+            raise PermissionError(
+                f"Refusing to write {dst.name}: its folder "
+                f"resolves outside {work}.")
+        if _is_link_or_reparse(dst):
+            raise PermissionError(
+                f"Refusing to write {dst.name}: it became a "
+                "link/junction while staging.")
         shutil.copy2(src, dst)
         written.append(dst)
     return written
@@ -220,7 +351,7 @@ def collector_command(script: Path, extra_args: tuple[str, ...] = (),
     ``-ExecutionPolicy Bypass`` applies to this one process only; it
     does not change the machine's policy. No admin elevation for collectors, ever.
     """
-    cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+    cmd = [powershell_exe(), "-NoProfile", "-ExecutionPolicy", "Bypass",
            "-File", str(script)]
     cmd.extend(extra_args)
     if skip_bufferbloat and script.name == "collect-results.ps1":
@@ -253,7 +384,13 @@ def dispatch_python_shim(argv: list[str]) -> int | None:
     Anything else (e.g. ``-m unittest``) is refused loudly rather
     than silently pretending to be a general Python interpreter.
     """
-    args = [a for a in argv if a != "-u"]
+    # Only LEADING -u flags are the interpreter's (collectors call
+    # ``python -u -m wintune_next ...``). A -u later in argv is a
+    # CLI argument and must reach the CLI untouched, not be
+    # silently stripped from wherever it appears.
+    args = list(argv)
+    while args and args[0] == "-u":
+        args.pop(0)
     if not args:
         return None
     if args == ["--version"]:
@@ -265,9 +402,17 @@ def dispatch_python_shim(argv: list[str]) -> int | None:
     if args[:2] == ["-m", "wintune_next"]:
         from wintune_next.cli import main as cli_main
         try:
-            return int(cli_main(args[2:]) or 0)
+            result = cli_main(args[2:])
         except SystemExit as exc:  # argparse --version / --help
-            return int(exc.code or 0)
+            result = exc.code
+        # SystemExit may carry a message string (Python prints it
+        # to stderr and exits 1); int("...") would crash the shim.
+        if result is None:
+            return 0
+        if isinstance(result, int):
+            return result
+        print(str(result), file=sys.stderr)
+        return 1
     if args[0] == "-m":
         print(f"WinTune.exe bundles only the wintune_next analytics "
               f"core; it cannot run 'python -m {args[1] if len(args) > 1 else ''}'. "
@@ -295,17 +440,38 @@ def top_ranked_fix(results_txt: Path) -> str | None:
     return None
 
 
-def build_dashboard(work: Path) -> Path | None:
-    """Build WinTune-Results.html in ``work``; None if nothing to embed."""
+def build_dashboard(work: Path,
+                    fresh_since: float | None = None) -> Path | None:
+    """Build WinTune-Results.html in ``work``; None if nothing to embed.
+
+    ``fresh_since`` (epoch seconds, when this run's collectors
+    started): only result files modified at/after then (5 s clock
+    tolerance, matching run_checks) are embedded. Without it a
+    failed collector would silently present LAST run's results
+    as today's -- stale grades, stale fixes, a dashboard that
+    looks current and is not. The launcher always passes it;
+    the default keeps the plain embed-what-exists behaviour for
+    callers rebuilding from a known-good folder.
+    """
     from wintune_next.results_dashboard import (build_results_dashboard,
                                                 collect_embedded_files)
-    files = collect_embedded_files([work / rel for rel in RESULT_FILES])
+    candidates = []
+    for rel in RESULT_FILES:
+        path = work / rel
+        if fresh_since is not None:
+            try:
+                if path.stat().st_mtime < fresh_since - 5:
+                    continue  # stale: not from this run
+            except OSError:
+                continue
+        candidates.append(path)
+    files = collect_embedded_files(candidates)
     if not files:
         return None
     from wintune_next.history import embedded_history
     html = build_results_dashboard(
-        (work / "dashboard.html").read_text(encoding="utf-8"), files,
-        history=embedded_history(work))
+        (work / "dashboard.html").read_text(encoding="utf-8-sig"), files,
+        history=embedded_history(work), source="exe")
     out = work / "WinTune-Results.html"
     out.write_text(html, encoding="utf-8")
     return out
@@ -313,7 +479,7 @@ def build_dashboard(work: Path) -> Path | None:
 
 def actions_command(work: Path) -> list[str]:
     """PowerShell invocation for the optional actions menu."""
-    return ["powershell.exe", "-NoProfile", "-ExecutionPolicy",
+    return [powershell_exe(), "-NoProfile", "-ExecutionPolicy",
             "Bypass", "-File", str(work / "actions.ps1")]
 
 
@@ -332,6 +498,12 @@ def self_test(root: Path | None = None) -> int:
 
     Used by the release workflow right after building WinTune.exe,
     and safe for anyone to run: it only reads bundled files.
+    Beyond file presence it proves the analytics CLI actually
+    imports (a bundle missing a submodule passes a file list but
+    dies on first collector callback) and that dashboard.html
+    still carries the bridge + embedded-data placeholders the
+    launcher/bridge substitute into (without them the dashboard
+    silently loses its buttons / pre-loaded results).
     """
     from wintune_next import __version__
     root = root or resource_root()
@@ -341,9 +513,32 @@ def self_test(root: Path | None = None) -> int:
         for rel in missing:
             print(f"  {rel}")
         return 1
+    try:
+        from wintune_next import cli as _cli
+        if not callable(getattr(_cli, "main", None)):
+            raise ImportError("wintune_next.cli has no main()")
+        from wintune_next.bridge import BRIDGE_PLACEHOLDER
+    except Exception as exc:
+        print("WinTune self-test FAILED; analytics core does not "
+              f"import cleanly: {exc}")
+        return 1
+    try:
+        dashboard = (root / "dashboard.html").read_text(
+            encoding="utf-8")
+    except OSError as exc:
+        print(f"WinTune self-test FAILED; dashboard unreadable: {exc}")
+        return 1
+    for placeholder in (BRIDGE_PLACEHOLDER,
+                        "/*__WINTUNE_EMBEDDED__*/null"):
+        if placeholder not in dashboard:
+            print("WinTune self-test FAILED; dashboard.html is "
+                  f"missing the {placeholder} placeholder, so "
+                  "results/buttons could not be wired in.")
+            return 1
     print(f"WinTune {__version__} self-test OK: "
           f"{len(PAYLOAD_FILES)} bundled files present "
-          f"(collectors, lib, dashboard), analytics core importable.")
+          f"(collectors, lib, dashboard), analytics CLI "
+          f"importable, dashboard placeholders present.")
     return 0
 
 
@@ -478,10 +673,15 @@ def main(argv: list[str] | None = None) -> int:
               "and confirm again to apply it.")
         try:
             from wintune_next.bridge import serve_bridge
+            # Bridge-only is normally the elevated relaunch: the
+            # old session still holds the single-instance lock
+            # while it shuts down, so wait for it to release
+            # instead of racing it and exiting "already running".
             serve_bridge(work, dashboard.read_text(encoding="utf-8"),
                          open_browser=None if args.no_open
                          else webbrowser.open,
-                         relaunch_argv=bridge_relaunch_argv(dashboard))
+                         relaunch_argv=bridge_relaunch_argv(dashboard),
+                         lock_wait_seconds=30.0)
             print("\nDashboard session ended. Nothing else changed.")
             return _finish(0, args.no_pause)
         except OSError as exc:
@@ -495,6 +695,7 @@ def main(argv: list[str] | None = None) -> int:
         run_actions(work)
         return _finish(0, args.no_pause)
 
+    checks_started = time.time()
     failed = run_checks(work, skip_bufferbloat=args.skip_bufferbloat)
 
     # Record this audit into local history (grades + key metrics
@@ -510,12 +711,21 @@ def main(argv: list[str] | None = None) -> int:
     print("\n===== Building your results dashboard =====")
     dashboard = None
     try:
-        dashboard = build_dashboard(work)
+        # Only this run's result files: a failed collector must
+        # not dress up last run's stale results as today's.
+        dashboard = build_dashboard(work,
+                                    fresh_since=checks_started)
     except (OSError, ValueError) as exc:
         print(f"The dashboard could not be built: {exc}")
 
     print("\n===== Your headline result =====")
-    fix = top_ranked_fix(work / "results.txt")
+    results_txt = work / "results.txt"
+    try:
+        results_fresh = results_txt.stat().st_mtime \
+            >= checks_started - 5
+    except OSError:
+        results_fresh = False
+    fix = top_ranked_fix(results_txt) if results_fresh else None
     if fix:
         print(f"Fix this first: {fix}")
     else:

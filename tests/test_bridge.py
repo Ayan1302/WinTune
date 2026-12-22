@@ -142,7 +142,20 @@ class TestAuth(BridgeServerCase):
         self.assertNotIn("Access-Control-Allow-Origin", headers)
 
     def test_dashboard_page_embeds_token_file_does_not(self):
-        status, body, _ = self.request("GET", "/", token=None)
+        # Bare GET / is refused; one-time launch URL exchanges for cookie.
+        status, _, _ = self.request("GET", "/", token=None)
+        self.assertEqual(status, 403)
+        from urllib.parse import urlparse
+        launch = urlparse(self.bridge.launch_url())
+        status, body, headers = self.request(
+            "GET", launch.path + "?" + launch.query, token=None)
+        self.assertIn(status, (200, 302, 303))
+        if status != 200:
+            cookie = headers.get("Set-Cookie", "").split(";")[0]
+            import http.client
+            conn = http.client.HTTPConnection("127.0.0.1", self.bridge.port, timeout=5)
+            conn.request("GET", "/", headers={"Cookie": cookie})
+            resp = conn.getresponse(); body = resp.read().decode(); status = resp.status; conn.close()
         self.assertEqual(status, 200)
         self.assertIn(self.bridge.token, body)
         self.assertNotIn(self.bridge.token, DASHBOARD)

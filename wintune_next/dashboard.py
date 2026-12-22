@@ -105,7 +105,7 @@ def _memory_chart(rows: list[dict]) -> str:
         step = len(total) / 160
         total = [total[int(i * step)] for i in range(160)]
     w, h, left, bottom, top = 920, 200, 44, 168, 14
-    ymax = max(v for _, v in total) * 1.15
+    ymax = max(max(v for _, v in total), 0.1) * 1.15
     scale = (bottom - top) / ymax
     pts = " ".join(
         f"{left + i * (w - left - 12) / (len(total) - 1):.0f},"
@@ -152,7 +152,7 @@ stroke-width:1.6;opacity:.55}.changepoint{stroke:var(--bad);stroke-dasharray:3 3
 .pill{font-size:11px;font-weight:700;padding:1px 8px;border-radius:10px;
 border:1px solid var(--line);color:var(--muted)}
 .verdict{font-size:16px;font-weight:600}
-@media print{body{background:#fff}section{break-inside:avoid}}
+@media print{:root{--bg:#fff;--panel:#fff;--text:#161a20;--muted:#444}body{background:#fff;color:#161a20}section{break-inside:avoid}}
 """
 
 
@@ -163,8 +163,10 @@ def render_dashboard(boots: list[dict], boot_summary: dict,
     tail = boots[-45:]
     cp = boot_summary.get("change_point")
     verdict = (cp["verdict"] if cp else
-               f"Boots are stable: median {boot_summary.get('median_sec')}s "
-               f"over {boot_summary.get('boot_count')} boots.")
+               (f"Boots are stable: median {boot_summary.get('median_sec')}s "
+                f"over {boot_summary.get('boot_count')} boots."
+                if boot_summary.get('median_sec') is not None
+                else "No boot history recorded yet."))
     labels = boot_summary.get("labels", {})
     kpis = [
         (f"{boot_summary.get('recent_median_sec', '-')}s", "median, last 5 boots"),

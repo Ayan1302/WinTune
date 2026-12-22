@@ -47,14 +47,35 @@ Write-Host '  Read-only checks. Nothing will be changed, deleted or uploaded.'
 Write-Host '  This takes a few minutes. You can keep using your PC.'
 Write-Host ''
 
-foreach ($needed in @('collect-results.ps1', 'collect-memory-storage.ps1',
-                      'collect-boot.ps1', 'dashboard.html')) {
-    if (-not (Test-Path (Join-Path $root $needed))) {
+# Full required-file list: every collector, action script and lib
+# module the audit/actions/bridge can reach. Checking only the
+# first few let a partial unzip fail half-way through with a
+# confusing missing-function error instead of this clear message.
+$requiredFiles = @(
+    'dashboard.html', 'actions.ps1', 'bridge-actions.ps1',
+    'commands.ps1',
+    'collect-results.ps1', 'collect-memory-storage.ps1',
+    'collect-boot.ps1', 'collect-app-updates.ps1',
+    'collect-battery.ps1', 'collect-documents.ps1',
+    'collect-drive.ps1', 'collect-duplicates.ps1',
+    'collect-relocate.ps1', 'collect-merge.ps1',
+    'lib\ApplyGate.ps1', 'lib\Boot.ps1', 'lib\Bootstrap.ps1',
+    'lib\Common.ps1', 'lib\Declarative.ps1', 'lib\Duplicates.ps1',
+    'lib\GameMode.ps1', 'lib\Hardening.ps1', 'lib\Journal.ps1',
+    'lib\Maintain.ps1', 'lib\MergeFolders.ps1', 'lib\Memory.ps1',
+    'lib\Network.ps1', 'lib\Next.ps1', 'lib\Processes.ps1',
+    'lib\Relocate.ps1', 'lib\Storage.ps1'
+)
+$missingFiles = @($requiredFiles | Where-Object {
+    -not (Test-Path -LiteralPath (Join-Path $root $_) -PathType Leaf)
+})
+if ($missingFiles.Count) {
+    foreach ($needed in $missingFiles) {
         Write-Host "I can't find $needed next to WinTune.bat." -ForegroundColor Red
-        Write-Host 'Unzip the whole WinTune ZIP first (do not run from inside'
-        Write-Host 'the ZIP), then double-click WinTune.bat in the unzipped folder.'
-        exit 1
     }
+    Write-Host 'Unzip the whole WinTune ZIP first (do not run from inside'
+    Write-Host 'the ZIP), then double-click WinTune.bat in the unzipped folder.'
+    exit 1
 }
 
 if ($Actions) {
@@ -62,15 +83,41 @@ if ($Actions) {
     return
 }
 
-# --- Python: prefer the py launcher, fall back to python on PATH ---
-$pyExe = $null; $pyArgs = @()
+# --- Python: WINTUNE_PYTHON (WinTune.exe answering for itself)
+# first, then the py launcher, then python on PATH. Each candidate
+# is PROBED (must actually run the wintune_next core and report a
+# version) -- a stale py launcher or a Microsoft Store python stub
+# on PATH must not be trusted just for existing. ---
+$pyCandidates = @()
+if ($env:WINTUNE_PYTHON -and
+        (Test-Path -LiteralPath $env:WINTUNE_PYTHON -PathType Leaf)) {
+    $pyCandidates += @{ Exe = $env:WINTUNE_PYTHON; Args = @() }
+}
 if (Get-Command py -ErrorAction SilentlyContinue) {
-    $pyExe = 'py'; $pyArgs = @('-3')
-} elseif (Get-Command python -ErrorAction SilentlyContinue) {
-    $pyExe = 'python'
+    $pyCandidates += @{ Exe = 'py'; Args = @('-3') }
+}
+if (Get-Command python -ErrorAction SilentlyContinue) {
+    $pyCandidates += @{ Exe = 'python'; Args = @() }
+}
+$pyExe = $null; $pyArgs = @(); $wtVersion = $null; $pyVersion = $null
+foreach ($candidate in $pyCandidates) {
+    try {
+        $probeOut = & $candidate.Exe @($candidate.Args +
+            @('-m', 'wintune_next', '--version')) 2>$null
+        if ($LASTEXITCODE -ne 0 -or -not $probeOut) { continue }
+        $pyExe = $candidate.Exe; $pyArgs = @($candidate.Args)
+        $wtVersion = (@($probeOut) | Select-Object -First 1).ToString().Trim()
+        $versionOut = & $pyExe @($pyArgs + @('--version')) 2>&1
+        if ($LASTEXITCODE -eq 0 -and $versionOut) {
+            $pyVersion = (@($versionOut) |
+                Select-Object -First 1).ToString().Trim()
+        }
+        break
+    } catch { continue }
 }
 if (-not $pyExe) {
-    Write-Host 'Python is not installed yet -- WinTune needs it for analysis.' -ForegroundColor Yellow
+    Write-Host 'Python is not installed yet (or the WinTune core could' -ForegroundColor Yellow
+    Write-Host 'not run) -- WinTune needs it for analysis.'
     Write-Host ''
     Write-Host '  1. Go to https://www.python.org/downloads/'
     Write-Host '  2. Download and run the installer.'
@@ -81,8 +128,8 @@ if (-not $pyExe) {
     Write-Host 'choice stays yours.'
     exit 1
 }
-$pyVersion = & $pyExe @($pyArgs + @('--version')) 2>&1
-Write-Host "Found $pyVersion"
+if ($wtVersion) { Write-Host "WinTune version: $wtVersion" }
+if ($pyVersion) { Write-Host "Found $pyVersion" }
 
 # --- Run the collectors, continuing past individual failures ---
 $started = Get-Date
@@ -110,15 +157,18 @@ foreach ($step in $steps) {
     $stepNo++
     Write-Host ''
     Write-Host "===== Step $stepNo of $($steps.Count): $($step.Name) =====" -ForegroundColor Cyan
+    $global:LASTEXITCODE = 0
     try {
         & (Join-Path $root $step.Script) @($step.Args)
     } catch {
         Write-Host "This check hit an error: $($_.Exception.Message)" -ForegroundColor Yellow
+        $global:LASTEXITCODE = 1
     }
+    $stepExit = $LASTEXITCODE
     $outPath = Join-Path $root $step.Output
     $fresh = (Test-Path $outPath) -and
         ((Get-Item $outPath).LastWriteTime -ge $started.AddSeconds(-5))
-    if (-not $fresh) {
+    if (-not $fresh -or $stepExit -ne 0) {
         $failed += $step.Name
         Write-Host "Note: $($step.Name) did not produce fresh results." -ForegroundColor Yellow
         Write-Host 'Continuing with the other checks anyway.'
@@ -128,6 +178,8 @@ foreach ($step in $steps) {
 # --- Build the pre-loaded dashboard and open it ---
 Write-Host ''
 Write-Host '===== Building your results dashboard =====' -ForegroundColor Cyan
+# Fresh files only: a stale result from a previous run must never
+# be embedded as if it were measured just now.
 $resultFiles = @(
     'results.txt', 'memory-storage-results.txt',
     'data\boot-results.txt', 'data\network-analysis.txt',
@@ -136,7 +188,11 @@ $resultFiles = @(
     'data\process-census.json', 'data\network-probes.csv',
     'data\app-updates.json', 'data\battery.json'
 ) | ForEach-Object { Join-Path $root $_ } |
-    Where-Object { Test-Path $_ }
+    Where-Object {
+        (Test-Path -LiteralPath $_ -PathType Leaf) -and
+        ((Get-Item -LiteralPath $_).LastWriteTime -ge
+            $started.AddSeconds(-5))
+    }
 
 $resultsHtml = Join-Path $root 'WinTune-Results.html'
 $makeArgs = @('-m', 'wintune_next', 'make-results',
@@ -151,9 +207,12 @@ Write-Host ''
 Write-Host '===== Your headline result =====' -ForegroundColor Green
 $topFix = $null
 $resultsTxt = Join-Path $root 'results.txt'
-if (Test-Path $resultsTxt) {
+if ((Test-Path -LiteralPath $resultsTxt -PathType Leaf) -and
+        ((Get-Item -LiteralPath $resultsTxt).LastWriteTime -ge
+            $started.AddSeconds(-5))) {
     $inFixes = $false
-    foreach ($line in (Get-Content $resultsTxt)) {
+    foreach ($line in (Get-Content -LiteralPath $resultsTxt `
+            -Encoding UTF8)) {
         if ($line -match 'Ranked fixes:') { $inFixes = $true; continue }
         if ($inFixes -and $line -match '^\s*1\.\s+(.+)$') {
             $topFix = $Matches[1].Trim(); break

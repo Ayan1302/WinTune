@@ -220,3 +220,79 @@ function Get-WTStartupEntries {
 
     @($entries)
 }
+
+function ConvertTo-WTQuotedArgument {
+    # Single-quote a value for a PRINTED PowerShell command the user
+    # may copy/paste: embedded single quotes are doubled, so a path
+    # like C:\Users\O'Brien\... cannot break out of the quotes.
+    param([AllowEmptyString()][string]$Value)
+    return "'" + ($Value -replace "'", "''") + "'"
+}
+
+function Write-WTAtomicJson {
+    # Atomic JSON persist: write a GUID temp file in the SAME
+    # directory, then move it over the destination. A crash/power
+    # loss mid-write leaves the previous journal intact instead of
+    # a torn half-file that undo cannot parse.
+    param(
+        [Parameter(Mandatory)]$Object,
+        [Parameter(Mandatory)][string]$Path,
+        [int]$Depth = 8
+    )
+    $directory = Split-Path $Path -Parent
+    if ($directory -and -not (Test-Path -LiteralPath $directory)) {
+        New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    }
+    $tmp = "$Path.tmp-$([guid]::NewGuid().ToString('N'))"
+    try {
+        $Object | ConvertTo-Json -Depth $Depth |
+            Set-Content -LiteralPath $tmp -Encoding UTF8 -ErrorAction Stop
+        Move-Item -LiteralPath $tmp -Destination $Path -Force `
+            -ErrorAction Stop
+    } catch {
+        if (Test-Path -LiteralPath $tmp) {
+            Remove-Item -LiteralPath $tmp -Force `
+                -ErrorAction SilentlyContinue
+        }
+        throw
+    }
+    $Path
+}
+
+function Get-WTUniqueJournalPath {
+    # Journal filename with timestamp AND a GUID suffix: two applies
+    # in the same millisecond must never overwrite each other's
+    # undo record.
+    param(
+        [Parameter(Mandatory)][string]$Directory,
+        [Parameter(Mandatory)][string]$Prefix
+    )
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
+    $suffix = [guid]::NewGuid().ToString('N').Substring(0, 8)
+    Join-Path $Directory "$Prefix-$stamp-$suffix.json"
+}
+
+function Test-WTIPAddressText {
+    # Strict IP literal check for values handed to DNS cmdlets:
+    # IPAddress.TryParse alone accepts '1' (as 0.0.0.1) and other
+    # shorthand, so IPv4 must be four decimal octets and IPv6 must
+    # contain a colon. Leading-dash/option-shaped text is refused.
+    param([AllowEmptyString()][string]$Value)
+    if (-not $Value -or $Value.StartsWith('-')) { return $false }
+    $parsed = $null
+    if (-not [System.Net.IPAddress]::TryParse($Value, [ref]$parsed)) {
+        return $false
+    }
+    if ($Value.Contains(':')) {
+        return ($parsed.AddressFamily -eq
+            [System.Net.Sockets.AddressFamily]::InterNetworkV6)
+    }
+    $parts = @($Value -split '\.')
+    if ($parts.Count -ne 4) { return $false }
+    foreach ($part in $parts) {
+        if ($part -notmatch '^(0|[1-9][0-9]{0,2})$') { return $false }
+        if ([int]$part -gt 255) { return $false }
+    }
+    return ($parsed.AddressFamily -eq
+        [System.Net.Sockets.AddressFamily]::InterNetwork)
+}

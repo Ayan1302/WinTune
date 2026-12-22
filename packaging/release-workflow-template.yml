@@ -44,6 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -58,6 +60,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: PSScriptAnalyzer
         shell: pwsh
         run: |
@@ -83,6 +87,8 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -101,7 +107,7 @@ jobs:
             Write-Host "::error::Tag $tag does not match __version__ $code in wintune_next/__init__.py. Bump the version first, then re-tag."
             exit 1
           }
-          if (-not (Select-String -Path RELEASE_NOTES.md -SimpleMatch $tag -Quiet)) {
+          if (-not (Select-String -Path RELEASE_NOTES.md -Pattern ('^# WinTune ' + [regex]::Escape($tag) + '\b') -Quiet)) {
             Write-Host "::error::RELEASE_NOTES.md does not mention $tag. Update the release notes first, then re-tag."
             exit 1
           }
@@ -109,6 +115,17 @@ jobs:
       - name: Build and smoke-test WinTune.exe
         shell: pwsh
         run: .\packaging\build-windows.ps1
+      - name: Validate signing configuration (at most one path)
+        shell: pwsh
+        env:
+          HAS_ES: ${{ secrets.ES_USERNAME != '' }}
+          HAS_ES_ALL: ${{ secrets.ES_USERNAME != '' && secrets.ES_PASSWORD != '' && secrets.ES_CREDENTIAL_ID != '' && secrets.ES_TOTP_SECRET != '' }}
+          HAS_AZ: ${{ secrets.AZURE_CLIENT_ID != '' }}
+          HAS_AZ_ALL: ${{ secrets.AZURE_CLIENT_ID != '' && secrets.AZURE_TENANT_ID != '' && secrets.AZURE_SUBSCRIPTION_ID != '' && secrets.AZURE_SIGNING_ENDPOINT != '' && secrets.AZURE_SIGNING_ACCOUNT != '' && secrets.AZURE_CERT_PROFILE != '' }}
+        run: |
+          if ($env:HAS_ES -eq 'true' -and $env:HAS_AZ -eq 'true') { Write-Host '::error::Both signing paths configured; pick one.'; exit 1 }
+          if ($env:HAS_ES -eq 'true' -and $env:HAS_ES_ALL -ne 'true') { Write-Host '::error::Partial SSL.com signing secrets.'; exit 1 }
+          if ($env:HAS_AZ -eq 'true' -and $env:HAS_AZ_ALL -ne 'true') { Write-Host '::error::Partial Azure signing secrets.'; exit 1 }
       - name: Code signing status (unsigned until secrets exist)
         if: ${{ secrets.ES_USERNAME == '' && secrets.AZURE_CLIENT_ID == '' }}
         shell: pwsh
@@ -154,13 +171,15 @@ jobs:
           timestamp-digest: SHA256
       - name: Verify signature (if signed), re-smoke-test, final checksum
         shell: pwsh
+        env:
+          HAS_SIGNING: ${{ secrets.ES_USERNAME != '' || secrets.AZURE_CLIENT_ID != '' }}
         run: |
           $exe = 'dist\WinTune.exe'
           $sig = Get-AuthenticodeSignature $exe
           Write-Host "Signature status: $($sig.Status)"
           if ($sig.Status -eq 'Valid') {
             Write-Host "Signed by: $($sig.SignerCertificate.Subject)"
-          } elseif ('${{ secrets.ES_USERNAME }}' -ne '' -or '${{ secrets.AZURE_CLIENT_ID }}' -ne '') {
+          } elseif ($env:HAS_SIGNING -eq 'true') {
             Write-Host "::error::Signing secrets are set but the signature is not Valid ($($sig.Status)). Refusing to publish a half-signed release."
             exit 1
           } else {
@@ -169,7 +188,7 @@ jobs:
           & $exe --self-test
           if ($LASTEXITCODE -ne 0) { throw 'post-signing self-test failed' }
           $hash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
-          "$hash  WinTune.exe" | Set-Content -Path "$exe.sha256" -Encoding ascii
+          [System.IO.File]::WriteAllText("$exe.sha256", "$hash  WinTune.exe`n")
           Write-Host "Final SHA256 $hash"
       - name: Upload exe for the release job
         uses: actions/upload-artifact@v4
@@ -187,6 +206,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Download WinTune.exe built on Windows
         uses: actions/download-artifact@v4
         with:
@@ -202,6 +223,8 @@ jobs:
           cat "WinTune-${TAG}.zip.sha256"
           ls -l dist/
           cat dist/WinTune.exe.sha256
+          (cd dist && tr -d '\r' < WinTune.exe.sha256 | sha256sum -c -)
+          sha256sum -c "WinTune-${TAG}.zip.sha256"
       - name: Create draft release
         uses: softprops/action-gh-release@v2
         with:

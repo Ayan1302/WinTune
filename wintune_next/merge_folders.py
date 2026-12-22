@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 from pathlib import Path
 
 from .relocate import _managed, _normal, _segments, _under, drive_letter
@@ -95,6 +96,11 @@ CALM_REFUSALS = {
         "so WinTune will not start a copy it cannot finish.",
         "Free up space there yourself, or choose another drive, "
         "then preview again."),
+    "unreadable": (
+        "WinTune could not read part of a folder, so the preview "
+        "would be incomplete.",
+        "Check permissions / close apps locking those files, "
+        "then preview again. Nothing was moved."),
 }
 
 
@@ -248,15 +254,25 @@ def _skip_reason(path: Path, rel: str) -> str | None:
 
 
 def _walk(root: Path):
-    """(dirs, files) relative posix paths under root, sorted.
+    """(dirs, files, errors) relative posix paths under root.
 
     Symlinked dirs are not descended into (they could loop or
-    escape the folder the user picked)."""
+    escape the folder the user picked). Walk errors are reported,
+    never swallowed: an unreadable subfolder omitted silently
+    would make the preview claim completeness it does not have.
+    """
     dirs: list[str] = []
     files: list[str] = []
+    errors: list[dict] = []
     if not root.is_dir():
-        return dirs, files
-    for dirpath, dirnames, filenames in os.walk(root):
+        return dirs, files, errors
+
+    def _onerror(exc):
+        errors.append({"path": str(getattr(exc, "filename", root)),
+                       "error": str(exc)})
+
+    for dirpath, dirnames, filenames in os.walk(
+            root, onerror=_onerror):
         dirnames.sort(key=str.lower)
         keep = []
         for name in dirnames:
@@ -271,7 +287,7 @@ def _walk(root: Path):
         for name in sorted(filenames, key=str.lower):
             files.append((Path(dirpath) / name)
                          .relative_to(root).as_posix())
-    return dirs, files
+    return dirs, files, errors
 
 
 def _renamed(rel: str, taken: set[str]) -> str:
@@ -293,7 +309,8 @@ def _renamed(rel: str, taken: set[str]) -> str:
 
 def build_merge_plan(sources, destination, *,
                      allow_cross_drive: bool = False,
-                     quarantine_root=None) -> dict:
+                     quarantine_root=None,
+                     destination_free_bytes: int | None = None) -> dict:
     """Scan sources + destination and build the merge plan.
 
     Read-only: hashes same-size candidates to prove duplicates,
@@ -322,6 +339,7 @@ def build_merge_plan(sources, destination, *,
         "warnings": check["warnings"],
         "entries": [],
         "directories": [],
+        "errors": [],
         "summary": {},
     }
     if not check["ok"]:
@@ -331,15 +349,23 @@ def build_merge_plan(sources, destination, *,
     quarantine = Path(quarantine_root) if quarantine_root else \
         dest_path.parent / "WinTune-Quarantine"
 
-    # Destination index: rel-lower -> {path, size, hash|None}
-    dest_dirs, dest_files = _walk(dest_path)
+    # Destination index: rel-lower -> {path, size, hash|None}.
+    # Every existing name is "taken" -- files, directories and
+    # symlinks (even dangling ones, whose stat fails) -- so a
+    # planned move can never aim at an occupied name.
+    dest_dirs, dest_files, walk_errors = _walk(dest_path)
     dest_index: dict[str, dict] = {}
     size_groups: dict[int, list[dict]] = {}
+    taken_seed = {rel.lower() for rel in dest_dirs + dest_files}
     for rel in dest_files:
         full = dest_path / rel
+        if full.is_symlink():
+            continue  # taken, but never a duplicate canonical
         try:
             size = full.stat().st_size
-        except OSError:
+        except OSError as exc:
+            walk_errors.append({"path": str(full),
+                                "error": str(exc)})
             continue
         entry = {"rel": rel, "path": str(full), "size": size,
                  "hash": None, "origin": "destination"}
@@ -349,7 +375,8 @@ def build_merge_plan(sources, destination, *,
     incoming: list[dict] = []
     directories: list[dict] = []
     for src in src_paths:
-        dirs, files = _walk(src)
+        dirs, files, src_errors = _walk(src)
+        walk_errors.extend(src_errors)
         for rel in dirs:
             directories.append({"source": str(src), "rel": rel})
         for rel in files:
@@ -378,8 +405,33 @@ def build_merge_plan(sources, destination, *,
                                          == "destination"
                                          else item["from"]))
 
-    taken = set(dest_index)  # rel-lower already in destination
-    aside_taken: set[str] = set()
+    # A same-size file that could not be hashed cannot be proven
+    # different from its size-mates: skip it rather than move a
+    # possible duplicate (or overwrite-by-rename) blind. A
+    # destination file that could not be hashed likewise blocks
+    # same-size incoming files.
+    unhashable_dest_sizes = {
+        size for size, group in size_groups.items()
+        if len(group) > 1 and any(
+            item["origin"] == "destination" and item["hash"] is None
+            for item in group)}
+    for size, group in size_groups.items():
+        if len(group) < 2:
+            continue
+        for item in group:
+            if item["origin"] == "source" and (
+                    item["hash"] is None
+                    or size in unhashable_dest_sizes):
+                item["skip"] = item["skip"] or (
+                    "could not be read/hashed to prove it is not "
+                    "a duplicate -- skipped, left where it is")
+
+    taken = set(taken_seed)  # rel-lower already in destination
+    # Seed quarantine collisions with everything already there
+    # (files, dirs, symlinks), including renamed variants.
+    q_dirs, q_files, _q_errors = _walk(quarantine)
+    aside_taken: set[str] = {rel.lower()
+                             for rel in q_dirs + q_files}
     canonical: dict[str, dict] = {}  # hash -> kept entry
     for entry in dest_index.values():
         if entry["hash"]:
@@ -400,8 +452,32 @@ def build_merge_plan(sources, destination, *,
             # folder name + relative path; never overwrite there.
             aside_rel = f"{Path(item['source']).name}/{item['rel']}"
             if aside_rel.lower() in aside_taken or \
-                    (quarantine / aside_rel).exists():
-                aside_rel = _renamed(aside_rel, aside_taken)
+                    os.path.lexists(quarantine / aside_rel):
+                try:
+                    aside_rel = _renamed(aside_rel, aside_taken)
+                except ValueError:
+                    entries.append({
+                        **base, "action": "skip", "to": None,
+                        "reason": "no free quarantine name; "
+                                  "skipped rather than "
+                                  "overwrite"})
+                    continue
+                # _renamed only knows the seeded set; re-check
+                # the filesystem for the chosen variant too.
+                while os.path.lexists(quarantine / aside_rel):
+                    aside_taken.add(aside_rel.lower())
+                    try:
+                        aside_rel = _renamed(aside_rel, aside_taken)
+                    except ValueError:
+                        aside_rel = None
+                        break
+                if aside_rel is None:
+                    entries.append({
+                        **base, "action": "skip", "to": None,
+                        "reason": "no free quarantine name; "
+                                  "skipped rather than "
+                                  "overwrite"})
+                    continue
             aside_taken.add(aside_rel.lower())
             aside = quarantine / aside_rel
             entries.append({
@@ -413,9 +489,46 @@ def build_merge_plan(sources, destination, *,
                           "deleted"})
             continue
         rel = item["rel"]
+        # An existing destination FILE where a parent folder must
+        # go blocks the whole subtree path.
+        parts = rel.split("/")
+        blocked = any(
+            "/".join(parts[:i]).lower() in taken_seed
+            and "/".join(parts[:i]).lower()
+            not in {d.lower() for d in dest_dirs}
+            for i in range(1, len(parts)))
+        if blocked:
+            entries.append({
+                **base, "action": "skip", "to": None,
+                "reason": "destination path is blocked by an "
+                          "existing file -- skipped, left "
+                          "where it is"})
+            continue
         renamed = False
-        if rel.lower() in taken:
-            rel = _renamed(rel, taken)
+        if rel.lower() in taken or \
+                os.path.lexists(dest_path / rel):
+            taken.add(rel.lower())
+            try:
+                rel = _renamed(rel, taken)
+            except ValueError:
+                entries.append({
+                    **base, "action": "skip", "to": None,
+                    "reason": "no free destination name; "
+                              "skipped rather than overwrite"})
+                continue
+            while os.path.lexists(dest_path / rel):
+                taken.add(rel.lower())
+                try:
+                    rel = _renamed(rel, taken)
+                except ValueError:
+                    rel = None
+                    break
+            if rel is None:
+                entries.append({
+                    **base, "action": "skip", "to": None,
+                    "reason": "no free destination name; "
+                              "skipped rather than overwrite"})
+                continue
             renamed = True
         taken.add(rel.lower())
         to = str(dest_path / rel)
@@ -432,7 +545,43 @@ def build_merge_plan(sources, destination, *,
     plan["directories"] = directories
     plan["destination_directories"] = dest_dirs
     plan["quarantine_root"] = str(quarantine)
-    plan["summary"] = _summary(plan)
+    plan["errors"] = walk_errors
+    if walk_errors:
+        # Incomplete scan: never present as safe to apply.
+        plan["ok"] = False
+        raw = ("Could not read part of the folders: "
+               + "; ".join(e["path"] for e in walk_errors[:5]))
+        plan["refusals"] = list(plan["refusals"]) + [raw]
+        plan["refusal_details"] = \
+            list(plan["refusal_details"]) + \
+            [calm_refusal("unreadable", raw)]
+    summary = _summary(plan)
+    if plan["cross_drive"] and allow_cross_drive:
+        # Wire the free-space check to real numbers: bytes that
+        # will be copied (moves + quarantine copies) vs free
+        # space on the destination volume.
+        need = summary["move_bytes"] + summary["duplicate_bytes"]
+        free = destination_free_bytes
+        if free is None:
+            probe = dest_path
+            while not probe.exists() and probe.parent != probe:
+                probe = probe.parent
+            try:
+                free = shutil.disk_usage(probe).free
+            except OSError:
+                free = None
+        summary["destination_free_bytes"] = free
+        summary["copy_bytes"] = need
+        if free is not None and free < need:
+            plan["ok"] = False
+            raw = ("Not enough free space on the destination "
+                   f"drive: {need} bytes to copy, {free} bytes "
+                   "free.")
+            plan["refusals"] = list(plan["refusals"]) + [raw]
+            plan["refusal_details"] = \
+                list(plan["refusal_details"]) + \
+                [calm_refusal("insufficient_space", raw)]
+    plan["summary"] = summary
     return plan
 
 
@@ -451,6 +600,8 @@ def _summary(plan: dict) -> dict:
         "renamed_count": sum(1 for e in moves if e.get("renamed")),
         "duplicate_count": len(dups),
         "duplicate_bytes": sum(e["size"] for e in dups),
+        "quarantine_bytes": sum(e["size"] for e in dups),
+        "quarantine_count": len(dups),
         "skipped_count": len(skips),
         "source_count": len(plan.get("sources") or []),
         "destination": plan.get("destination"),

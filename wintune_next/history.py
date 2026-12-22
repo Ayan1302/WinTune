@@ -768,33 +768,172 @@ def record_audit(work_dir: Path | str, *,
 # Export (redacted) + embed copy
 # ----------------------------------------------------------------------
 
-def _strip_private(obj):
-    """Drop fingerprints/dedupe keys; scrub paths, IPs, usernames."""
-    if isinstance(obj, dict):
-        return {k: _strip_private(v) for k, v in obj.items()
-                if not k.endswith("fingerprint")
-                and not k.endswith("fingerprints")
-                and k != "dedupe"}
-    if isinstance(obj, list):
-        return [_strip_private(v) for v in obj]
-    return obj
+# Export allowlists. Export REBUILDS every entry/event from these
+# fields with type checks, rather than copying the store and
+# deleting known-bad keys: a hand-edited / future / poisoned store
+# field (path, username, SSID, fingerprint, arbitrary nested blob)
+# cannot ride into a shareable export just because nobody thought
+# to blacklist its name.
+_EXPORT_FIX_NAMES = frozenset(FIX_LABELS.values()) | {
+    "A WinTune fix (see its undo journal)"}
+_EXPORT_NUM_METRICS = frozenset({
+    "dns_ms", "wifi_signal_pct", "wifi_link_mbps",
+    "gateway_idle_ms", "gateway_jitter_ms", "gateway_loss_pct",
+    "bufferbloat_ms", "ram_total_gb", "commit_pct",
+    "ram_available_pct", "boot_median_sec", "battery_health_pct",
+    "battery_wear_pct"})
+_EXPORT_INT_METRICS = frozenset({
+    "dns_server_count", "wifi_channel", "process_total",
+    "startup_enabled", "startup_total", "battery_cycle_count",
+    "startup_new_since_prev"})
+_EXPORT_BOOL_METRICS = frozenset({
+    "nic_allow_turn_off", "battery_present",
+    "dns_changed_since_prev"})
+_EXPORT_ENUM_METRICS = {
+    "dns_kind": frozenset({"public-fast", "other"}),
+    "wifi_band": frozenset({"2.4 GHz", "5 GHz", "6 GHz"}),
+    "network_profile": frozenset({"Public", "Private"}),
+    "bufferbloat_grade": frozenset(_GRADE_ORDER),
+}
+_VERSION_TEXT_RE = re.compile(r"^\d+(?:\.\d+){0,3}"
+                              r"(?:-[0-9A-Za-z.-]+)?$")
+
+
+def _export_num(value, *, integer: bool = False):
+    number = _num(value)
+    if number is None or abs(number) > 1e9:
+        return None
+    if integer:
+        return int(number) if float(number).is_integer() \
+            and number >= 0 else None
+    # Preserve the stored int/float shape for valid values.
+    return value if isinstance(value, (int, float)) \
+        and not isinstance(value, bool) else number
+
+
+def _export_score_block(raw) -> dict:
+    raw = raw if isinstance(raw, dict) else {}
+    score = _export_num(raw.get("score"))
+    if score is not None and not 0 <= score <= 100:
+        score = None
+    grade = raw.get("grade")
+    return {"score": score,
+            "grade": grade if isinstance(grade, str)
+            and grade in _GRADE_ORDER else None}
+
+
+def _export_metrics(raw) -> dict:
+    raw = raw if isinstance(raw, dict) else {}
+    out: dict = {}
+    for key in sorted(_EXPORT_NUM_METRICS):
+        if key in raw:
+            value = _export_num(raw[key])
+            if value is not None and value >= 0:
+                out[key] = value
+    for key in sorted(_EXPORT_INT_METRICS):
+        if key in raw:
+            value = _export_num(raw[key], integer=True)
+            if value is not None:
+                out[key] = value
+    for key in sorted(_EXPORT_BOOL_METRICS):
+        if isinstance(raw.get(key), bool):
+            out[key] = raw[key]
+    for key, allowed in _EXPORT_ENUM_METRICS.items():
+        if isinstance(raw.get(key), str) and raw[key] in allowed:
+            out[key] = raw[key]
+    drives = []
+    for drive in (raw.get("drives") or [])[:26] \
+            if isinstance(raw.get("drives"), list) else []:
+        if not isinstance(drive, dict):
+            continue
+        letter = drive.get("drive")
+        free = _export_num(drive.get("free_gb"))
+        total = _export_num(drive.get("total_gb"))
+        if isinstance(letter, str) \
+                and re.fullmatch(r"[A-Z]:", letter) \
+                and free is not None and free >= 0 \
+                and total is not None and total >= 0:
+            drives.append({"drive": letter, "free_gb": free,
+                           "total_gb": total})
+    if drives:
+        out["drives"] = drives
+    return out
+
+
+def _export_entry(raw) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    stamp = raw.get("timestamp")
+    if not isinstance(stamp, str) or len(stamp) > 64 \
+            or _parse_ts(stamp) is None:
+        return None
+    entry: dict = {"timestamp": stamp}
+    version = raw.get("version")
+    if isinstance(version, str) \
+            and _VERSION_TEXT_RE.fullmatch(version):
+        entry["version"] = version
+    if raw.get("source") == "audit":
+        entry["source"] = "audit"
+    entry["overall"] = _export_score_block(raw.get("overall"))
+    modules = {}
+    raw_modules = raw.get("modules") \
+        if isinstance(raw.get("modules"), dict) else {}
+    for name in MODULES:
+        if isinstance(raw_modules.get(name), dict):
+            modules[name] = _export_score_block(raw_modules[name])
+    entry["modules"] = modules
+    entry["metrics"] = _export_metrics(raw.get("metrics"))
+    fixes = []
+    for fix in (raw.get("fixes_applied") or [])[:50] \
+            if isinstance(raw.get("fixes_applied"), list) else []:
+        if isinstance(fix, str) and fix in _EXPORT_FIX_NAMES \
+                and fix not in fixes:
+            fixes.append(fix)
+    entry["fixes_applied"] = fixes
+    return entry
+
+
+def _export_fix_event(raw) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    stamp = raw.get("timestamp")
+    if not isinstance(stamp, str) or len(stamp) > 64 \
+            or _parse_ts(stamp) is None \
+            or not isinstance(raw.get("fix"), str) \
+            or raw.get("fix") not in _EXPORT_FIX_NAMES \
+            or raw.get("action") not in ("applied", "undone"):
+        return None
+    return {"timestamp": stamp, "fix": raw["fix"],
+            "action": raw["action"]}
 
 
 def export_history(store: dict) -> dict:
     """Redacted, shareable copy: grades/metrics/fix names only.
 
-    No paths, usernames, IP addresses or fingerprints -- safe to post
-    when asking for help, like the dashboard's short summary.
+    Rebuilt field-by-field from the allowlists above (never a
+    copy-minus-blacklist of the store), then redacted / IP-scrubbed
+    again as defence in depth. No paths, usernames, IP addresses
+    or fingerprints -- safe to post when asking for help, like the
+    dashboard's short summary.
     """
-    clean = _strip_private({
+    store = store if isinstance(store, dict) else {}
+    raw_entries = store.get("entries") \
+        if isinstance(store.get("entries"), list) else []
+    raw_events = store.get("fix_events") \
+        if isinstance(store.get("fix_events"), list) else []
+    clean = {
         "schema": SCHEMA_VERSION,
         "exported_by": f"WinTune {__version__}",
         "note": "Local WinTune history export. Grades, key metrics "
                 "and fix names only -- no file paths, usernames or "
                 "IP addresses. Nothing was uploaded to make this.",
-        "entries": store.get("entries") or [],
-        "fix_events": store.get("fix_events") or [],
-    })
+        "entries": [e for e in (_export_entry(r) for r in
+                                raw_entries[-MAX_ENTRIES:])
+                    if e is not None],
+        "fix_events": [e for e in (_export_fix_event(r) for r in
+                                   raw_events[-MAX_FIX_EVENTS:])
+                       if e is not None],
+    }
     clean = redact_obj(clean)
 
     def scrub_ips(value):

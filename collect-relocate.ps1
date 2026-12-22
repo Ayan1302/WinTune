@@ -33,6 +33,7 @@ if (-not $repoRoot) { $repoRoot = (Get-Location).Path }
 if (-not (Test-Path (Join-Path $repoRoot 'lib\Relocate.ps1'))) {
     Write-Host "I can't find lib\Relocate.ps1 next to this script." -ForegroundColor Red
     Write-Host "Put collect-relocate.ps1 inside the WinTune folder and re-run."
+    $global:LASTEXITCODE = 1
     return
 }
 Set-Location $repoRoot
@@ -43,6 +44,7 @@ foreach ($cmd in @('Move-WTFolder', 'Undo-WTFolderMove',
                    'Get-WTRelocatePlan')) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
         Write-Host "Missing command $cmd -- update with 'git pull' and re-run." -ForegroundColor Red
+        $global:LASTEXITCODE = 1
         return
     }
 }
@@ -54,11 +56,13 @@ try {
         -DestinationParent $DestinationParent -LeaveShortcut
 } catch {
     Write-Host "Plan refused: $($_.Exception.Message)" -ForegroundColor Red
+    $global:LASTEXITCODE = 1
     return
 }
 Write-Host ''
 Write-Host 'Apply only after review (journal-first, verified, undoable):'
 Write-Host "  . .\lib\Relocate.ps1"
-Write-Host "  Move-WTFolder -Source '$Source' -DestinationParent '$DestinationParent' -LeaveShortcut -Apply"
+Write-Host "  Move-WTFolder -Source $(ConvertTo-WTQuotedArgument $Source) -DestinationParent $(ConvertTo-WTQuotedArgument $DestinationParent) -LeaveShortcut -Apply"
 Write-Host 'Undo afterwards with the journal path it prints:'
 Write-Host "  Undo-WTFolderMove -JournalPath '<path printed by apply>'"
+$global:LASTEXITCODE = 0

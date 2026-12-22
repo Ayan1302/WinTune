@@ -36,21 +36,21 @@ Describe 'Get-WTMad / Get-WTRobustSigma' {
     }
 }
 
-Describe 'Get-WTBootVerdict' {
+Describe 'Get-WTBootDurationVerdict' {
     It 'needs history before judging' {
-        (Get-WTBootVerdict -TotalSec 90 -PriorTotals @(50, 51)).Label |
+        (Get-WTBootDurationVerdict -TotalSec 90 -PriorTotals @(50, 51)).Label |
             Should -Be 'insufficient-data'
     }
     It 'flags a clear regression' {
-        (Get-WTBootVerdict -TotalSec 95 -PriorTotals @(50, 51, 49, 52, 50, 51, 50)).Label |
+        (Get-WTBootDurationVerdict -TotalSec 95 -PriorTotals @(50, 51, 49, 52, 50, 51, 50)).Label |
             Should -Be 'regression'
     }
     It 'does not flag a trivially slower boot' {
-        (Get-WTBootVerdict -TotalSec 54 -PriorTotals @(50, 51, 49, 52, 50, 51, 50)).Label |
+        (Get-WTBootDurationVerdict -TotalSec 54 -PriorTotals @(50, 51, 49, 52, 50, 51, 50)).Label |
             Should -Not -Be 'regression'
     }
     It 'explains itself' {
-        (Get-WTBootVerdict -TotalSec 95 -PriorTotals @(50, 51, 49, 52, 50, 51, 50)).Reason |
+        (Get-WTBootDurationVerdict -TotalSec 95 -PriorTotals @(50, 51, 49, 52, 50, 51, 50)).Reason |
             Should -Match 'robust sigmas'
     }
 }

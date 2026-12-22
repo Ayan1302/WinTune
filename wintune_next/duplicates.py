@@ -23,11 +23,13 @@ worth touching thousands of small files.
 """
 from __future__ import annotations
 
+import math
 import re
 from datetime import date
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
 
-from .storage import is_system_path
+from .relocate import has_protected_segment
+from .storage import _existing_destinations, is_system_path
 
 DUPLICATE_MYTHS = [
     {"myth": "A duplicate-finder app should auto-delete the copies "
@@ -64,7 +66,10 @@ _MANAGED_SEGMENTS = {
     "ea games", "riot games", "battle.net", "ubisoft",
     "ubisoft game launcher", "rockstar games", ".git",
     "node_modules", "windows", "programdata", "perflogs",
-    "msocache", "found.000",
+    "msocache", "found.000", "appdata", "application data",
+    "local settings", "system32", "syswow64", "winsxs",
+    "steamapps", "config.msi", "$winreagent",
+    "documents and settings", "all users", "default user",
 }
 
 _COPY_SUFFIX = re.compile(
@@ -90,6 +95,8 @@ def is_managed_path(path: str) -> bool:
     # Drop drive anchor, then the profile container + account name.
     segments = [p for p in parts if p and not p.endswith(":\\")
                 and p != "\\"]
+    if has_protected_segment(segments[:-1]):
+        return True
     if len(segments) >= 3 and segments[0] == "users":
         segments = segments[2:]
     elif segments and segments[0] == "users":
@@ -145,12 +152,49 @@ def group_duplicate_files(files: list[dict],
     """
     buckets: dict[tuple, list[dict]] = {}
     skipped = []
+    records = []
     for f in files or []:
+        if not isinstance(f, dict):
+            continue
         path = str(f.get("path", ""))
-        size_mb = _num(f.get("size_mb"),
-                       _num(f.get("size_bytes")) / (1024 * 1024))
         if not path:
             continue
+        raw_bytes = f.get("size_bytes")
+        raw_mb = f.get("size_mb")
+        size_bytes = _num(raw_bytes, float("nan")) \
+            if raw_bytes is not None else None
+        size_mb = _num(raw_mb, float("nan")) \
+            if raw_mb is not None else (
+                size_bytes / (1024 * 1024)
+                if size_bytes is not None else float("nan"))
+        if size_bytes is None and math.isfinite(size_mb):
+            size_bytes = round(size_mb * 1024 * 1024)
+        # Size must be a real, positive, self-consistent number:
+        # NaN/inf/bool/negative or size_mb disagreeing with
+        # size_bytes means the scan record cannot be trusted to
+        # prove a duplicate.
+        if isinstance(raw_bytes, bool) or isinstance(raw_mb, bool) \
+                or not math.isfinite(size_mb) or size_mb <= 0 \
+                or size_bytes is None \
+                or not math.isfinite(size_bytes) or size_bytes <= 0 \
+                or abs(size_mb * 1024 * 1024 - size_bytes) > \
+                max(1024 * 1024, size_bytes * 0.02):
+            skipped.append({"path": path,
+                            "reason": "inconsistent or invalid "
+                                      "size; unverified, not "
+                                      "planned"})
+            continue
+        records.append((f, path, size_mb, int(size_bytes)))
+    # Same hash must mean same size everywhere; a hash reported
+    # at two sizes is a corrupt scan, so none of it is planned.
+    hash_sizes: dict[str, set[int]] = {}
+    for f, path, size_mb, size_bytes in records:
+        digest = str(f.get("hash") or "").strip().lower()
+        if re.fullmatch(r"[0-9a-f]{64}", digest):
+            hash_sizes.setdefault(digest, set()).add(size_bytes)
+    bad_hashes = {h for h, sizes in hash_sizes.items()
+                  if len(sizes) > 1}
+    for f, path, size_mb, size_bytes in records:
         if size_mb < min_size_mb:
             skipped.append({"path": path,
                             "reason": f"under {min_size_mb} MB floor"})
@@ -160,13 +204,20 @@ def group_duplicate_files(files: list[dict],
                             "reason": "inside app/game/system folder; "
                                       "refused"})
             continue
-        digest = str(f.get("hash") or "").lower()
-        if not digest:
+        digest = str(f.get("hash") or "").strip().lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
             skipped.append({"path": path,
-                            "reason": "no hash; unverified, not planned"})
+                            "reason": "hash is not a SHA256 "
+                                      "(64 hex chars); "
+                                      "unverified, not planned"})
             continue
-        size_key = int(_num(f.get("size_bytes"),
-                            round(size_mb * 1024 * 1024)))
+        if digest in bad_hashes:
+            skipped.append({"path": path,
+                            "reason": "same hash reported at "
+                                      "different sizes; scan "
+                                      "inconsistent, not planned"})
+            continue
+        size_key = size_bytes
         buckets.setdefault((size_key, digest), []).append(
             {**f, "size_mb": round(size_mb, 2)})
     groups = []
@@ -280,7 +331,12 @@ def duplicates_plan(scan: dict,
     today = today or date.today()
     root = quarantine_root or scan.get("quarantine_root")
     analysis = analyse_duplicates(scan)
-    moves, used = [], set()
+    moves = []
+    # Seed with files already in quarantine (listed by the scan)
+    # so a plan never aims at an existing file; absolute
+    # destinations are also checked on disk below.
+    used = _existing_destinations(scan)
+    skipped = list(analysis["skipped"])
     for group in analysis["groups"]:
         for extra in group["extras"]:
             name = PureWindowsPath(extra).name
@@ -292,16 +348,37 @@ def duplicates_plan(scan: dict,
             root_for_file = root or f"{drive}\\WinTune-Quarantine"
             dest = _join(root_for_file, today.isoformat(), parent,
                          name)
-            if dest.lower() in used:
+
+            def _taken(candidate):
+                if candidate.lower() in used:
+                    return True
+                try:
+                    path = Path(candidate)
+                    return path.is_absolute() and \
+                        (path.exists() or path.is_symlink())
+                except OSError:
+                    return True
+
+            if _taken(dest):
                 stem = PureWindowsPath(dest).stem
                 suffix = PureWindowsPath(dest).suffix
                 dest_parent = str(PureWindowsPath(dest).parent)
-                for i in range(1, 1000):
+                dest = None
+                for i in range(1, 10000):
                     candidate = _join(dest_parent,
                                       f"{stem}-{i}{suffix}")
-                    if candidate.lower() not in used:
+                    if not _taken(candidate):
                         dest = candidate
                         break
+                if dest is None:
+                    # Exhaustion must fail safe: skip this copy
+                    # rather than plan onto an existing file.
+                    skipped.append({
+                        "path": extra,
+                        "reason": "no free quarantine name; "
+                                  "skipped rather than "
+                                  "overwrite"})
+                    continue
             used.add(dest.lower())
             moves.append({
                 "action": "quarantine",
@@ -322,7 +399,7 @@ def duplicates_plan(scan: dict,
         "quarantine_root": root or "<drive>:\\WinTune-Quarantine "
                                    "(same drive as each duplicate)",
         "groups": analysis["groups"],
-        "skipped": analysis["skipped"],
+        "skipped": skipped,
     }
 
 

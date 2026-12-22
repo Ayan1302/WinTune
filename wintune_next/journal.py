@@ -45,7 +45,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from .declarative import PROTECTED_PATHS
+from .declarative import PROTECTED_PATHS, _is_protected, strict_equal
 
 SCHEMA_VERSION = 1
 
@@ -97,9 +97,12 @@ class CorruptJournalError(JournalError):
 # --------------------------------------------------------------------------
 
 def is_protected_path(path: str) -> bool:
-    """True if *path* matches a WinTune safety-line pattern."""
-    lowered = str(path).lower()
-    return any(fnmatch.fnmatch(lowered, p) for p in PROTECTED_PATHS)
+    """True if *path* matches a WinTune safety-line pattern.
+
+    Uses the declarative normaliser so separator spellings
+    (windows_update, fire-wall, start_mode) cannot bypass it.
+    """
+    return _is_protected(str(path))
 
 
 def _now() -> str:
@@ -149,13 +152,27 @@ def validate_changes(changes) -> list[str]:
             problems.append(f"change[{i}]: missing 'path'")
             continue
         path = change["path"]
+        if not isinstance(path, str) or path != path.strip() or \
+                any(not part.strip() for part in path.split(".")):
+            problems.append(
+                f"change[{i}]: path {path!r} is not a clean "
+                "dotted path")
+            continue
         if is_protected_path(path):
             problems.append(
                 f"{path}: protected by WinTune safety rules; refused")
-        if path in seen:
+        if path.lower() in seen:
             problems.append(
                 f"{path}: duplicate change path; undo order ambiguous")
-        seen.add(path)
+        seen.add(path.lower())
+        if change.get("kind") not in (None, "create", "update",
+                                      "delete"):
+            problems.append(
+                f"{path}: unknown change kind "
+                f"{change.get('kind')!r}")
+        for flag in ("before_exists", "after_exists"):
+            if flag in change and not isinstance(change[flag], bool):
+                problems.append(f"{path}: {flag} must be true/false")
         if "after" not in change and change.get("after_exists", True):
             problems.append(f"{path}: missing 'after' value")
     return problems
@@ -204,6 +221,10 @@ def set_entry_state(journal: dict, index: int, state: str,
     """Transition one entry, validating the lifecycle (pure-ish)."""
     entry = journal["entries"][index]
     current = entry.get("state", "pending")
+    if state not in ENTRY_STATES or current not in ENTRY_STATES:
+        raise JournalError(
+            f"entry {entry.get('path')!r}: unknown state "
+            f"{current!r} -> {state!r}")
     if state != current and state not in _ENTRY_TRANSITIONS.get(current, set()):
         raise JournalError(
             f"entry {entry.get('path')!r}: illegal transition "
@@ -280,6 +301,16 @@ def write_journal(journal: dict, path) -> Path:
             handle.flush()
             os.fsync(handle.fileno())
         os.replace(tmp_name, path)
+        # Fsync the directory too: without it a crash can lose
+        # the rename itself even though the file was fsynced.
+        try:
+            dir_fd = os.open(str(path.parent), os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        except OSError:
+            pass  # Windows cannot fsync directories this way
     except BaseException:
         try:
             os.unlink(tmp_name)
@@ -304,9 +335,45 @@ def read_journal(path) -> dict:
     if journal.get("status") not in JOURNAL_STATUSES:
         raise CorruptJournalError(
             f"{path}: unknown journal status {journal.get('status')!r}")
+    if journal.get("schema", SCHEMA_VERSION) != SCHEMA_VERSION:
+        raise CorruptJournalError(
+            f"{path}: unsupported journal schema "
+            f"{journal.get('schema')!r}")
+    seen_paths: set[str] = set()
     for i, entry in enumerate(journal["entries"]):
-        if not isinstance(entry, dict) or not entry.get("path"):
+        if not isinstance(entry, dict) or not entry.get("path") \
+                or not isinstance(entry.get("path"), str):
             raise CorruptJournalError(f"{path}: entry[{i}] has no path")
+        if entry["path"].lower() in seen_paths:
+            raise CorruptJournalError(
+                f"{path}: duplicate entry path {entry['path']!r}")
+        seen_paths.add(entry["path"].lower())
+        if is_protected_path(entry["path"]):
+            raise CorruptJournalError(
+                f"{path}: entry[{i}] targets protected path "
+                f"{entry['path']!r}; refusing to act on it")
+        if entry.get("kind") not in (None, "create", "update",
+                                     "delete"):
+            raise CorruptJournalError(
+                f"{path}: entry[{i}] unknown kind "
+                f"{entry.get('kind')!r}")
+        for flag in ("before_exists", "after_exists", "landed",
+                     "verified"):
+            if flag in entry and not isinstance(entry[flag], bool):
+                raise CorruptJournalError(
+                    f"{path}: entry[{i}] {flag} must be true/false")
+        if "state" in entry and entry["state"] not in ENTRY_STATES:
+            raise CorruptJournalError(
+                f"{path}: entry[{i}] unknown state "
+                f"{entry['state']!r}")
+        undo = entry.get("undo")
+        if undo is not None and (
+                not isinstance(undo, dict)
+                or undo.get("path") != entry["path"]
+                or not isinstance(undo.get("exists"), bool)):
+            raise CorruptJournalError(
+                f"{path}: entry[{i}] undo action does not match "
+                "its path")
         # Normalise journals written by older/other WinTune code
         # (Declarative.ps1: path/kind/before/after/landed only).
         entry.setdefault("before_exists", entry.get("kind") != "create")
@@ -318,6 +385,25 @@ def read_journal(path) -> dict:
                          "landed" if entry.get("landed") else "pending")
         entry.setdefault("verified", False)
         entry.setdefault("error", None)
+        # State/flag consistency: a journal claiming verified
+        # without landed (or landed in a terminal-skip state) is
+        # corrupt, not something recovery should guess at.
+        state = entry["state"]
+        if entry["verified"] and state != "verified":
+            raise CorruptJournalError(
+                f"{path}: entry[{i}] verified flag contradicts "
+                f"state {state!r}")
+        if state in ("skipped-noop", "refused-protected",
+                     "pending", "undone") and entry.get("landed"):
+            raise CorruptJournalError(
+                f"{path}: entry[{i}] landed flag contradicts "
+                f"state {state!r}")
+        if state in ("landed", "verified") and \
+                not entry.get("landed"):
+            # Older journals may omit landed; state is authority.
+            entry["landed"] = True
+        if state == "verified":
+            entry["verified"] = True
     journal.setdefault("schema", SCHEMA_VERSION)
     journal.setdefault("kind", "apply")
     return journal
@@ -398,7 +484,7 @@ def _matches(get, path, value, exists) -> bool:
     have_exists, have = get(path)
     if have_exists != bool(exists):
         return False
-    return (not exists) or have == value
+    return (not exists) or strict_equal(have, value)
 
 
 def verify_entries(journal: dict, getter=None, state=None,
@@ -519,7 +605,7 @@ def apply_changes(state, changes, journal_path=None, setter=None,
         if entry["kind"] not in ("delete",):
             entry["kind"] = "update" if exists else "create"
         if exists == entry["after_exists"] and (
-                not exists or value == entry["after"]):
+                not exists or strict_equal(value, entry["after"])):
             entry["state"] = "skipped-noop"
 
     if dry_run:

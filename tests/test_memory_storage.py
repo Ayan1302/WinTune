@@ -304,8 +304,10 @@ class TestAppFlagging(unittest.TestCase):
         self.assertEqual(result["largest_apps"][0]["name"], "Huge Game")
         self.assertTrue(any("years ago" in r
                             for r in by_name["OldTool 1.2"]["reasons"]))
+        # Only the older sibling is flagged; newest stays context.
+        self.assertNotIn("OldTool 2.0", by_name)
         self.assertTrue(any("versions of the same app" in r
-                            for r in by_name["OldTool 2.0"]["reasons"]))
+                            for r in by_name["OldTool 1.2"]["reasons"]))
         self.assertNotIn("Fresh Small", by_name)
 
     def test_candidates_are_human_decisions_with_review_commands(self):

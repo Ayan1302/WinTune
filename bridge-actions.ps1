@@ -30,8 +30,8 @@ function Send-WTBridgeResult {
 }
 
 try {
-    $req = Get-Content -LiteralPath $RequestPath -Raw |
-        ConvertFrom-Json
+    $req = Get-Content -LiteralPath $RequestPath -Raw `
+        -Encoding UTF8 | ConvertFrom-Json
 } catch {
     Send-WTBridgeResult @{ ok = $false
         message = 'Invalid bridge request. Nothing was changed.' }
@@ -53,6 +53,25 @@ foreach ($lib in @('lib\Storage.ps1', 'lib\Duplicates.ps1',
 . (Join-Path $root 'lib\Relocate.ps1')
 . (Join-Path $root 'lib\MergeFolders.ps1')
 . (Join-Path $root 'lib\Network.ps1')
+
+function Test-WTBridgePhaseAllowed {
+    <# Phase allowlist per action. Handlers treat 'plan' as preview
+       and anything else as apply, so an unknown/missing phase must
+       be refused HERE -- it must never fall through to apply. #>
+    param([string]$Action, [string]$Phase)
+    $allowed = @{
+        'organise'   = @('plan', 'apply')
+        'duplicates' = @('plan', 'apply')
+        'relocate'   = @('plan', 'apply')
+        'merge'      = @('plan', 'apply')
+        'network'    = @('plan', 'apply')
+        'undo'       = @('apply')
+        'measure'    = @('plan')
+        'profile'    = @('state', 'apply-item', 'undo-item')
+    }
+    if (-not $allowed.ContainsKey($Action)) { return $false }
+    return ($Phase -in $allowed[$Action])
+}
 
 function Get-WTBridgePlanSummary {
     param([object[]]$Plan, [string]$Destination)
@@ -499,6 +518,19 @@ function Invoke-WTBridgeNetwork {
         $dns = @($Req.params.dns_servers | ForEach-Object {
             [string]$_ })
     }
+    if ($change -notin @('DnsServers', 'NetworkProfilePrivate',
+            'NicPowerSavingOff')) {
+        return @{ ok = $false
+            message = "Unknown network change '$change'. Nothing was changed." }
+    }
+    if ($change -eq 'DnsServers') {
+        if (@($dns).Count -lt 1 -or @($dns).Count -gt 4 -or
+                @($dns | Where-Object {
+                    -not (Test-WTIPAddressText ([string]$_)) }).Count) {
+            return @{ ok = $false
+                message = 'DNS servers must be 1-4 valid IP addresses. Nothing was changed.' }
+        }
+    }
     $what = switch ($change) {
         'DnsServers' { "Set DNS to $($dns -join ', '). Menus/logins/browsing may feel faster; in-game ping does not change." }
         'NetworkProfilePrivate' { 'Set your home network profile Public -> Private. Home network only -- keep Public on cafe/airport Wi-Fi.' }
@@ -625,8 +657,8 @@ function Invoke-WTBridgeUndo {
     $cross = $false
     if ($kind -in @('relocate', 'merge')) {
         try {
-            $j = Get-Content -LiteralPath $journal -Raw |
-                ConvertFrom-Json
+            $j = Get-Content -LiteralPath $journal -Raw `
+                -Encoding UTF8 | ConvertFrom-Json
             $cross = [bool](($j.PSObject.Properties['same_drive'] -and
                 -not $j.same_drive) -or
                 ($j.PSObject.Properties['cross_drive'] -and
@@ -766,7 +798,7 @@ function Invoke-WTBridgeProfileApplyItem {
                 $list = @($after | ForEach-Object { [string]$_ })
                 if ($list.Count -lt 1 -or $list.Count -gt 4 -or
                     @($list | Where-Object {
-                        $_ -notmatch '^[0-9a-fA-F:.]+$' }).Count) {
+                        -not (Test-WTIPAddressText ([string]$_)) }).Count) {
                     return @{ ok = $false
                         message = 'DNS servers must be 1-4 IP addresses. Nothing was changed.' }
                 }
@@ -847,16 +879,15 @@ function Invoke-WTBridgeProfileApplyItem {
     if (-not (Test-Path $journalDir)) {
         New-Item -ItemType Directory -Path $journalDir -Force |
             Out-Null }
-    $journalPath = Join-Path $journalDir `
-        ("profile-system-{0}.json" -f `
-            (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $journalPath = Get-WTUniqueJournalPath -Directory $journalDir `
+        -Prefix 'profile-system'
     $journal = [ordered]@{
         id = $id; before = $before; after = $after
         interface = $iface; applied = $false
         time = (Get-Date).ToString('o')
     }
-    $journal | ConvertTo-Json -Depth 5 |
-        Set-Content -Path $journalPath -Encoding UTF8
+    Write-WTAtomicJson -Object $journal -Path $journalPath `
+        -Depth 5 | Out-Null
     switch ($id) {
         'network.dns_servers' {
             if ($after -eq 'automatic') {
@@ -916,8 +947,8 @@ function Invoke-WTBridgeProfileApplyItem {
         }
     }
     $journal.applied = $true
-    $journal | ConvertTo-Json -Depth 5 |
-        Set-Content -Path $journalPath -Encoding UTF8
+    Write-WTAtomicJson -Object $journal -Path $journalPath `
+        -Depth 5 | Out-Null
     return @{ ok = $true; journal_path = $journalPath
               undo_kind = 'profile-system'
               message = "Done: $id applied and verified. Undo restores the previous setting from its journal." }
@@ -929,9 +960,13 @@ function Invoke-WTBridgeProfileUndoItem {
     $journalPath = [string]$Req.params.journal_path
     $allowedDir = [System.IO.Path]::GetFullPath(
         (Join-Path $root 'backups\profile-system'))
+    # Separator boundary: 'backups\profile-system-evil\x.json'
+    # starts with the allowed string but is NOT inside it.
+    $allowedPrefix = $allowedDir.TrimEnd('\') + '\'
     if (-not $journalPath -or
         -not [System.IO.Path]::GetFullPath($journalPath).StartsWith(
-            $allowedDir, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $allowedPrefix,
+            [System.StringComparison]::OrdinalIgnoreCase)) {
         return @{ ok = $false
             message = 'That is not a WinTune profile journal. Nothing was changed.' }
     }
@@ -939,8 +974,8 @@ function Invoke-WTBridgeProfileUndoItem {
         return @{ ok = $false
             message = 'The profile journal for that setting is missing, so WinTune cannot prove the previous value. Nothing was changed; set it manually in Windows Settings if needed.' }
     }
-    $journal = Get-Content -LiteralPath $journalPath -Raw |
-        ConvertFrom-Json
+    $journal = Get-Content -LiteralPath $journalPath -Raw `
+        -Encoding UTF8 | ConvertFrom-Json
     if ([string]$journal.id -ne $id) {
         return @{ ok = $false
             message = 'That journal belongs to a different setting. Nothing was changed.' }
@@ -954,6 +989,11 @@ function Invoke-WTBridgeProfileUndoItem {
         'network.dns_servers' {
             $servers = @($journal.before |
                 Where-Object { $_ } | ForEach-Object { [string]$_ })
+            if (@($servers | Where-Object {
+                    -not (Test-WTIPAddressText $_) }).Count) {
+                return @{ ok = $false
+                    message = 'That journal holds an invalid DNS address. Nothing was changed.' }
+            }
             if ($servers.Count) {
                 Set-DnsClientServerAddress -InterfaceAlias $iface `
                     -ServerAddresses $servers -ErrorAction Stop
@@ -964,6 +1004,11 @@ function Invoke-WTBridgeProfileUndoItem {
             Clear-DnsClientCache -ErrorAction SilentlyContinue
         }
         'network.network_profile' {
+            if ([string]$journal.before -notin
+                    @('Private', 'Public', 'DomainAuthenticated')) {
+                return @{ ok = $false
+                    message = 'That journal holds an unknown network profile. Nothing was changed.' }
+            }
             Set-NetConnectionProfile -InterfaceAlias $iface `
                 -NetworkCategory ([string]$journal.before) `
                 -ErrorAction Stop
@@ -974,6 +1019,10 @@ function Invoke-WTBridgeProfileUndoItem {
         }
         'power.plan' {
             if ($journal.before) {
+                if ([string]$journal.before -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
+                    return @{ ok = $false
+                        message = 'That journal holds an invalid power plan GUID. Nothing was changed.' }
+                }
                 & powercfg.exe /setactive ([string]$journal.before) |
                     Out-Null
                 if ($LASTEXITCODE -ne 0) {
@@ -1021,6 +1070,12 @@ function Invoke-WTBridgeProfile {
 }
 
 try {
+    if (-not (Test-WTBridgePhaseAllowed ([string]$req.action) `
+            ([string]$req.phase))) {
+        Send-WTBridgeResult @{ ok = $false
+            message = "Unknown action/phase '$($req.action)'/'$($req.phase)'. Nothing was changed." }
+        return
+    }
     $result = switch ([string]$req.action) {
         'organise' { Invoke-WTBridgeOrganise $req }
         'duplicates' { Invoke-WTBridgeDuplicates $req }

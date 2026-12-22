@@ -17,15 +17,35 @@ from __future__ import annotations
 
 import re
 
-_SYSTEM_OR_APP = {
+# Shared protected path segments: relocate, merge, duplicates and
+# storage all refuse these wherever they appear in a path (the
+# standard <drive>:\\Users\\<name> profile container aside).
+# AppData / system folders belong to Windows and apps; moving,
+# merging, quarantining or organising their contents by hand
+# breaks the owning app.
+PROTECTED_SEGMENTS = {
     "$recycle.bin", "system volume information", "recovery",
-    "steamlibrary", "steam", "epic games", "epicgames",
+    "steamlibrary", "steam", "steamapps", "epic games", "epicgames",
     "program files", "program files (x86)", "windowsapps",
     "xboxgames", "gog games", "gog galaxy", "origin games",
     "ea games", "riot games", "battle.net", "ubisoft",
-    "ubisoft game launcher", "rockstar games", "organised",
-    "organized", ".git", "node_modules", "windows", "programdata",
-    "users", "perflogs", "msocache", "found.000",
+    "ubisoft game launcher", "rockstar games",
+    ".git", "node_modules", "windows", "programdata",
+    "perflogs", "msocache", "found.000",
+    "appdata", "application data", "local settings",
+    "system32", "syswow64", "winsxs",
+    "config.msi", "$winreagent", "$windows.~bt", "$windows.~ws",
+    "documents and settings", "all users", "default user",
+}
+# System names that are only system folders at a drive root
+# (a personal D:\\Photos\\Boot folder is not the boot partition).
+PROTECTED_ROOT_SEGMENTS = {
+    "boot", "efi", "winre", "recovery", "programdata", "windows",
+    "perflogs", "msocache", "$recycle.bin",
+    "system volume information", "found.000", "users",
+}
+_SYSTEM_OR_APP = PROTECTED_SEGMENTS | {
+    "organised", "organized", "users",
 }
 
 
@@ -59,12 +79,33 @@ def _under(path: str, root: str) -> bool:
     return _normal(path).lower().startswith(_normal(root).lower() + "\\")
 
 
+def has_protected_segment(segments) -> bool:
+    """Shared segment check (segments exclude any drive anchor).
+
+    The standard profile shape drive/Users/name/... is not
+    itself protected -- but AppData under it still is. Root-only
+    system names count only as the first segment.
+    """
+    segs = [str(s).lower() for s in segments if str(s)]
+    if len(segs) >= 2 and segs[0] == "users":
+        if segs[1] in ("default user", "all users"):
+            return True
+        segs = segs[2:]
+    if segs and segs[0] in PROTECTED_ROOT_SEGMENTS:
+        return True
+    return any(s in PROTECTED_SEGMENTS for s in segs)
+
+
 def _managed(path: str) -> bool:
     segments = _segments(path)
-    # Standard profile shape <drive>:\Users\<name>\... is not managed.
-    if len(segments) >= 3 and segments[0].lower() == "users":
-        segments = segments[2:]
-    return any(s.lower() in _SYSTEM_OR_APP for s in segments)
+    if has_protected_segment(segments):
+        return True
+    # Relocate/merge additionally refuse their own organised
+    # output tree and a bare Users container.
+    segs = [s.lower() for s in segments]
+    if len(segs) >= 3 and segs[0] == "users":
+        segs = segs[2:]
+    return any(s in _SYSTEM_OR_APP for s in segs)
 
 
 
@@ -196,7 +237,13 @@ def validate_relocation(source: str, destination_parent: str, *,
     if destination.lower() == src.lower():
         refuse("destination_is_source",
                "Destination is the source itself.")
-    if _under(parent, src):
+    if leaf and parent.lower() == src.lower():
+        # Destination parent IS the source: the folder would land
+        # at <source>\\<leaf>, nested inside itself.
+        refuse("destination_inside_source",
+               "Destination parent is the source folder itself -- "
+               "a folder cannot move into itself.")
+    elif _under(parent, src):
         refuse("destination_inside_source",
                "Destination parent is INSIDE the source folder -- a "
                "folder cannot move into itself.")

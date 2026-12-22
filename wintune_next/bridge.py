@@ -14,13 +14,36 @@ drag-drop / GitHub Pages): no bridge, no buttons, nothing changes.
 Security design (see docs/dashboard-bridge.md for the threat model):
 
 * Binds 127.0.0.1 only, random ephemeral port. Never 0.0.0.0.
-* One-time random token (256-bit) generated per session, embedded
-  only in the dashboard HTML this server itself serves. Every API
-  request must present it in the ``X-WinTune-Token`` header
-  (constant-time compare). A random website cannot read the token
+* The dashboard page itself is gated, not just the API: the
+  launcher opens a one-time launch URL (``/?t=<launch-token>``,
+  a random token distinct from the API token and consumed on
+  first use), which exchanges for an ``HttpOnly; SameSite=Strict``
+  session cookie and redirects to plain ``/`` so the launch token
+  leaves the address bar. ``GET /`` without that cookie (or a
+  still-unused launch token) is 403 -- a process that merely
+  finds/scans the port no longer receives the page with the API
+  token embedded in it. Refresh/second tab works via the cookie;
+  the dashboard's same-origin fetch sends it automatically, and
+  the ``X-WinTune-Token`` header (constant-time compare) still
+  works as before. A random website cannot read either token
   (same-origin policy), and the custom header forces a CORS
   preflight that this server refuses -- no CORS headers are ever
   sent, so cross-origin pages cannot call the API at all.
+* Local-process trust boundary, stated plainly: this defends
+  against websites, DNS rebinding, other network hosts, and
+  local processes/users who do not have the launch URL. It does
+  NOT defend against malware already running as the same Windows
+  user (or as administrator): such a process can read this
+  process's memory, the browser profile/history, the console
+  output containing the launch URL, or simply act directly --
+  no localhost token scheme can change that, and WinTune does
+  not claim otherwise. Treat the printed launch URL like a
+  password for the session: do not share/post it. One cookie
+  caveat follows from the same boundary: cookies ignore ports,
+  so the session cookie is also sent to other 127.0.0.1 services
+  the browser visits during the session; it dies with the
+  session (idle timeout / finish / window close), which is why
+  sessions stay short.
 * ``Origin`` (when sent) must be exactly this server's own origin;
   ``Host`` must be ``127.0.0.1:<port>`` (DNS-rebinding defence).
 * Allowlisted actions only -- there is no "run this command" route:
@@ -74,17 +97,21 @@ import re
 import secrets
 import sys
 import subprocess
+import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, quote, urlsplit
 
 from .hardening import (APPLY_IN_PROGRESS_MESSAGE,
                         ALREADY_RUNNING_MESSAGE, SingleInstanceLock,
                         undo_recovery_message, variance_message)
 
 TOKEN_HEADER = "X-WinTune-Token"
+COOKIE_NAME = "wintune_bridge"
 BRIDGE_PLACEHOLDER = "/*__WINTUNE_BRIDGE__*/null"
+UNDO_ALL_MAX_ITEMS = 50
 PLAN_TTL_SECONDS = 15 * 60
 IDLE_TIMEOUT_SECONDS = 30 * 60
 # 256 KB: a profile import file rides in the JSON body; the
@@ -150,10 +177,60 @@ ADMIN_FALLBACK_MESSAGE = (
 # the lib/ protected-path rules (defence in depth: PowerShell checks
 # again before anything moves).
 _PROTECTED_RE = re.compile(
-    r"(?i)(^|[\\/])(\.git|windows|program files( \(x86\))?|programdata|"
+    r"(?i)(^|[\\/])(\.git|\.ssh|windows|program files( \(x86\))?|"
+    r"programdata|appdata|"
     r"system volume information|\$recycle\.bin|recovery|boot|"
-    r"steamapps|epic games|riot games|valorant|"
-    r"appdata[\\/](local|roaming)[\\/](microsoft|google))([\\/]|$)")
+    r"steamapps|epic games|riot games|valorant)([\\/]|$)")
+# Segment names that are protected once Windows' trailing dot/space
+# stripping is accounted for ("AppData.", ".ssh ", "Windows...").
+_PROTECTED_SEGMENTS = frozenset({
+    ".git", ".ssh", "windows", "program files",
+    "program files (x86)", "programdata", "appdata",
+    "system volume information", "$recycle.bin", "recovery",
+    "boot", "steamapps", "epic games", "riot games", "valorant"})
+
+
+def _token_matches(presented: object, expected: str) -> bool:
+    """Constant-time token compare that never raises on junk.
+
+    ``hmac.compare_digest`` on str raises TypeError for non-ASCII,
+    which would turn a forged header/cookie/query into a 500 (and
+    a distinguishable oracle). Reject non-str / oversized /
+    non-ASCII first, then compare as bytes.
+    """
+    if not isinstance(presented, str) or not presented \
+            or len(presented) > 512:
+        return False
+    try:
+        presented_bytes = presented.encode("ascii")
+    except UnicodeEncodeError:
+        return False
+    return hmac.compare_digest(presented_bytes,
+                               expected.encode("ascii"))
+
+
+def powershell_exe(environ: dict | None = None) -> str:
+    """Absolute path to Windows PowerShell -- never a PATH lookup.
+
+    A bare ``powershell.exe`` is resolved through the process PATH
+    / current directory, so a planted powershell.exe next to the
+    results folder (or earlier on PATH) would run instead, with
+    WinTune's arguments and, after elevation, administrator
+    rights. ``%SystemRoot%`` is set by Windows itself; validate
+    its shape and fall back to the standard location.
+    """
+    env = os.environ if environ is None else environ
+    root = ""
+    for key in ("SystemRoot", "SYSTEMROOT", "WINDIR", "windir"):
+        if env.get(key):
+            root = str(env[key]).strip()
+            break
+    if not re.fullmatch(r"[A-Za-z]:[\\/][^\\/][^\"<>|?*\x00-\x1f]*",
+                        root) \
+            or ".." in re.split(r"[\\/]", root):
+        root = r"C:\Windows"
+    return (root.rstrip("\\/")
+            + r"\System32\WindowsPowerShell\v1.0\powershell.exe")
 
 
 class BridgeError(Exception):
@@ -363,7 +440,7 @@ def elevated_relaunch_command(argv: list[str],
         script += f" -ArgumentList @({args})"
     if cwd:
         script += f" -WorkingDirectory {_ps_quote(str(cwd))}"
-    return ["powershell.exe", "-NoProfile", "-Command", script]
+    return [powershell_exe(), "-NoProfile", "-Command", script]
 
 
 def run_elevated_relaunch(argv: list[str], cwd: Path,
@@ -379,23 +456,69 @@ def run_elevated_relaunch(argv: list[str], cwd: Path,
         raw = (proc.stderr or proc.stdout or "").strip()
         raise RuntimeError(raw or "Windows did not reopen WinTune.")
 
+def _path_segments(path: str) -> list[str]:
+    return [seg for seg in re.split(r"[\\/]+", path) if seg != ""]
+
+
 def validate_target_path(raw: object, *, what: str = "folder") -> str:
     """Validate a user-supplied folder path server-side.
 
-    Existence/protected checks that need the real filesystem happen
-    in PowerShell; here we refuse empty, relative-with-traversal,
-    drive-root, and obviously protected/system locations.
+    Only drive-absolute Windows paths (``D:\\Downloads``; POSIX
+    absolute on dev/test hosts) are accepted. Relative and
+    drive-relative paths (``Downloads``, ``C:Downloads``,
+    ``\\Downloads``), UNC/device paths (``\\\\server\\share``,
+    ``\\\\?\\...``), ``..``/``.`` segments, 8.3 short-name aliases
+    (``PROGRA~1``, ``APPDAT~1`` -- they bypass name-based protected
+    checks), alternate-data-stream colons, wildcards, environment
+    expansions, drive roots, and protected segments (AppData,
+    .ssh, Windows, game/app folders, incl. trailing-dot/space
+    spellings Windows strips) are all refused. Existence checks
+    that need the real filesystem happen again in PowerShell.
     """
     if not isinstance(raw, str) or not raw.strip():
         raise BridgeError(400, f"Please choose a {what} first.")
     path = raw.strip().strip('"')
-    if len(path) > 1024 or "\x00" in path:
-        raise BridgeError(400, f"That {what} path does not look valid.")
-    if re.fullmatch(r"[A-Za-z]:[\\/]?", path) or path in ("/", "\\"):
+    invalid = BridgeError(
+        400, f"That {what} path does not look valid. Use a full "
+             "path like D:\\Downloads (copy it from Explorer's "
+             "address bar). Nothing was changed.")
+    if len(path) > 1024 or any(ord(c) < 32 for c in path) \
+            or any(c in path for c in '<>|?*"') \
+            or "%" in path or path.startswith("~"):
+        raise invalid
+    if path.startswith(("\\\\", "//")):
+        raise BridgeError(
+            400, "WinTune will not act on a network (UNC) path. "
+                 f"Choose a {what} on a drive in this PC. "
+                 "Nothing was changed.")
+    is_windows = re.match(r"^[A-Za-z]:[\\/]", path) is not None
+    is_posix = path.startswith("/") and "\\" not in path
+    if not (is_windows or is_posix):
+        # Relative, drive-relative (C:foo), root-relative (\foo),
+        # or a bare drive: where it lands depends on the process
+        # working directory / per-drive cwd, so it is never the
+        # folder the user can see in the preview.
+        raise invalid
+    segments = _path_segments(path)
+    if is_windows:
+        segments = segments[1:]  # drop "C:" drive segment
+    if not segments:
         raise BridgeError(
             400, "WinTune will not act on a whole drive root. "
                  f"Choose a specific {what} inside it.")
-    if _PROTECTED_RE.search(path):
+    for segment in segments:
+        if segment in (".", "..") or ":" in segment:
+            raise invalid
+        if re.fullmatch(r"[^.\\/]{1,6}~\d{1,2}(?:\.[^.\\/]{1,3})?",
+                        segment, re.IGNORECASE):
+            raise BridgeError(
+                400, "WinTune will not use a shortened (8.3) path "
+                     "like PROGRA~1, because it can hide which "
+                     "folder it really is. Use the full folder "
+                     "name from Explorer. Nothing was changed.")
+    normalised = [seg.rstrip(". ").lower() for seg in segments]
+    if any(seg in _PROTECTED_SEGMENTS for seg in normalised) \
+            or _PROTECTED_RE.search(path):
         raise BridgeError(
             400, "WinTune will not move this folder. That location "
                  "is a game, app or Windows system folder, and "
@@ -481,22 +604,70 @@ def _is_ip(value: object) -> bool:
 
 def validate_journal_path(raw: object, work_dir: Path) -> str:
     """Undo only accepts journals under the WinTune work folder's
-    backups/ tree -- the only place WinTune writes journals."""
+    backups/ tree -- the only place WinTune writes journals.
+
+    Containment is checked on the *resolved* path, so a symlink /
+    junction inside backups/ pointing outside is refused, and
+    relative, drive-relative, UNC/device and ``..`` spellings are
+    refused before resolution. Windows drive paths are compared
+    case-insensitively; on a non-Windows host (tests) a Windows
+    work dir + Windows journal pair is checked lexically, since
+    there is no Windows filesystem to resolve against.
+    """
     if not isinstance(raw, str) or not raw.strip():
         raise BridgeError(400, "No journal to undo from.")
     path = raw.strip().strip('"')
-    normalised = path.replace("\\", "/").lower()
-    work = str(work_dir).replace("\\", "/").lower().rstrip("/")
-    if "/backups/" not in normalised or not normalised.endswith(".json"):
-        raise BridgeError(400, "That is not a WinTune journal. "
-                               "Nothing was changed.")
-    # Windows paths compare case-insensitively; require the journal to
-    # sit under this session's work folder when both look absolute.
-    if re.match(r"^[a-z]:/", normalised) and re.match(r"^[a-z]:/", work):
-        if not normalised.startswith(work + "/backups/"):
-            raise BridgeError(
-                400, "That journal is outside this WinTune folder. "
-                     "Use the undo command printed when it was created.")
+    refused = BridgeError(
+        400, "That is not a WinTune journal in this WinTune "
+             "folder's backups folder. Nothing was changed. Use "
+             "the undo command printed when it was created.")
+    if len(path) > 1024 or any(ord(c) < 32 for c in path) \
+            or any(c in path for c in '<>|?*"') \
+            or not path.lower().endswith(".json"):
+        raise refused
+    if path.startswith(("\\\\", "//")):
+        raise refused  # UNC / device namespace
+    segments = _path_segments(path)
+    if any(seg in (".", "..") for seg in segments):
+        raise refused
+    work_text = str(work_dir)
+    cand_windows = re.match(r"^[A-Za-z]:[\\/]", path) is not None
+    work_windows = re.match(r"^[A-Za-z]:[\\/]", work_text) is not None
+    if cand_windows or work_windows:
+        if not (cand_windows and work_windows):
+            raise refused
+        # Any colon past the drive letter is an ADS / junk spelling.
+        if any(":" in seg for seg in segments[1:]):
+            raise refused
+        cand = "/".join(segments).lower()
+        work = "/".join(_path_segments(work_text)).lower()
+        if sys.platform == "win32":
+            # Real resolution: junctions/symlinks inside backups/
+            # must not smuggle the journal outside the work tree.
+            try:
+                resolved = Path(path).resolve()
+                backups = (Path(work_dir) / "backups").resolve()
+                resolved.relative_to(backups)
+            except (OSError, ValueError):
+                raise refused
+            if resolved.suffix.lower() != ".json":
+                raise refused
+            return path
+        if not cand.startswith(work + "/backups/"):
+            raise refused
+        return path
+    # POSIX absolute only; backslashes are not separators here and
+    # a relative journal could land anywhere the cwd points.
+    if not path.startswith("/") or "\\" in path:
+        raise refused
+    try:
+        resolved = Path(path).resolve()
+        backups = (Path(work_dir) / "backups").resolve()
+        resolved.relative_to(backups)
+    except (OSError, ValueError):
+        raise refused
+    if resolved.suffix.lower() != ".json":
+        raise refused
     return path
 
 
@@ -507,23 +678,41 @@ class PowerShellExecutor:
     (never interpolated into a command line, so paths with quotes or
     spaces cannot inject anything) and the script prints one
     ``WINTUNE-BRIDGE-JSON:{...}`` line with the result.
+
+    Each call gets its OWN uniquely-named request file (mkstemp,
+    O_EXCL) and calls are serialised with a lock: concurrent
+    plan/apply/job threads can never overwrite each other's
+    request, read another call's plan, or delete a file another
+    PowerShell process is still reading -- the old shared
+    ``.bridge-request.json`` allowed all three.
     """
 
     def __init__(self, work_dir: Path, runner=subprocess.run):
         self.work_dir = Path(work_dir)
         self.runner = runner
+        self._lock = threading.Lock()
 
     def __call__(self, request: dict) -> dict:
+        with self._lock:
+            return self._call_locked(request)
+
+    def _call_locked(self, request: dict) -> dict:
         script = self.work_dir / "bridge-actions.ps1"
         if not script.is_file():
             raise BridgeError(500, "bridge-actions.ps1 is missing from "
                                    "the WinTune folder; re-run "
                                    "WinTune.exe / WinTune.bat.")
-        req_path = self.work_dir / ".bridge-request.json"
-        req_path.write_text(json.dumps(request), encoding="utf-8")
+        fd, req_name = tempfile.mkstemp(
+            dir=str(self.work_dir), prefix=".bridge-request-",
+            suffix=".json")
+        req_path = Path(req_name)
         try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                json.dump(request, fh)
+                fh.flush()
+                os.fsync(fh.fileno())
             proc = self.runner(
-                ["powershell.exe", "-NoProfile", "-ExecutionPolicy",
+                [powershell_exe(), "-NoProfile", "-ExecutionPolicy",
                  "Bypass", "-File", str(script),
                  "-RequestPath", str(req_path)],
                 cwd=str(self.work_dir), capture_output=True, text=True,
@@ -729,6 +918,13 @@ class Bridge:
                 work_dir=self.work_dir)
         self.update_checker = update_checker
         self.token = secrets.token_urlsafe(32)
+        # Distinct one-time launch token for the URL the launcher
+        # opens: exchanging it sets the session cookie, after
+        # which the URL is worthless (browser history / a copied
+        # console line cannot reopen the dashboard). The API token
+        # above never appears in any URL.
+        self.launch_token = secrets.token_urlsafe(32)
+        self._launch_used = False
         self.idle_timeout = idle_timeout
         self.last_activity = time.monotonic()
         self._plans: dict[str, dict] = {}
@@ -756,7 +952,49 @@ class Bridge:
         return self.dashboard_html
 
     # -- auth --------------------------------------------------------
-    def check_auth(self, headers) -> None:
+    def launch_url(self) -> str:
+        """One-time URL the launcher opens in the browser.
+
+        Contains the launch token, so treat it as a session
+        secret: never log it anywhere shareable or send it out.
+        """
+        return (f"http://127.0.0.1:{self.port}/"
+                f"?t={quote(self.launch_token, safe='')}")
+
+    def cookie_header(self) -> str:
+        """Set-Cookie value exchanging a launch for a session.
+
+        HttpOnly (page JS cannot read it; it does not need to --
+        the API token rides in the page config as before),
+        SameSite=Strict (cross-site requests never carry it, so
+        cookie auth cannot be CSRF'd), Path=/, session lifetime.
+        No Secure flag: the origin is plain http on 127.0.0.1.
+        """
+        return (f"{COOKIE_NAME}={self.token}; HttpOnly; "
+                "SameSite=Strict; Path=/")
+
+    def _cookie_valid(self, headers) -> bool:
+        raw = headers.get("Cookie") or ""
+        if not isinstance(raw, str) or len(raw) > 4096:
+            return False
+        for part in raw.split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == COOKIE_NAME:
+                return _token_matches(value.strip().strip('"'),
+                                      self.token)
+        return False
+
+    def exchange_launch_token(self, presented: object) -> bool:
+        """Consume the one-time launch token; True exactly once."""
+        with self._lock:
+            if self._launch_used:
+                return False
+            if not _token_matches(presented, self.launch_token):
+                return False
+            self._launch_used = True
+            return True
+
+    def check_host_origin(self, headers) -> None:
         host = headers.get("Host", "")
         if self.port is not None and host != f"127.0.0.1:{self.port}":
             raise BridgeError(403, "Refused: unexpected host.")
@@ -764,11 +1002,38 @@ class Bridge:
         if origin is not None and self.port is not None:
             if origin != f"http://127.0.0.1:{self.port}":
                 raise BridgeError(403, "Refused: cross-origin request.")
-        presented = headers.get(TOKEN_HEADER, "")
-        if not presented or not hmac.compare_digest(presented,
-                                                    self.token):
-            raise BridgeError(403, "Refused: missing or invalid "
-                                   "WinTune session token.")
+
+    def check_auth(self, headers) -> None:
+        """API auth: token header, or the session cookie.
+
+        The dashboard sends both (header explicitly, cookie
+        automatically on same-origin fetch). Cookie-only requests
+        still pass Host + Origin checks above, and SameSite=Strict
+        keeps the cookie off cross-site requests entirely.
+        """
+        self.check_host_origin(headers)
+        if _token_matches(headers.get(TOKEN_HEADER, ""), self.token):
+            return
+        if self._cookie_valid(headers):
+            return
+        raise BridgeError(403, "Refused: missing or invalid "
+                               "WinTune session token.")
+
+    def _job_running(self) -> bool:
+        with self._lock:
+            return any(j["status"] == "running"
+                       for j in self._jobs.values())
+
+    def _refuse_if_job_running(self, what: str) -> None:
+        if self._job_running():
+            raise BridgeError(
+                409,
+                "WinTune is still working on a copy or update, so "
+                f"it will not {what} yet -- closing now could "
+                "interrupt it and leave a partial copy. Wait for "
+                "it to finish in this tab, then try again. "
+                "Nothing else was changed.",
+                error_code="job_in_progress")
 
     # -- actions -----------------------------------------------------
     def handle(self, payload: object) -> dict:
@@ -779,6 +1044,10 @@ class Bridge:
         action = payload.get("action")
         phase = payload.get("phase")
         if action == "finish" and phase == "apply":
+            # Finishing shuts the server down; a running copy /
+            # app-update job is a daemon thread and would be
+            # interrupted mid-write. Refuse until it lands.
+            self._refuse_if_job_running("close")
             return {"ok": True, "finish": True,
                     "message": "Bridge closing. Nothing else changed."}
         if action == "job-status":
@@ -1067,33 +1336,72 @@ class Bridge:
                 "message": " ".join(summary)}
 
     def _undo_all(self, payload):
+        """Undo a batch, per-item: one bad journal / failing undo
+        is reported in its own result and never aborts (or hides)
+        the rest, duplicates of the same journal undo once, and
+        the batch is capped so one request cannot queue unbounded
+        executor work."""
         if payload.get("confirm") is not True:
             raise BridgeError(400, "Undo-all needs your explicit "
                                    "confirmation. Nothing was changed.")
         items = payload.get("items")
         if not isinstance(items, list) or not items:
             raise BridgeError(400, "Nothing to undo.")
+        if len(items) > UNDO_ALL_MAX_ITEMS:
+            raise BridgeError(
+                400, f"Undo-all takes at most {UNDO_ALL_MAX_ITEMS} "
+                     "items at a time. Undo them in smaller "
+                     "batches. Nothing was changed.")
         results = []
+        seen: set[tuple[str, str]] = set()
         for item in reversed(items):
             if not isinstance(item, dict):
+                results.append({"ok": False, "title": None,
+                                "message": "That undo item was "
+                                           "not readable, so it "
+                                           "was skipped. Nothing "
+                                           "was changed for it."})
                 continue
+            title = item.get("title")
+            title = title[:200] if isinstance(title, str) else None
             kind = item.get("kind")
             if kind not in UNDO_KINDS:
-                results.append({"ok": False, "title": item.get("title"),
+                results.append({"ok": False, "title": title,
                                 "message": "Unknown undo type."})
                 continue
-            journal = validate_journal_path(
-                item.get("journal_path"), self.work_dir)
+            try:
+                journal = validate_journal_path(
+                    item.get("journal_path"), self.work_dir)
+            except BridgeError as exc:
+                results.append({"ok": False, "title": title,
+                                "message": exc.message,
+                                "error_code": exc.error_code})
+                continue
+            key = (kind, journal.replace("\\", "/").lower())
+            if key in seen:
+                # Same journal listed twice (double-click / merged
+                # result cards): undoing it twice would fail or,
+                # worse, re-move files. One undo, one result.
+                continue
+            seen.add(key)
             if kind == "network" and not self.elevated:
                 refusal = self._admin_refusal()
-                refusal["title"] = item.get("title")
+                refusal["title"] = title
                 results.append(refusal)
                 continue
-            result = normalise_result(self.executor(
-                {"action": "undo", "phase": "apply",
-                 "params": {"kind": kind, "journal_path": journal}}))
+            try:
+                result = normalise_result(self.executor(
+                    {"action": "undo", "phase": "apply",
+                     "params": {"kind": kind,
+                                "journal_path": journal}}))
+            except BridgeError as exc:
+                result = exc.payload()
+            except Exception as exc:  # keep going, hide nothing
+                message, code = calm_error(exc)
+                result = {"ok": False, "message": message,
+                          "details": str(exc), "error_code": code}
             result.setdefault("ok", True)
-            result["title"] = item.get("title")
+            result["title"] = title
             if result.get("ok"):
                 self._record_fix(kind, "undone", journal)
             results.append(result)
@@ -1101,6 +1409,7 @@ class Bridge:
                 "message": "Undo finished: "
                            f"{sum(1 for r in results if r.get('ok'))} "
                            f"of {len(results)} undone."}
+
 
     def _annotate_admin(self, result: dict) -> dict:
         """Network preview: warn calmly *before* Apply if this
@@ -1135,6 +1444,9 @@ class Bridge:
                     "Preview the fix and click Apply."}
         if self.relaunch_elevated is None:
             return self._admin_refusal()
+        # Relaunching finishes this session (server shutdown);
+        # never do that under a running copy/update job.
+        self._refuse_if_job_running("reopen with permission")
         try:
             self.relaunch_elevated()
         except Exception as exc:  # UAC declined / launch failed
@@ -1254,6 +1566,11 @@ class Bridge:
             self._jobs[job_id] = job
 
         def run():
+            # A running job is activity: it blocks idle shutdown
+            # (see idle_expired) and refreshes the clock when it
+            # lands, so the result/Undo stays reachable for a
+            # full idle window after a long copy.
+            self.last_activity = time.monotonic()
             try:
                 result = normalise_result(self.executor(request))
                 result.setdefault("ok", True)
@@ -1276,7 +1593,9 @@ class Bridge:
                                      result.get("journal_path"))
             with self._lock:
                 job["status"] = "done"
+                job["finished"] = time.monotonic()
                 job["result"] = result
+            self.last_activity = time.monotonic()
 
         threading.Thread(target=run, daemon=True).start()
         return {"ok": True, "job_id": job_id, "status": "running",
@@ -1340,10 +1659,13 @@ class Bridge:
                            "auto-deleted)."}
 
     def _prune_jobs(self) -> None:
+        # Prune from *finish* time: a copy that ran longer than
+        # the idle timeout must still report its result/Undo.
         now = time.monotonic()
         expired = [jid for jid, j in self._jobs.items()
                    if j["status"] == "done"
-                   and now - j["started"] > IDLE_TIMEOUT_SECONDS]
+                   and now - j.get("finished", j["started"])
+                   > IDLE_TIMEOUT_SECONDS]
         for jid in expired:
             del self._jobs[jid]
 
@@ -1442,6 +1764,7 @@ class Bridge:
             self.last_activity = time.monotonic()
 
         def run():
+            self.last_activity = time.monotonic()
             try:
                 result = self.app_upgrader(
                     plan, self.work_dir, progress=progress)
@@ -1458,7 +1781,9 @@ class Bridge:
                                  result.get("journal_path"))
             with self._lock:
                 job["status"] = "done"
+                job["finished"] = time.monotonic()
                 job["result"] = result
+            self.last_activity = time.monotonic()
 
         threading.Thread(target=run, daemon=True).start()
         from .app_updates import NOT_UNDOABLE
@@ -1877,6 +2202,12 @@ class Bridge:
             del self._plans[pid]
 
     def idle_expired(self) -> bool:
+        # A running job blocks idle shutdown outright, however
+        # long the copy/update takes and even if the tab that
+        # started it was closed (polling is not what keeps it
+        # alive; the work itself is).
+        if self._job_running():
+            return False
         return (time.monotonic() - self.last_activity
                 > self.idle_timeout)
 
@@ -1907,7 +2238,8 @@ def make_handler(bridge: Bridge):
             pass
 
         def _send(self, status: int, body: bytes,
-                  content_type: str) -> None:
+                  content_type: str,
+                  extra_headers: dict | None = None) -> None:
             try:
                 self.send_response(status)
                 self.send_header("Content-Type", content_type)
@@ -1915,6 +2247,9 @@ def make_handler(bridge: Bridge):
                 # No CORS headers, ever: cross-origin pages get nothing.
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                for name, value in (extra_headers or {}).items():
+                    self.send_header(name, value)
                 self.end_headers()
                 self.wfile.write(body)
             except CLIENT_DISCONNECT_ERRORS:
@@ -1928,18 +2263,45 @@ def make_handler(bridge: Bridge):
 
         def do_GET(self):
             try:
-                if self.path in ("/", "/index.html"):
-                    # The page itself carries the token; it is only
-                    # reachable on 127.0.0.1 during this session.
-                    host = self.headers.get("Host", "")
-                    if bridge.port is not None and \
-                            host != f"127.0.0.1:{bridge.port}":
-                        raise BridgeError(403, "Refused: unexpected host.")
-                    bridge.last_activity = time.monotonic()
-                    self._send(200,
-                               bridge.dashboard_page().encode("utf-8"),
-                               "text/html; charset=utf-8")
-                elif self.path == "/api/health":
+                parsed = urlsplit(self.path)
+                if parsed.path in ("/", "/index.html"):
+                    # The page embeds the API token, so it is
+                    # gated like the API: session cookie (set by
+                    # the one-time launch exchange) or that
+                    # still-unused launch token. Bare GET / --
+                    # e.g. a local process scanning ports -- is
+                    # 403 and learns nothing.
+                    bridge.check_host_origin(self.headers)
+                    if bridge._cookie_valid(self.headers):
+                        bridge.last_activity = time.monotonic()
+                        self._send(
+                            200,
+                            bridge.dashboard_page().encode("utf-8"),
+                            "text/html; charset=utf-8")
+                        return
+                    launch = parse_qs(parsed.query).get("t", [None])[0]
+                    if launch is not None and \
+                            bridge.exchange_launch_token(launch):
+                        bridge.last_activity = time.monotonic()
+                        # Redirect to plain / so the one-time
+                        # token leaves the address bar/history;
+                        # the cookie carries the session from
+                        # here (refresh, second tab, fetch).
+                        self._send(
+                            303, b"",
+                            "text/html; charset=utf-8",
+                            {"Location": "/",
+                             "Set-Cookie": bridge.cookie_header()})
+                        return
+                    raise BridgeError(
+                        403,
+                        "This dashboard link has expired or was "
+                        "already used. Open WinTune again from its "
+                        "window (or run WinTune.exe / WinTune.bat "
+                        "again) to get a fresh link, and allow "
+                        "cookies for 127.0.0.1 if your browser "
+                        "asks. Nothing was changed.")
+                elif parsed.path == "/api/health":
                     bridge.check_auth(self.headers)
                     self._json(200, {"ok": True, "bridge": True})
                 else:
@@ -1987,20 +2349,35 @@ def serve_bridge(work_dir: Path, dashboard_html: str,
                  executor=None, open_browser=None,
                  idle_timeout: float = IDLE_TIMEOUT_SECONDS,
                  relaunch_argv: list[str] | None = None,
-                 elevated: bool | None = None) -> str:
+                 elevated: bool | None = None,
+                 lock_wait_seconds: float = 10.0) -> str:
     """Serve the dashboard + bridge until finish/idle/close.
 
-    Returns the local URL. Blocks; callers run it as the final step
-    of the launcher so closing the console ends the session.
+    Returns the one-time launch URL (contains the launch token;
+    treat it as a session secret). Blocks; callers run it as the
+    final step of the launcher so closing the console ends the
+    session.
+
+    ``lock_wait_seconds``: how long to retry the single-instance
+    lock before giving up. Elevation relaunches a fresh
+    bridge-only process while the old session still holds the
+    lock and is shutting down; without a retry the elevated
+    window would race its predecessor, see "already running",
+    and exit -- the exact moment the user approved UAC. The
+    bridge-only launcher passes a generous wait; 0 restores
+    fail-fast for tests / a deliberate second launch.
     """
     relaunch = None
     if relaunch_argv:
         def relaunch():
             run_elevated_relaunch(relaunch_argv, Path(work_dir))
     instance = SingleInstanceLock(Path(work_dir))
-    if not instance.acquire():
-        print(ALREADY_RUNNING_MESSAGE)
-        return ""
+    deadline = time.monotonic() + max(0.0, lock_wait_seconds)
+    while not instance.acquire():
+        if time.monotonic() >= deadline:
+            print(ALREADY_RUNNING_MESSAGE)
+            return ""
+        time.sleep(0.2)
     bridge = Bridge(work_dir, dashboard_html, executor=executor,
                     idle_timeout=idle_timeout, elevated=elevated,
                     relaunch_elevated=relaunch)
@@ -2008,16 +2385,17 @@ def serve_bridge(work_dir: Path, dashboard_html: str,
     server = QuietThreadingHTTPServer(("127.0.0.1", 0),
                                       make_handler(bridge))
     bridge.port = server.server_address[1]
-    url = f"http://127.0.0.1:{bridge.port}/"
+    url = bridge.launch_url()
     print(f"Dashboard with action buttons: {url}")
-    print("Buttons work only in this browser tab, only while this "
-          "WinTune window stays open. Close it to end the session.")
+    print("That link works once and only in this browser session; "
+          "do not share it. Buttons work only while this WinTune "
+          "window stays open. Close it to end the session.")
     if open_browser is not None:
         open_browser(url)
 
     def watchdog():
         while not bridge.idle_expired():
-            time.sleep(5)
+            time.sleep(1)
         server.shutdown()
 
     threading.Thread(target=watchdog, daemon=True).start()

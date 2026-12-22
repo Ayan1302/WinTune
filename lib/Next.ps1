@@ -35,7 +35,10 @@ function Get-WTRobustSigma {
     return [math]::Max($sigma, [math]::Max(2.0, 0.03 * $med))
 }
 
-function Get-WTBootVerdict {
+# Named BootDuration (not BootVerdict): lib/Boot.ps1 owns
+# Get-WTBootVerdict (startup-entry classification); loading both
+# modules must not let one silently replace the other.
+function Get-WTBootDurationVerdict {
     <#
     .SYNOPSIS
       Judge one boot against the boots before it.
@@ -169,7 +172,7 @@ function Invoke-WTNext {
         if ($python) { $pythonExe = $python.Source }
     }
     if (-not $pythonExe) {
-        Write-WTLog 'Python not found; install Python 3.10+ or use the pure-PowerShell verdicts (Get-WTBootVerdict).' 'WARN'
+        Write-WTLog 'Python not found; install Python 3.10+ or use the pure-PowerShell verdicts (Get-WTBootDurationVerdict).' 'WARN'
         return
     }
     $data = Get-WTPath 'data'

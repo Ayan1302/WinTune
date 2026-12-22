@@ -33,6 +33,7 @@ foreach ($lib in @('lib\Storage.ps1', 'lib\Duplicates.ps1',
         Write-Host "I can't find $lib next to actions.ps1." -ForegroundColor Red
         Write-Host 'Run this from the unzipped WinTune folder (or via'
         Write-Host 'WinTune.exe / WinTune.bat), not from inside the ZIP.'
+        $global:LASTEXITCODE = 1
         return
     }
 }
@@ -183,7 +184,7 @@ function Invoke-WTOrganiseAction {
         Write-Host "Journal: $($result.journal_path)"
         Write-Host 'Undo everything with (PowerShell in this folder):'
         Write-Host "  . .\lib\Storage.ps1"
-        Write-Host "  Undo-WTStoragePlan -JournalPath '$($result.journal_path)'"
+        Write-Host "  Undo-WTStoragePlan -JournalPath $(ConvertTo-WTQuotedArgument ([string]$result.journal_path))"
     } catch {
         Write-Host "Apply stopped: $($_.Exception.Message)" -ForegroundColor Yellow
         Write-Host 'Any moves that landed are in the journal printed'
@@ -250,7 +251,7 @@ function Invoke-WTDuplicatesAction {
         Write-Host "Journal: $($result.journal_path)"
         Write-Host 'Undo everything with (PowerShell in this folder):'
         Write-Host "  . .\lib\Storage.ps1"
-        Write-Host "  Undo-WTStoragePlan -JournalPath '$($result.journal_path)'"
+        Write-Host "  Undo-WTStoragePlan -JournalPath $(ConvertTo-WTQuotedArgument ([string]$result.journal_path))"
     } catch {
         Write-Host "Apply stopped: $($_.Exception.Message)" -ForegroundColor Yellow
         Write-Host 'Any moves that landed are in the journal printed'
@@ -297,7 +298,7 @@ function Invoke-WTRelocateAction {
         Write-Host "Journal: $($result.journal_path)"
         Write-Host 'Undo everything with (PowerShell in this folder):'
         Write-Host "  . .\lib\Relocate.ps1"
-        Write-Host "  Undo-WTFolderMove -JournalPath '$($result.journal_path)'"
+        Write-Host "  Undo-WTFolderMove -JournalPath $(ConvertTo-WTQuotedArgument ([string]$result.journal_path))"
     } catch {
         Write-Host "Apply stopped: $($_.Exception.Message)" -ForegroundColor Yellow
         Write-Host 'Check the journal printed above; nothing was'
@@ -364,7 +365,7 @@ function Invoke-WTMergeAction {
         Write-Host "Journal: $($result.journal_path)"
         Write-Host 'Undo everything with (PowerShell in this folder):'
         Write-Host "  . .\lib\MergeFolders.ps1"
-        Write-Host "  Undo-WTMergeFolders -JournalPath '$($result.journal_path)'"
+        Write-Host "  Undo-WTMergeFolders -JournalPath $(ConvertTo-WTQuotedArgument ([string]$result.journal_path))"
     } catch {
         Write-Host "Apply stopped: $($_.Exception.Message)" -ForegroundColor Yellow
         Write-Host 'Check the journal printed above; nothing was'

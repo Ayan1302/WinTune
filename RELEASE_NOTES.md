@@ -1,9 +1,9 @@
-# WinTune v1.23.1 — measure, decide, apply with undo
+# WinTune v1.24.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
 explains what it found, applies only reviewed changes with a journal,
-and can undo everything it did. Defender, firewall, Windows Update and
+and can undo its fixes (app updates are the labelled exception). Defender, firewall, Windows Update and
 Windows services are never disabled. Nothing is auto-deleted or
 auto-uninstalled.
 
@@ -35,9 +35,23 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.23.1.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.24.0.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.24.0
+
+- **Full audit hardening:** dashboard XSS fixes (crafted audit/history
+  JSON can no longer inject script), no external webfonts (fully
+  offline), visible version stamp in dashboard footer (bat vs exe
+  parity check), stale results no longer embedded as current,
+  bridge one-time launch token + cookie, unique bridge request
+  files, journal containment, AppData/protected-path refusals,
+  relocate-into-itself refusal, destination-collision seeding,
+  storage journal-before-move, Maintain junction escape fix,
+  GameMode PID-reuse guard, atomic journals, profile undo
+  integrity, release-template signing/checksum validation.
+  644 Python tests.
 
 ## What's new in v1.23.1
 

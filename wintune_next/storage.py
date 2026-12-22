@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import re
 from datetime import date, timedelta
-from pathlib import PureWindowsPath
+from pathlib import Path, PureWindowsPath
+
+from .relocate import has_protected_segment
 
 STORAGE_MYTHS = [
     {"myth": "A registry cleaner speeds up Windows and frees space.",
@@ -75,7 +77,7 @@ _NEGATIONS = ("do not", "don't", "never", "avoid", "should not",
               "refrain from")
 
 _SYSTEM_MARKERS = (
-    "\\windows\\", "\\windows", "\\winsxs\\", "\\system32\\",
+    "\\windows\\", "\\winsxs\\", "\\system32\\",
     "\\syswow64\\", "\\program files\\", "\\program files (x86)\\",
     "\\programdata\\", "\\$recycle.bin\\",
     "\\system volume information\\", "\\recovery\\",
@@ -120,12 +122,27 @@ def filter_recommendations(recs: list[dict]) -> list[dict]:
 
 
 def is_system_path(path: str) -> bool:
-    """True for paths a plan must never touch."""
-    p = str(path or "").replace("/", "\\").lower()
-    if PureWindowsPath(str(path or "")).name.lower() in _SYSTEM_FILES:
+    """True for paths a plan must never touch.
+
+    Shared protected-segment check with relocate/merge/duplicates:
+    AppData, system and app/game folders are refused wherever they
+    appear (a personal profile folder itself is not).
+    """
+    raw = str(path or "")
+    p = raw.replace("/", "\\").lower()
+    if PureWindowsPath(raw).name.lower() in _SYSTEM_FILES:
         return True
     padded = p if p.startswith("\\") else "\\" + p.split(":", 1)[-1]
-    return any(marker in padded + "\\" for marker in _SYSTEM_MARKERS)
+    if any(marker in padded + "\\" for marker in _SYSTEM_MARKERS):
+        return True
+    segments = [s for s in p.split("\\")
+                if s and not re.match(r"^[a-z]:$", s)]
+    # Parent segments decide for a file; a bare protected folder
+    # path (no file leaf) is protected as a whole.
+    if has_protected_segment(segments[:-1]):
+        return True
+    return bool(segments) and "." not in segments[-1] and \
+        has_protected_segment(segments)
 
 
 def _num(value, default=0.0) -> float:
@@ -222,10 +239,22 @@ def _flag_apps(apps: list[dict], today: date) -> list[dict]:
                 reasons.append(f"and huge ({_gb(size)} GB)")
         siblings = groups.get(_normalise_app_name(name), [])
         if len(siblings) > 1:
-            reasons.append(f"{len(siblings)} entries look like "
-                           "versions of the same app")
+            # Only OLDER siblings are candidates: the newest
+            # install is presumably the one in use. Unknown dates
+            # sort oldest, but one entry is always spared.
+            def _sib_key(a):
+                d = _parse_date(a.get("install_date"))
+                return (d.toordinal() if d else 0,
+                        _num(a.get("size_mb")))
+            newest = max(siblings, key=_sib_key)
+            if app is not newest:
+                reasons.append(f"{len(siblings)} entries look like "
+                               "versions of the same app")
         if reasons:
-            safe_name = name.replace('"', "'")
+            # PowerShell single-quoted literal: '' escapes a quote
+            # and nothing inside expands ($(), backticks, ; are
+            # inert), unlike a double-quoted name.
+            safe_name = name.replace("'", "''")
             flagged.append({
                 "name": name,
                 "publisher": str(app.get("publisher", "")),
@@ -235,9 +264,9 @@ def _flag_apps(apps: list[dict], today: date) -> list[dict]:
                 "note": "Human decision only: last-used date is "
                         "unknown from this scan, so size/age alone "
                         "does not mean unused.",
-                "review_command": f'winget list --name "{safe_name}"',
+                "review_command": f"winget list --name '{safe_name}'",
                 "uninstall_command_for_review":
-                    f'winget uninstall --name "{safe_name}"',
+                    f"winget uninstall --name '{safe_name}'",
             })
     flagged.sort(key=lambda a: -a["size_mb"])
     return flagged[:MAX_APP_CANDIDATES]
@@ -542,26 +571,82 @@ def _join(root: str, *parts: str) -> str:
     return "\\".join([base, *parts]) if base else "\\".join(parts)
 
 
+_RESERVED_NAMES = {"con", "prn", "aux", "nul"} | \
+    {f"com{i}" for i in range(1, 10)} | \
+    {f"lpt{i}" for i in range(1, 10)}
+
+
+def sanitise_category(category) -> str:
+    """A category is one plain folder name, never a path.
+
+    Traversal ('../../x'), separators, drive/UNC shapes, reserved
+    device names and trailing dots/spaces all collapse to a safe
+    single segment (or 'Other'), so a hand-edited scan/profile can
+    never steer a move outside the organised tree.
+    """
+    name = str(category or "").strip()
+    name = re.split(r"[\\/]+", name)[-1]
+    name = re.sub(r'[<>:"|?*\x00-\x1f]', " ", name)
+    name = " ".join(name.split()).strip(" .")
+    if not name or name in (".", "..") or \
+            name.lower().split(".")[0] in _RESERVED_NAMES:
+        return "Other"
+    return name[:60].strip(" .") or "Other"
+
+
+def _existing_destinations(container) -> set[str]:
+    """Seed collision checks with files already at the destination.
+
+    Scans/inventories may list them under any of these keys
+    (strings or {path} dicts); without seeding a plan could aim a
+    move at a file that already exists there.
+    """
+    used: set[str] = set()
+    if not isinstance(container, dict):
+        return used
+    for key in ("existing_files", "existing_destinations",
+                "destination_files", "organised_files",
+                "organized_files", "quarantine_existing_files"):
+        for entry in container.get(key) or []:
+            path = entry.get("path") if isinstance(entry, dict) \
+                else entry
+            if path:
+                used.add(str(path).replace("/", "\\").lower())
+    return used
+
+
+def _dest_exists(dest: str) -> bool:
+    """True if an absolute destination already exists on disk
+    (lexists: a dangling symlink still occupies the name)."""
+    try:
+        return Path(dest).is_absolute() and \
+            Path(dest).exists() or \
+            (Path(dest).is_absolute() and Path(dest).is_symlink())
+    except OSError:
+        return True
+
+
 def _unique_destination(dest: str, used: set[str]) -> str:
     """Suffix ' (2)', ' (3)', ... on collision; never overwrite."""
-    if dest.lower() not in used:
+    if dest.lower() not in used and not _dest_exists(dest):
         used.add(dest.lower())
         return dest
     path = PureWindowsPath(dest)
     stem, suffix = path.stem, path.suffix
     parent = str(path.parent)
-    n = 2
-    while True:
+    for n in range(2, 10000):
         candidate = f"{parent}\\{stem} ({n}){suffix}" \
             if parent not in ("", ".") else f"{stem} ({n}){suffix}"
-        if candidate.lower() not in used:
+        if candidate.lower() not in used and \
+                not _dest_exists(candidate):
             used.add(candidate.lower())
             return candidate
-        n += 1
+    raise ValueError(f"no free destination variant for {dest}")
 
 
-def _plan_moves(items, make_dest) -> list[dict]:
-    moves, used, seen_sources = [], set(), set()
+def _plan_moves(items, make_dest, used=None) -> list[dict]:
+    moves, seen_sources = [], set()
+    used = set(used or ())
     for item in items:
         source = str(item.get("path", ""))
         if not source or source.lower() in seen_sources:
@@ -593,6 +678,7 @@ def quarantine_plan(scan: dict) -> list[dict]:
     scan = scan or {}
     return _plan_moves(
         scan.get("old_installers") or [],
+        used=_existing_destinations(scan), make_dest=
         lambda item, source: (
             _join("Quarantine", "Installers",
                   PureWindowsPath(source).name),
@@ -609,16 +695,18 @@ def organisation_plan(scan: dict, root: str = "Organised",
     no overwrites, never system paths, nothing deleted."""
     scan = scan or {}
     today = today or date.today()
+    existing = _existing_destinations(scan)
     moves = _plan_moves(
         scan.get("old_installers") or [],
-        lambda item, source: (
+        used=existing,
+        make_dest=lambda item, source: (
             _join(root, "Quarantine", "Installers",
                   PureWindowsPath(source).name),
             "quarantine",
             f"Old installer ({round(_num(item.get('age_days')))} "
             "days); quarantine first, delete later only after "
             "review."))
-    used = {m["to"].lower() for m in moves}
+    used = existing | {m["to"].lower() for m in moves}
     seen = {m["from"].lower() for m in moves}
 
     def large_dest(item, source):
@@ -637,7 +725,8 @@ def organisation_plan(scan: dict, root: str = "Organised",
         return (_join(folder, PureWindowsPath(source).name),
                 "move", reason)
 
-    for move in _plan_moves(scan.get("large_files") or [], large_dest):
+    for move in _plan_moves(scan.get("large_files") or [], large_dest,
+                            used=existing):
         if move["from"].lower() in seen:
             continue
         # Re-unique against installer destinations too.
@@ -744,7 +833,7 @@ def document_category(path: str,
     ext = PureWindowsPath(str(path or "")).suffix.lower()
     for name, exts in (categories or DOCUMENT_CATEGORIES).items():
         if ext in exts:
-            return name
+            return sanitise_category(name)
     return "Other"
 
 
@@ -779,8 +868,9 @@ def analyse_documents(inventory: dict) -> dict:
     loose = inventory.get("loose_files") or []
     by_category: dict[str, dict] = {}
     for f in loose:
-        cat = f.get("category") or document_category(
-            str(f.get("path") or f.get("name", "")))
+        cat = sanitise_category(f.get("category")) \
+            if f.get("category") else document_category(
+                str(f.get("path") or f.get("name", "")))
         bucket = by_category.setdefault(
             cat, {"files": 0, "size_mb": 0.0})
         bucket["files"] += 1
@@ -853,7 +943,8 @@ def documents_plan(inventory: dict,
                 .get(include_subfolder) or
                 (inventory.get("subfolder_files") or {})
                 .get(str(folder.get("name"))) or [])
-    moves, used = [], set()
+    moves = []
+    used = _existing_destinations(inventory)
     for f in files:
         source = str(f.get("path", ""))
         name = PureWindowsPath(source).name if source else \
@@ -870,9 +961,10 @@ def documents_plan(inventory: dict,
             continue
         if "\\organised\\" in source.lower().replace("/", "\\"):
             continue
-        category = (document_category(source, categories)
-                    if categories else
-                    f.get("category") or document_category(source))
+        category = sanitise_category(
+            document_category(source, categories)
+            if categories else
+            f.get("category") or document_category(source))
         year = today.year
         if f.get("last_write_time"):
             try:
@@ -884,18 +976,25 @@ def documents_plan(inventory: dict,
             year = (today - timedelta(
                 days=int(_num(f.get("age_days"))))).year
         dest = _join(organised, category, str(year), name)
-        # Collision: suffix -1/-2 (never overwrite).
-        if dest.lower() in used:
+        # Collision (incl. files already there): suffix -1/-2,
+        # never overwrite; exhaustion skips rather than collides.
+        if dest.lower() in used or _dest_exists(dest):
             stem = PureWindowsPath(dest).stem
             suffix = PureWindowsPath(dest).suffix
             parent = str(PureWindowsPath(dest).parent)
-            n = 1
-            while True:
+            dest = None
+            for n in range(1, 10000):
                 candidate = f"{parent}\\{stem}-{n}{suffix}"
-                if candidate.lower() not in used:
+                if candidate.lower() not in used and \
+                        not _dest_exists(candidate):
                     dest = candidate
                     break
-                n += 1
+            if dest is None:
+                skipped.append({
+                    "name": name,
+                    "reason": "no free destination name; skipped "
+                              "rather than overwrite"})
+                continue
         used.add(dest.lower())
         moves.append({
             "action": "move", "from": source, "to": dest,
@@ -966,6 +1065,8 @@ _DRIVE_MANAGED_NAMES = {
     "ubisoft game launcher", "rockstar games", "organised",
     "organized", ".git", "node_modules", "windows", "programdata",
     "users", "perflogs", "msocache", "found.000",
+    "appdata", "application data", "system32", "syswow64",
+    "winsxs", "steamapps", "boot", "efi",
 }
 
 
@@ -1000,8 +1101,9 @@ def analyse_drive(inventory: dict) -> dict:
     loose = inventory.get("loose_files") or []
     by_category: dict[str, dict] = {}
     for f in loose:
-        cat = f.get("category") or document_category(
-            str(f.get("path") or f.get("name", "")))
+        cat = sanitise_category(f.get("category")) \
+            if f.get("category") else document_category(
+                str(f.get("path") or f.get("name", "")))
         bucket = by_category.setdefault(cat, {"files": 0, "size_mb": 0.0})
         bucket["files"] += 1
         bucket["size_mb"] += _num(f.get("size_mb"))
@@ -1068,7 +1170,8 @@ def drive_plan(inventory: dict,
             files.extend(
                 (inventory.get("subfolder_files") or {})
                 .get(include_subfolder) or [])
-    moves, used = [], set()
+    moves = []
+    used = _existing_destinations(inventory)
     for f in files:
         source = str(f.get("path", ""))
         name = PureWindowsPath(source).name if source else \
@@ -1093,9 +1196,10 @@ def drive_plan(inventory: dict,
                             "reason": "inside system/app/game folder; "
                                       "refused"})
             continue
-        category = (document_category(source, categories)
-                    if categories else
-                    f.get("category") or document_category(source))
+        category = sanitise_category(
+            document_category(source, categories)
+            if categories else
+            f.get("category") or document_category(source))
         year = today.year
         if f.get("last_write_time"):
             try:
@@ -1107,15 +1211,23 @@ def drive_plan(inventory: dict,
             year = (today - timedelta(
                 days=int(_num(f.get("age_days"))))).year
         dest = _join(organised, category, str(year), name)
-        if dest.lower() in used:
+        if dest.lower() in used or _dest_exists(dest):
             stem = PureWindowsPath(dest).stem
             suffix = PureWindowsPath(dest).suffix
             dest_parent = str(PureWindowsPath(dest).parent)
-            for i in range(1, 1000):
+            dest = None
+            for i in range(1, 10000):
                 candidate = _join(dest_parent, f"{stem}-{i}{suffix}")
-                if candidate.lower() not in used:
+                if candidate.lower() not in used and \
+                        not _dest_exists(candidate):
                     dest = candidate
                     break
+            if dest is None:
+                skipped.append({
+                    "name": name,
+                    "reason": "no free destination name; skipped "
+                              "rather than overwrite"})
+                continue
         used.add(dest.lower())
         moves.append({
             "action": "move", "from": source, "to": dest,

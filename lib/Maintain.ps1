@@ -37,18 +37,53 @@ $script:WTMaintainProtectedRoots = @(
 )
 $script:WTMaintainProtectedSegments = @(
     '\documents\', '\desktop\', '\pictures\', '\music\', '\videos\',
-    '\downloads\', '\onedrive\', '\.git\'
+    '\downloads\', '\onedrive\', '\.git\', '\.ssh\'
 )
+# Drive-agnostic: the same system folders on D:/E:/... are just as
+# protected as on C:. (Windows\Temp stays deletable -- it is a
+# default maintenance target -- but System32 etc. never are.)
+$script:WTMaintainProtectedPattern =
+    '^[a-z]:\\(windows\\(system32|syswow64|winsxs|servicing|installer|systemapps)|program files( \(x86\))?|programdata\\microsoft\\(windows defender|windows\\windows update))(\\|$)'
 
 function ConvertTo-WTMaintainNormalPath {
-    # Pure string normalisation for comparisons (no filesystem access,
-    # so planning is testable anywhere).
+    # Pure string normalisation for comparisons (no filesystem
+    # access, so planning is testable anywhere). '.' segments are
+    # dropped and '..' resolved lexically (never above the drive
+    # root), so 'C:\Temp\..\Windows\System32\x' canonicalises to
+    # the protected path it really is instead of sneaking past the
+    # prefix checks as an allowed temp file.
     param([Parameter(Mandatory)][AllowEmptyString()][string]$Path)
     $normal = $Path.Trim().Replace('/', '\').ToLowerInvariant()
-    while ($normal.Length -gt 3 -and $normal.EndsWith('\')) {
-        $normal = $normal.Substring(0, $normal.Length - 1)
+    $normal = $normal -replace '\\{2,}', '\'
+    $prefix = ''
+    $rest = $normal
+    if ($normal -match '^([a-z]:)(\\.*)?$') {
+        $prefix = $Matches[1] + '\'
+        $rest = if ($Matches[2]) { $Matches[2].TrimStart('\') } else { '' }
+    } elseif ($normal.StartsWith('\')) {
+        $prefix = '\'
+        $rest = $normal.TrimStart('\')
     }
-    $normal
+    $parts = New-Object System.Collections.ArrayList
+    foreach ($segment in @($rest -split '\\')) {
+        if (-not $segment -or $segment -eq '.') { continue }
+        if ($segment -eq '..') {
+            if ($parts.Count -gt 0 -and
+                    $parts[$parts.Count - 1] -ne '..') {
+                $parts.RemoveAt($parts.Count - 1)
+            } elseif (-not $prefix) {
+                [void]$parts.Add('..')
+            }
+            continue
+        }
+        [void]$parts.Add($segment)
+    }
+    $joined = ($parts -join '\')
+    if ($prefix) {
+        if ($joined) { return ($prefix + $joined) }
+        return $prefix
+    }
+    return $joined
 }
 
 function Test-WTMaintainPathUnder {
@@ -83,6 +118,10 @@ function Test-WTMaintainProtectedPath {
     foreach ($root in $script:WTMaintainProtectedRoots) {
         if (Test-WTMaintainPathUnder $normal $root) { return $true }
     }
+    if ($normal -match $script:WTMaintainProtectedPattern) {
+        return $true
+    }
+    if ($normal -match '^[a-z]:\\windows$') { return $true }
     foreach ($segment in $script:WTMaintainProtectedSegments) {
         if (($normal + '\').Contains($segment)) { return $true }
     }
@@ -236,15 +275,41 @@ function Get-WTMaintenancePlan {
     if (-not $Targets.Count) { $Targets = @(Get-WTMaintainDefaultTarget) }
     $files = @()
     foreach ($target in $Targets) {
-        if (-not (Test-Path $target)) { continue }
-        $files += @(Get-ChildItem -LiteralPath $target -Recurse -File `
-            -Force -ErrorAction SilentlyContinue | ForEach-Object {
-            [pscustomobject]@{
-                FullName = $_.FullName; Length = $_.Length
-                LastWriteTime = $_.LastWriteTime
-                Attributes = "$($_.Attributes)"
+        if (-not (Test-Path -LiteralPath $target `
+                -PathType Container)) { continue }
+        $targetItem = Get-Item -LiteralPath $target -Force `
+            -ErrorAction SilentlyContinue
+        if (-not $targetItem -or ($targetItem.Attributes -band
+                [System.IO.FileAttributes]::ReparsePoint)) {
+            continue
+        }
+        # Manual walk: Get-ChildItem -Recurse descends into
+        # junctions/symlinked folders, which could escape the temp
+        # root into Documents or a system folder. Reparse points
+        # are never descended into and never listed for deletion.
+        $stack = New-Object System.Collections.ArrayList
+        [void]$stack.Add($target)
+        while ($stack.Count -gt 0) {
+            $current = [string]$stack[$stack.Count - 1]
+            $stack.RemoveAt($stack.Count - 1)
+            foreach ($item in @(Get-ChildItem -LiteralPath $current `
+                    -Force -ErrorAction SilentlyContinue)) {
+                if ($item.Attributes -band
+                        [System.IO.FileAttributes]::ReparsePoint) {
+                    continue
+                }
+                if ($item.PSIsContainer) {
+                    [void]$stack.Add($item.FullName)
+                } else {
+                    $files += [pscustomobject]@{
+                        FullName = $item.FullName
+                        Length = $item.Length
+                        LastWriteTime = $item.LastWriteTime
+                        Attributes = "$($item.Attributes)"
+                    }
+                }
             }
-        })
+        }
     }
     New-WTMaintenancePlan -Files $files -Targets $Targets `
         -OlderThanDays $OlderThanDays -MinSizeBytes $MinSizeBytes `
@@ -373,6 +438,24 @@ function Invoke-WTMaintenance {
             continue
         }
         try {
+            # Identity re-check immediately before deletion: the
+            # file must still be the same plain, old-enough file
+            # the plan measured -- not swapped for a folder,
+            # junction, or a fresh file with the same name.
+            $nowItem = Get-Item -LiteralPath $entry.path -Force `
+                -ErrorAction Stop
+            if ($nowItem.PSIsContainer -or
+                    ($nowItem.Attributes -band
+                        [System.IO.FileAttributes]::ReparsePoint)) {
+                throw 'no longer a plain file at delete time'
+            }
+            if ([long]$nowItem.Length -ne [long]$item.Length -or
+                    $nowItem.LastWriteTime -ne $item.LastWriteTime) {
+                throw 'changed since the plan was made; skipped'
+            }
+            if ($nowItem.LastWriteTime -ge $plan.Cutoff) {
+                throw 'no longer older than the cutoff; skipped'
+            }
             Remove-Item -LiteralPath $entry.path -Force -ErrorAction Stop
             if (Test-Path -LiteralPath $entry.path) {
                 throw 'file still present after Remove-Item'

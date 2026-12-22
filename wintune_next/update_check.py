@@ -25,6 +25,7 @@ boring:
 from __future__ import annotations
 
 import json
+import math
 import re
 import time
 import urllib.error
@@ -92,6 +93,26 @@ def is_newer(candidate: object, current: object) -> bool:
     return compare_versions(candidate, current) == 1
 
 
+def _valid_published_at(value: object) -> str | None:
+    """A real ISO-8601 timestamp with timezone, or None.
+
+    ``published_at`` is displayed and cached, so an arbitrary
+    string from a garbled/poisoned payload or cache file must not
+    ride through verbatim. Format only: a future date is GitHub's
+    business (and test fixtures use one), a non-date is not.
+    """
+    if not isinstance(value, str) or not 10 <= len(value) <= 64:
+        return None
+    text = value.strip()
+    try:
+        parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or not 2000 <= parsed.year <= 2100:
+        return None
+    return text
+
+
 def parse_release_payload(payload: object) -> dict | None:
     """Extract {version, tag, url, published_at} from GitHub JSON.
 
@@ -110,13 +131,12 @@ def parse_release_payload(payload: object) -> dict | None:
     if not (isinstance(url, str)
             and url.startswith(_RELEASE_URL_PREFIX)):
         url = RELEASES_PAGE
-    published = payload.get("published_at")
     return {
         "version": str(tag).lstrip("vV"),
         "tag": str(tag),
         "url": url,
-        "published_at": published if isinstance(published, str)
-        else None,
+        "published_at": _valid_published_at(
+            payload.get("published_at")),
     }
 
 
@@ -146,7 +166,13 @@ def cache_path(work_dir: Path) -> Path:
     return Path(work_dir) / "backups" / "update-check" / "cache.json"
 
 
-def _read_cache(path: Path) -> dict | None:
+# Clock-skew allowance for a cache stamped moments "in the future"
+# by a clock correction; beyond this the stamp is poisoned/corrupt.
+_CACHE_FUTURE_SKEW_SECONDS = 300
+
+
+def _read_cache(path: Path,
+                now_epoch: float | None = None) -> dict | None:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -155,12 +181,23 @@ def _read_cache(path: Path) -> dict | None:
         return None
     if parse_version(data.get("version")) is None:
         return None
-    if not isinstance(data.get("checked_at_epoch"), (int, float)):
+    epoch = data.get("checked_at_epoch")
+    if isinstance(epoch, bool) \
+            or not isinstance(epoch, (int, float)) \
+            or not math.isfinite(epoch) or epoch <= 0:
+        return None
+    now = time.time() if now_epoch is None else now_epoch
+    if epoch > now + _CACHE_FUTURE_SKEW_SECONDS:
+        # A future stamp would make ``now - epoch`` negative and
+        # the cache "fresh" for years, silently suppressing every
+        # update check. Reject it and ask GitHub again instead.
         return None
     url = data.get("url")
     if not (isinstance(url, str)
             and url.startswith(_RELEASE_URL_PREFIX)):
         data["url"] = RELEASES_PAGE
+    data["published_at"] = _valid_published_at(
+        data.get("published_at"))
     return data
 
 
@@ -217,7 +254,7 @@ def check_for_update(current: str | None = None,
     current = current or __version__
     now = time.time() if now_epoch is None else now_epoch
     path = cache_file or (cache_path(work_dir) if work_dir else None)
-    cached = _read_cache(path) if path else None
+    cached = _read_cache(path, now_epoch=now) if path else None
     if cached and not force and \
             now - cached["checked_at_epoch"] < CACHE_TTL_SECONDS:
         return _verdict(current, cached, cached=True, stale=False)

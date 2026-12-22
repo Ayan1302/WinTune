@@ -326,13 +326,17 @@ function Write-WTJournal {
         New-Item -ItemType Directory -Path $directory -Force | Out-Null
     }
     Set-WTJournalProp $Journal 'updated' (Get-Date).ToString('o')
-    $tmp = "$Path.tmp-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $tmp = "$Path.tmp-$([guid]::NewGuid().ToString('N'))"
     try {
         $Journal | ConvertTo-Json -Depth 8 |
-            Set-Content -Path $tmp -Encoding UTF8
-        Move-Item -Path $tmp -Destination $Path -Force
+            Set-Content -LiteralPath $tmp -Encoding UTF8 -ErrorAction Stop
+        Move-Item -LiteralPath $tmp -Destination $Path -Force `
+            -ErrorAction Stop
     } catch {
-        if (Test-Path $tmp) { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+        if (Test-Path -LiteralPath $tmp) {
+            Remove-Item -LiteralPath $tmp -Force `
+                -ErrorAction SilentlyContinue
+        }
         throw
     }
     $Path
@@ -344,7 +348,8 @@ function Read-WTJournal {
     # data -- recovery must never guess.
     param([Parameter(Mandatory)][string]$Path)
     try {
-        $journal = Get-Content $Path -Raw | ConvertFrom-Json
+        $journal = Get-Content -LiteralPath $Path -Raw `
+            -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
     } catch {
         throw "Unreadable journal '$Path': $($_.Exception.Message)"
     }

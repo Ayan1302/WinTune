@@ -40,7 +40,7 @@ class ReleaseTemplateTests(unittest.TestCase):
         self.assertRegex(match.group(1), r"^\d+\.\d+\.\d+$")
 
     def test_release_notes_check_present(self):
-        self.assertIn("Select-String -Path RELEASE_NOTES.md -SimpleMatch $tag", self.text)
+        self.assertIn("Select-String -Path RELEASE_NOTES.md -Pattern", self.text)
 
     def test_exe_and_zip_assets_declared(self):
         for asset in ("WinTune.exe", "WinTune.exe.sha256", ".zip", ".zip.sha256"):

@@ -32,6 +32,7 @@ if (-not $repoRoot) { $repoRoot = (Get-Location).Path }
 if (-not (Test-Path (Join-Path $repoRoot 'lib\MergeFolders.ps1'))) {
     Write-Host "I can't find lib\MergeFolders.ps1 next to this script." -ForegroundColor Red
     Write-Host "Put collect-merge.ps1 inside the WinTune folder and re-run."
+    $global:LASTEXITCODE = 1
     return
 }
 Set-Location $repoRoot
@@ -42,6 +43,7 @@ foreach ($cmd in @('Merge-WTFolders', 'Undo-WTMergeFolders',
                    'Get-WTMergePlan')) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
         Write-Host "Missing command $cmd -- update with 'git pull' and re-run." -ForegroundColor Red
+        $global:LASTEXITCODE = 1
         return
     }
 }
@@ -54,13 +56,16 @@ try {
         -AllowCrossDrive:$AllowCrossDrive
 } catch {
     Write-Host "Plan refused: $($_.Exception.Message)" -ForegroundColor Red
+    $global:LASTEXITCODE = 1
     return
 }
-$sourceList = ($Sources | ForEach-Object { "'$_'" }) -join ','
+$sourceList = ($Sources | ForEach-Object {
+    ConvertTo-WTQuotedArgument ([string]$_) }) -join ','
 Write-Host ''
 Write-Host 'Apply only after review (journal-first, verified, undoable):'
 Write-Host "  . .\lib\MergeFolders.ps1"
 $cross = if ($AllowCrossDrive) { ' -AllowCrossDrive' } else { '' }
-Write-Host "  Merge-WTFolders -Sources $sourceList -Destination '$Destination'$cross -Apply"
+Write-Host "  Merge-WTFolders -Sources $sourceList -Destination $(ConvertTo-WTQuotedArgument $Destination)$cross -Apply"
 Write-Host 'Undo afterwards with the journal path it prints:'
 Write-Host "  Undo-WTMergeFolders -JournalPath '<path printed by apply>'"
+$global:LASTEXITCODE = 0

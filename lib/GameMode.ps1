@@ -95,9 +95,52 @@ function Set-WTActivePowerPlan {
     # powercfg exit code (critique #3). Returns $true only when the
     # active scheme reads back as the requested GUID.
     param([Parameter(Mandatory)][string]$Guid)
+    if ($Guid -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
+        return $false
+    }
     & powercfg.exe /setactive $Guid | Out-Null
     if ($LASTEXITCODE -ne 0) { return $false }
     return ((Get-WTActivePowerPlanGuid) -eq $Guid.ToLowerInvariant())
+}
+
+function Test-WTGameModeProcessIdentity {
+    <# .SYNOPSIS $true only when the live process at a recorded PID
+       is still the SAME process: name matches, and path/start-time
+       match when they were recorded. PIDs are reused by Windows --
+       closing/killing by bare PID could hit an unrelated app that
+       inherited the number. #>
+    param(
+        [Parameter(Mandatory)]$Target,
+        [Parameter(Mandatory)]$Process
+    )
+    $name = "$(Get-WTGameModeProp $Target 'name' '')"
+    if (-not $name) {
+        $name = "$(Get-WTGameModeProp $Target 'Name' '')"
+    }
+    if ($name -and $Process.ProcessName -ine $name) { return $false }
+    $path = Get-WTGameModeProp $Target 'path' $null
+    if (-not $path) { $path = Get-WTGameModeProp $Target 'Path' $null }
+    if ($path) {
+        $livePath = $null
+        try { $livePath = $Process.Path } catch { $livePath = $null }
+        if (-not $livePath -or $livePath -ine [string]$path) {
+            return $false
+        }
+    }
+    $start = Get-WTGameModeProp $Target 'startTime' $null
+    if (-not $start) {
+        $start = Get-WTGameModeProp $Target 'StartTime' $null
+    }
+    if ($start) {
+        $liveStart = $null
+        try {
+            $liveStart = $Process.StartTime.ToString('o')
+        } catch { $liveStart = $null }
+        if (-not $liveStart -or $liveStart -ne [string]$start) {
+            return $false
+        }
+    }
+    return $true
 }
 
 function Get-WTGameModeClosePlan {
@@ -134,6 +177,7 @@ function Get-WTGameModeClosePlan {
             Id     = Get-WTGameModeProp $app 'Id' $null
             Path   = Get-WTGameModeProp $app 'Path' $null
             Args   = Get-WTGameModeProp $app 'Args' $null
+            StartTime = Get-WTGameModeProp $app 'StartTime' $null
             Action = $action
         }
     }
@@ -164,6 +208,7 @@ function New-WTGameModeState {
                 id         = $_.Id
                 path       = $_.Path
                 args       = $_.Args
+                startTime  = $_.StartTime
                 action     = $_.Action
                 closeState = $(if ($_.Action -eq 'refused-protected') {
                                    'refused-protected' } else { 'pending' })
@@ -192,6 +237,10 @@ function Write-WTGameModeState {
     $directory = Split-Path $Path -Parent
     if ($directory -and -not (Test-Path $directory)) {
         New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    }
+    if (Get-Command Write-WTAtomicJson -ErrorAction SilentlyContinue) {
+        Write-WTAtomicJson -Object $State -Path $Path -Depth 6 | Out-Null
+        return
     }
     $State | ConvertTo-Json -Depth 6 | Set-Content -Path $Path -Encoding UTF8
 }
@@ -241,9 +290,13 @@ function Start-WTGameMode {
             ForEach-Object {
                 $path = $null
                 try { $path = $_.Path } catch { $path = $null }
+                $startTime = $null
+                try {
+                    $startTime = $_.StartTime.ToString('o')
+                } catch { $startTime = $null }
                 [pscustomobject]@{
                     Name = $_.ProcessName; Id = $_.Id; Path = $path
-                    Args = $null
+                    Args = $null; StartTime = $startTime
                 }
             })
     }
@@ -271,6 +324,22 @@ function Start-WTGameMode {
     if (-not $live) {
         throw '-RunningApps is for dry-run planning; -Apply needs live processes.'
     }
+    if (Test-Path -LiteralPath $StatePath -PathType Leaf) {
+        try {
+            $existing = Get-Content -LiteralPath $StatePath -Raw `
+                -Encoding UTF8 | ConvertFrom-Json
+            if ([string]$existing.status -in
+                    @('planned', 'closing', 'active')) {
+                throw "Game Mode is already active (state at $StatePath, status '$($existing.status)'). Stop-WTGameMode -Apply first; starting again would overwrite the restore state."
+            }
+        } catch {
+            if ($_.Exception.Message -match 'already active') { throw }
+            throw "Existing Game Mode state at $StatePath could not be read ($($_.Exception.Message)); refusing to overwrite it. Inspect or remove it yourself first."
+        }
+    }
+    if ($PowerPlan -and -not $currentGuid) {
+        throw 'Could not read the current power plan GUID, so WinTune will not switch plans (it could not restore the original). Nothing was closed or changed.'
+    }
 
     # State FIRST, before closing anything (critique #2). If the
     # machine dies after this line, Stop-WTGameMode can still restore.
@@ -284,6 +353,13 @@ function Start-WTGameMode {
         if (-not $proc) {
             $target.closeState = 'already-exited'
             $closed += $target.name
+            continue
+        }
+        if (-not (Test-WTGameModeProcessIdentity $target $proc)) {
+            # PID was reused by a different process: never touch it.
+            $target.closeState = 'identity-mismatch'
+            $stillRunning += $target.name
+            Write-WTGameModeState $state $StatePath
             continue
         }
         $requested = $false
@@ -302,7 +378,8 @@ function Start-WTGameMode {
 
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
     foreach ($target in $targets) {
-        if ($target.closeState -eq 'already-exited') { continue }
+        if ($target.closeState -in
+                @('already-exited', 'identity-mismatch')) { continue }
         $proc = Get-Process -Id $target.id -ErrorAction SilentlyContinue
         while ($target.closeState -eq 'pending' -and $proc -and
                -not $proc.HasExited -and (Get-Date) -lt $deadline) {
@@ -313,7 +390,23 @@ function Start-WTGameMode {
             $target.closeState = 'closed'
             $closed += $target.name
         } elseif ($Force -and -not (Test-WTProtectedProcess $target.name)) {
-            # Explicit -Force only, protected re-checked at kill time.
+            # Explicit -Force only; protected AND PID identity
+            # re-checked at kill time (the PID may have been reused
+            # while we waited).
+            $killProc = Get-Process -Id $target.id `
+                -ErrorAction SilentlyContinue
+            if (-not $killProc -or $killProc.HasExited) {
+                $target.closeState = 'closed'
+                $closed += $target.name
+                Write-WTGameModeState $state $StatePath
+                continue
+            }
+            if (-not (Test-WTGameModeProcessIdentity $target $killProc)) {
+                $target.closeState = 'identity-mismatch'
+                $stillRunning += $target.name
+                Write-WTGameModeState $state $StatePath
+                continue
+            }
             try {
                 Stop-Process -Id $target.id -Force -ErrorAction Stop
                 $target.closeState = 'forced'
@@ -371,7 +464,15 @@ function Stop-WTGameMode {
     if (-not (Test-Path $StatePath)) {
         throw "No Game Mode state at $StatePath (nothing to restore)"
     }
-    $state = Get-Content $StatePath -Raw | ConvertFrom-Json
+    $state = Get-Content -LiteralPath $StatePath -Raw -Encoding UTF8 |
+        ConvertFrom-Json
+    if ([string]$state.status -notin @('active', 'closing')) {
+        throw "Game Mode state at $StatePath has status '$($state.status)', not active/closing; nothing to restore (already restored, or never started)."
+    }
+    if ($state.powerPlanGuid -and
+            [string]$state.powerPlanGuid -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
+        throw "Game Mode state powerPlanGuid '$($state.powerPlanGuid)' is not a GUID; refusing to hand it to powercfg. State kept at $StatePath."
+    }
     $toReopen = @(@($state.apps) | Where-Object {
         $_.closeState -in @('closed', 'forced') -and $_.path })
     if (-not $Apply) {

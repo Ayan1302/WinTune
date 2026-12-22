@@ -25,9 +25,21 @@ if (-not $repoRoot) { $repoRoot = (Get-Location).Path }
 if (-not (Test-Path (Join-Path $repoRoot 'lib\Storage.ps1'))) {
     Write-Host "I can't find lib\Storage.ps1 next to this script." -ForegroundColor Red
     Write-Host "Put collect-drive.ps1 inside the WinTune folder and re-run."
+    $global:LASTEXITCODE = 1
     return
 }
 Set-Location $repoRoot
+
+# Rename stale outputs from a previous run aside first: if this
+# run fails, no old plan may be mistaken for a fresh one.
+foreach ($stale in @('data\drive-plan.txt', 'data\drive-plan.csv', 'data\drive-inventory.json')) {
+    $stalePath = Join-Path $repoRoot $stale
+    if (Test-Path -LiteralPath $stalePath) {
+        Move-Item -LiteralPath $stalePath `
+            -Destination "$stalePath.stale" -Force `
+            -ErrorAction SilentlyContinue
+    }
+}
 
 # Dot-source at top level (scope-safe; see collect-results.ps1).
 . (Join-Path $repoRoot 'lib\Storage.ps1')
@@ -37,6 +49,7 @@ foreach ($cmd in @('Get-WTDriveInventory', 'Get-WTDrivePlan',
                    'Get-WTControlledFolderAccessStatus')) {
     if (-not (Get-Command $cmd -ErrorAction SilentlyContinue)) {
         Write-Host "Missing command $cmd -- update with 'git pull' and re-run." -ForegroundColor Red
+        $global:LASTEXITCODE = 1
         return
     }
 }
@@ -78,6 +91,7 @@ Write-Host 'Send drive-plan.txt back for review BEFORE applying.'
 Write-Host 'After review, apply + undo are:'
 Write-Host '  $inventory = Get-WTDriveInventory -Root ''D:\'''
 Write-Host '  $planResult = Get-WTDrivePlan -Inventory $inventory'
-Write-Host "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots '$($inventory.root)' -AllowedDestinationRoots '$($inventory.root)\Organised'          # dry-run"
-Write-Host "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots '$($inventory.root)' -AllowedDestinationRoots '$($inventory.root)\Organised' -Apply   # journal + move"
+Write-Host "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots $(ConvertTo-WTQuotedArgument ([string]$inventory.root)) -AllowedDestinationRoots $(ConvertTo-WTQuotedArgument (([string]$inventory.root) + '\Organised'))          # dry-run"
+Write-Host "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots $(ConvertTo-WTQuotedArgument ([string]$inventory.root)) -AllowedDestinationRoots $(ConvertTo-WTQuotedArgument (([string]$inventory.root) + '\Organised')) -Apply   # journal + move"
 Write-Host "  Undo-WTStoragePlan -JournalPath '<path printed by apply>'"
+$global:LASTEXITCODE = 0

@@ -116,11 +116,42 @@ _SECRET_KEY_RE = re.compile(
     r"(?i)password|passwd|secret|token|api[_-]?key|licen[cs]e[_-]?key"
     r"|private[_-]?key|credential|ssid|wifi[_-]?key")
 _PATH_RE = re.compile(
-    r"(?i)([a-z]:\\|\\\\[^\\\s]+\\|/(?:home|users)/[^/\s]+/"
-    r"|%userprofile%|%appdata%|%localappdata%)")
+    r"(?i)([a-z]:[\\/]|\\\\[^\\\s]+[\\/]|/(?:home|users)/[^/\s]+/"
+    r"|%userprofile%|%appdata%|%localappdata%|~[\\/])")
+_SECRET_VALUE_RE = re.compile(
+    r"(?i)(password|passwd|secret|token|api[_-]?key|"
+    r"licen[cs]e[_-]?key|private[_-]?key|credential|"
+    r"wifi[_-]?key)\s*[:=]\s*\S+"
+    r"|bearer\s+[A-Za-z0-9._~+/=-]{8,}"
+    r"|-----BEGIN [A-Z ]*PRIVATE KEY-----")
 _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 _SID_RE = re.compile(r"S-1-5-21-[\d-]+")
 _CATEGORY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9 -]{0,29}$")
+_RESERVED_CATEGORIES = {"con", "prn", "aux", "nul"} | \
+    {f"com{i}" for i in range(1, 10)} | \
+    {f"lpt{i}" for i in range(1, 10)} | {"other"}
+_WINGET_SEGMENT_RE = re.compile(
+    r"^[A-Za-z0-9][A-Za-z0-9+_-]*$")
+
+
+def _is_strict_winget_id(app) -> bool:
+    """Publisher.Package, ASCII, no empty/odd segments.
+
+    Stricter than the bundle charset check: 'a..b', '1.2',
+    '_._', 'a.-b', unicode lookalikes and trailing separators
+    are not winget IDs a profile should carry.
+    """
+    if not isinstance(app, str) or not 3 <= len(app) <= 128:
+        return False
+    segments = app.split(".")
+    if len(segments) < 2:
+        return False
+    for seg in segments:
+        if not _WINGET_SEGMENT_RE.match(seg) \
+                or seg.endswith(("-", "_")) \
+                or not any(c.isalpha() for c in seg):
+            return False
+    return True
 _EXTENSION_RE = re.compile(r"^\.[a-z0-9]{1,10}$")
 _PATTERN_BAD_RE = re.compile(r"[\\/:\"<>|\x00-\x1f]|\.\.")
 
@@ -150,17 +181,25 @@ def _dns_problems(value) -> tuple[list[str], list[str]]:
                  "\"automatic\" or a list of 1-4 IP addresses"], [])
     seen = set()
     for server in value:
+        if not isinstance(server, str) or "%" in server:
+            problems.append(
+                f"settings.network.dns_servers: {server!r} is not "
+                "a valid IP address")
+            continue
         try:
-            ip = ipaddress.ip_address(str(server))
+            ip = ipaddress.ip_address(server.strip())
         except ValueError:
             problems.append(
                 f"settings.network.dns_servers: {server!r} is not "
                 "a valid IP address")
             continue
-        if str(server) in seen:
+        # Canonical form: expanded/uppercase IPv6 spellings of
+        # the same server are duplicates too.
+        canonical = ip.compressed.lower()
+        if canonical in seen:
             problems.append(
                 f"settings.network.dns_servers: duplicate {server}")
-        seen.add(str(server))
+        seen.add(canonical)
         if ip.is_loopback or ip.is_multicast or ip.is_unspecified:
             problems.append(
                 f"settings.network.dns_servers: {server} cannot "
@@ -305,7 +344,9 @@ def validate_profile(profile) -> dict:
                    if isinstance(p, str)]
         keep = [p for p in startup.get("keep_patterns") or []
                 if isinstance(p, str)]
-        overlap = sorted(set(disable) & set(keep))
+        overlap = sorted(
+            {p for p in disable
+             if p.casefold() in {k.casefold() for k in keep}})
         if overlap:
             problems.append(
                 "patterns in both startup disable and keep lists "
@@ -355,13 +396,31 @@ def validate_profile(profile) -> dict:
                                 "has more than 20 categories")
             else:
                 seen_ext: dict[str, str] = {}
+                seen_cat: dict[str, str] = {}
                 for cat, exts in categories.items():
-                    if not _CATEGORY_RE.match(str(cat)):
+                    if not _CATEGORY_RE.match(str(cat)) or \
+                            str(cat) != str(cat).strip():
                         problems.append(
                             f"organiser category {cat!r} must be "
                             "a plain folder name (letters, "
                             "spaces, hyphens; no paths)")
                         continue
+                    folded = str(cat).casefold()
+                    if folded in _RESERVED_CATEGORIES:
+                        problems.append(
+                            f"organiser category {cat!r} is a "
+                            "reserved Windows name (or the "
+                            "'Other' fallback) and cannot be a "
+                            "folder")
+                        continue
+                    if folded in seen_cat:
+                        problems.append(
+                            f"organiser categories "
+                            f"{seen_cat[folded]!r} and {cat!r} "
+                            "collide on Windows (same name, "
+                            "different case)")
+                        continue
+                    seen_cat[folded] = str(cat)
                     if not isinstance(exts, list) or not exts \
                             or len(exts) > 40:
                         problems.append(
@@ -424,14 +483,17 @@ def validate_profile(profile) -> dict:
                                     "list of at most 200 winget IDs")
                 else:
                     for app in ids:
-                        if not isinstance(app, str) or \
-                                not _is_winget_id(app):
+                        if not _is_strict_winget_id(app):
                             problems.append(
                                 f"apps.winget_ids: {app!r} is not "
                                 "a winget ID (expected "
                                 "Publisher.Package, e.g. 'Git.Git')")
+                    folded_ids = [a.casefold() for a in ids
+                                  if isinstance(a, str)]
                     dupes = sorted({a for a in ids
-                                    if ids.count(a) > 1})
+                                    if isinstance(a, str) and
+                                    folded_ids.count(
+                                        a.casefold()) > 1})
                     if dupes:
                         problems.append(f"apps.winget_ids has "
                                         f"duplicates: {dupes}")
@@ -452,7 +514,11 @@ def validate_profile(profile) -> dict:
             for i, v in enumerate(obj):
                 scan(v, f"{path}[{i}].")
         elif isinstance(obj, str):
-            if _PATH_RE.search(obj) or _SID_RE.search(obj):
+            if _SECRET_VALUE_RE.search(obj):
+                problems.append(
+                    f"{path.rstrip('.')}: contains a secret "
+                    "value -- secrets do not belong in a profile")
+            elif _PATH_RE.search(obj) or _SID_RE.search(obj):
                 problems.append(
                     f"{path.rstrip('.')}: contains a file path "
                     "or account identifier -- profiles carry "
@@ -496,8 +562,22 @@ def load_profile_text(text: str) -> tuple[dict, list[str]]:
             "That file is too large to be a WinTune profile "
             f"(limit {MAX_PROFILE_BYTES // 1024} KB). Nothing "
             "was changed.")
+    def _no_dupes(pairs):
+        obj = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ProfileError(
+                    f"That profile has the key {key!r} twice. "
+                    "Duplicate keys are refused -- remove one "
+                    "and preview again. Nothing was changed.")
+            obj[key] = value
+        return obj
+
     try:
-        data = json.loads(text.lstrip("\ufeff"))
+        data = json.loads(text.lstrip("\ufeff"),
+                          object_pairs_hook=_no_dupes)
+    except ProfileError:
+        raise
     except json.JSONDecodeError as exc:
         raise ProfileError(
             f"That file is not valid JSON ({exc}). Choose the "
@@ -581,7 +661,10 @@ def convert_legacy_config(cfg: dict) -> dict:
     apps = (cfg.get("apps") or {}).get("install") \
         if isinstance(cfg.get("apps"), dict) else None
     if isinstance(apps, list) and apps:
-        profile["apps"] = {"winget_ids": sorted(set(apps))}
+        ids = sorted({a for a in apps
+                      if _is_strict_winget_id(a)})
+        if ids:
+            profile["apps"] = {"winget_ids": ids}
     return profile
 
 
@@ -619,8 +702,10 @@ def _read_json(path: Path):
         return None
 
 
-def _merge_settings(base: dict, overlay: dict) -> dict:
-    for section, values in (overlay or {}).items():
+def _merge_settings(base: dict, overlay) -> dict:
+    if not isinstance(overlay, dict):
+        return base
+    for section, values in overlay.items():
         if section in _SETTINGS_KEYS and isinstance(values, dict):
             base.setdefault(section, {}).update(
                 copy.deepcopy(values))
@@ -655,9 +740,7 @@ def parse_winget_list(text: str) -> list[str]:
             token = token.strip(",;")
             # Version tokens like "1.0" are ID-shaped; a real
             # winget ID has letters on both sides of the dot.
-            head, _, tail = token.partition(".")
-            if not (_is_winget_id(token) and head[:1].isalpha()
-                    and any(c.isalpha() for c in tail)):
+            if not _is_strict_winget_id(token):
                 continue
             low = token.lower()
             if any(part in low for part in
@@ -731,19 +814,29 @@ def collect_current_state(work_dir, *, include_apps: bool = False,
 
     prefs = _read_json(work / PREFERENCES_REL)
     if isinstance(prefs, dict):
-        _merge_settings(settings, prefs.get("settings") or prefs)
+        overlay = prefs.get("settings")
+        _merge_settings(settings,
+                        overlay if isinstance(overlay, dict)
+                        else prefs)
         sources.append("applied profile preferences")
 
     audit = _read_json(work / "data" / "network-audit.json")
     if isinstance(audit, dict):
         net = {}
-        servers = ((audit.get("dns") or {}).get("servers") or [])
-        servers = [str(s) for s in servers if str(s).strip()]
+        dns = audit.get("dns")
+        servers = dns.get("servers") if isinstance(dns, dict) \
+            else []
+        if not isinstance(servers, list):
+            servers = []
+        servers = [str(s) for s in servers
+                   if isinstance(s, str) and s.strip()]
         if servers:
             net["dns_servers"] = servers
         if audit.get("network_profile") in ("Private", "Public"):
             net["network_profile"] = audit["network_profile"]
-        allow = (audit.get("nic") or {}).get("allow_turn_off")
+        nic = audit.get("nic")
+        allow = nic.get("allow_turn_off") \
+            if isinstance(nic, dict) else None
         if _is_bool(allow):
             net["nic_allow_turn_off"] = allow
         if net:
@@ -765,7 +858,8 @@ def collect_current_state(work_dir, *, include_apps: bool = False,
             _merge_settings(settings, {"power": {
                 "fast_startup": boot["fast_startup"]}})
         disabled = []
-        for entry in boot.get("startup_entries") or []:
+        entries = boot.get("startup_entries")
+        for entry in entries if isinstance(entries, list) else []:
             if not isinstance(entry, dict):
                 continue
             if entry.get("enabled") is False and \
@@ -777,8 +871,10 @@ def collect_current_state(work_dir, *, include_apps: bool = False,
                     disabled.append(name)
         if disabled:
             startup = settings.setdefault("startup", {})
+            existing = startup.get("disable_patterns")
             merged = sorted(set(
-                startup.get("disable_patterns") or []) | set(disabled))
+                existing if isinstance(existing, list)
+                else []) | set(disabled))
             startup["disable_patterns"] = merged
             sources.append("startup entries you already disabled")
         sources.append("last boot audit")
@@ -813,20 +909,26 @@ def merge_live_state(current: dict, live: dict | None) -> dict:
     if not isinstance(live, dict):
         return current
     settings = copy.deepcopy(current.get("settings") or {})
-    _merge_settings(settings, live.get("settings") or {})
+    if not isinstance(settings, dict):
+        settings = {}
+    _merge_settings(settings, live.get("settings"))
     out = dict(current)
     out["settings"] = settings
-    disabled = live.get("disabled_startup_names") or []
+    disabled = live.get("disabled_startup_names")
+    if not isinstance(disabled, list):
+        disabled = []
     names = [str(n).strip() for n in disabled
-             if str(n).strip()
-             and not _PATTERN_BAD_RE.search(str(n))]
+             if isinstance(n, str) and n.strip()
+             and not _PATTERN_BAD_RE.search(n)]
     if names:
         startup = settings.setdefault("startup", {})
+        existing = startup.get("disable_patterns")
         startup["disable_patterns"] = sorted(set(
-            startup.get("disable_patterns") or []) | set(names))
-    if live.get("sources"):
+            existing if isinstance(existing, list) else [])
+            | set(names))
+    if isinstance(live.get("sources"), list):
         out["sources"] = list(current.get("sources") or []) + \
-            list(live["sources"])
+            [str(s) for s in live["sources"]]
     return out
 
 
@@ -847,11 +949,14 @@ def build_profile(current: dict, *, include_apps: bool = False,
     """
     settings_in = copy.deepcopy(
         (current or {}).get("settings") or {})
+    if not isinstance(settings_in, dict):
+        settings_in = {}
     included: list[str] = []
     omitted: list[str] = list((current or {}).get("warnings") or [])
     settings: dict = {}
 
-    net_in = settings_in.get("network") or {}
+    net_in = settings_in.get("network")
+    net_in = net_in if isinstance(net_in, dict) else {}
     net: dict = {}
     servers = net_in.get("dns_servers")
     if isinstance(servers, list) and servers:
@@ -899,7 +1004,8 @@ def build_profile(current: dict, *, include_apps: bool = False,
             ("gaming", {"game_mode": "Game Mode",
                         "disable_game_bar_capture":
                         "Game Bar capture"})):
-        values = settings_in.get(section) or {}
+        values = settings_in.get(section)
+        values = values if isinstance(values, dict) else {}
         out = {k: values[k] for k in labels if k in values}
         if section == "power" and "plan" in out and \
                 out["plan"] not in POWER_PLANS:
@@ -908,7 +1014,8 @@ def build_profile(current: dict, *, include_apps: bool = False,
             settings[section] = out
             included += [labels[k] for k in out]
 
-    startup_in = settings_in.get("startup") or {}
+    startup_in = settings_in.get("startup")
+    startup_in = startup_in if isinstance(startup_in, dict) else {}
     startup: dict = {}
     for key, label in (("disable_patterns", "Startup apps to "
                         "keep off"), ("keep_patterns",
@@ -945,7 +1052,9 @@ def build_profile(current: dict, *, include_apps: bool = False,
     if startup:
         settings["startup"] = startup
 
-    organiser = settings_in.get("organiser") or default_organiser()
+    organiser = settings_in.get("organiser")
+    organiser = organiser if isinstance(organiser, dict) \
+        else default_organiser()
     settings["organiser"] = {
         "targets": [t for t in organiser.get("targets") or []
                     if t in ORGANISER_TARGETS]
@@ -955,8 +1064,11 @@ def build_profile(current: dict, *, include_apps: bool = False,
             str(cat): sorted({str(e).lower() for e in exts
                               if _EXTENSION_RE.match(str(e).lower())})
             for cat, exts in
-            (organiser.get("categories") or {}).items()
-            if _CATEGORY_RE.match(str(cat))},
+            (organiser.get("categories")
+             if isinstance(organiser.get("categories"), dict)
+             else {}).items()
+            if _CATEGORY_RE.match(str(cat))
+            and isinstance(exts, (list, tuple, set))},
         "skip_shortcuts": True,
         "skip_system_files": True,
     }
@@ -967,7 +1079,8 @@ def build_profile(current: dict, *, include_apps: bool = False,
         settings["organiser"] = default_organiser()
     included.append("Organiser folder rules")
 
-    prefs_in = settings_in.get("preferences") or {}
+    prefs_in = settings_in.get("preferences")
+    prefs_in = prefs_in if isinstance(prefs_in, dict) else {}
     prefs = {k: prefs_in[k] for k in _SECTION_KEYS["preferences"]
              if k in prefs_in}
     if prefs.get("create_restore_point") is not True:
@@ -980,7 +1093,7 @@ def build_profile(current: dict, *, include_apps: bool = False,
         .strip()[:80] or "My WinTune setup"
     profile = _profile_shell(clean_name, settings)
     apps = [a for a in (current or {}).get("apps") or []
-            if isinstance(a, str) and _is_winget_id(a)]
+            if _is_strict_winget_id(a)]
     if include_apps and apps:
         profile["apps"] = {"winget_ids": sorted(set(apps))}
         included.append(f"App list ({len(set(apps))} winget IDs, "
@@ -1098,7 +1211,9 @@ def _equal(item_id: str, before, after) -> bool:
         return False
     if item_id == "network.dns_servers" and \
             isinstance(before, list) and isinstance(after, list):
-        return set(before) == set(after)
+        # Order is priority: reordered DNS is a real change.
+        return [str(s).strip().lower() for s in before] == \
+            [str(s).strip().lower() for s in after]
     if item_id == "apps.winget_ids":
         return set(after or []) <= set(before or [])
     return before == after
@@ -1114,6 +1229,8 @@ def plan_import(profile: dict, current: dict) -> dict:
                 + "; ".join(check["problems"])}
     settings = profile.get("settings") or {}
     current_settings = (current or {}).get("settings") or {}
+    if not isinstance(current_settings, dict):
+        current_settings = {}
     items = []
     for item_id, section, key, title, group, admin, kind in _ITEM_META:
         if kind == "apps":
@@ -1154,8 +1271,10 @@ def plan_import(profile: dict, current: dict) -> dict:
             if key not in section_values:
                 continue
             after = copy.deepcopy(section_values[key])
+            current_section = current_settings.get(section)
             before = copy.deepcopy(
-                (current_settings.get(section) or {}).get(key))
+                current_section.get(key)
+                if isinstance(current_section, dict) else None)
         status = ("already" if _equal(item_id, before, after)
                   else "unknown" if before is None else "change")
         warning = None
@@ -1364,6 +1483,13 @@ def apply_import(profile: dict, current: dict, selected_ids,
     work = Path(work_dir)
     prefs_path = work / PREFERENCES_REL
     prefs_before = _read_json(prefs_path)
+    if prefs_path.exists() and not isinstance(prefs_before, dict):
+        # Corrupt preferences must not be silently overwritten
+        # (undo would then delete the file and lose them).
+        raise ProfileError(
+            "Your saved WinTune preferences file is unreadable "
+            f"({prefs_path}). Nothing was changed -- fix or "
+            "rename that file, then preview again.")
     journal_path = _journal_path(work)
     journal = {
         "schema_version": SCHEMA_VERSION, "kind": "profile-import",
@@ -1412,17 +1538,25 @@ def apply_import(profile: dict, current: dict, selected_ids,
                 missing = [a for a in item["after"]
                            if a not in (item["before"] or [])]
                 app_results = installer(missing)
+                if not isinstance(app_results, list):
+                    app_results = []
+                app_results = [r if isinstance(r, dict) else
+                               {"ok": False, "status": "failed"}
+                               for r in app_results]
                 result["app_results"] = app_results
                 done = [r for r in app_results if r.get("ok")]
+                # Fewer results than apps requested is a failure,
+                # not a success: unreported apps did not install.
+                complete = len(app_results) >= len(missing) and \
+                    len(done) == len(missing)
                 result.update(
-                    ok=len(done) == len(app_results),
-                    status="applied" if len(done) == len(app_results)
-                    else "partial",
+                    ok=complete,
+                    status="applied" if complete else "partial",
                     requires_admin=any(
                         r.get("requires_admin")
                         for r in app_results),
                     message=f"Apps: {len(done)} of "
-                            f"{len(app_results)} installed or "
+                            f"{len(missing)} installed or "
                             "already present. " + APPS_NOT_UNDOABLE)
             else:
                 if system_executor is None:
@@ -1476,7 +1610,7 @@ def apply_import(profile: dict, current: dict, selected_ids,
         lines.append(APPS_NOT_UNDOABLE)
     lines.append("Undo restores the settings and preferences "
                  "from the journal written before applying.")
-    return {"ok": True, "results": results,
+    return {"ok": len(done) == len(results), "results": results,
             "journal_path": str(journal_path),
             "undo_kind": "profile",
             "requires_admin": any(r.get("requires_admin")
@@ -1511,10 +1645,15 @@ def undo_import(journal_path, work_dir, *,
         return {"ok": True, "results": [],
                 "message": "That profile import was already "
                            "undone. Nothing was changed."}
+    if not isinstance(journal.get("entries"), list):
+        raise ProfileError(
+            "That profile journal is damaged (no entries) -- "
+            "nothing was changed.")
     results = []
     prefs_restored = False
-    for entry in reversed(journal.get("entries") or []):
-        if entry.get("status") not in ("applied", "partial"):
+    for entry in reversed(journal["entries"]):
+        if not isinstance(entry, dict) or \
+                entry.get("status") not in ("applied", "partial"):
             continue
         result = {"id": entry["id"], "title": entry["title"],
                   "kind": entry["kind"]}
@@ -1575,7 +1714,8 @@ def undo_import(journal_path, work_dir, *,
     lines = [f"Profile undo: {len(done)} of {len(results)} "
              "item(s) undone."]
     lines += [r["message"] for r in results if not r["ok"]]
-    return {"ok": True, "results": results,
+    return {"ok": all(r["ok"] for r in results),
+            "results": results,
             "journal_path": str(path),
             "requires_admin": any(r.get("requires_admin")
                                   for r in results),

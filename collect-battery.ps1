@@ -48,6 +48,14 @@ if (-not (Test-Path $dataDir)) {
 }
 $jsonPath = Join-Path $dataDir 'battery.json'
 
+# Rename any stale audit aside first so a failed run cannot leave
+# last run's data looking fresh.
+if (Test-Path -LiteralPath $jsonPath) {
+    Move-Item -LiteralPath $jsonPath `
+        -Destination "$jsonPath.stale" -Force `
+        -ErrorAction SilentlyContinue
+}
+
 if (-not $pyExe) {
     Write-Host 'Python not found, so WinTune cannot read the battery.'
     Write-Host 'Install Python from python.org (tick "Add python.exe to'
@@ -63,15 +71,24 @@ if (-not $pyExe) {
     }
     $audit | ConvertTo-Json -Depth 6 |
         Set-Content -Path $jsonPath -Encoding UTF8
+    $global:LASTEXITCODE = 1
     return
 }
 
+$started = Get-Date
 & $pyExe @($pyArgs + @('-u', '-m', 'wintune_next', 'battery',
                        '--out', $jsonPath))
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "Battery check exited with code $LASTEXITCODE."
-    Write-Host 'Nothing was changed -- this check only measures.'
+$collectorExit = $LASTEXITCODE
+if ($collectorExit -ne 0 -or
+        -not (Test-Path -LiteralPath $jsonPath -PathType Leaf) -or
+        ((Get-Item -LiteralPath $jsonPath).LastWriteTime -lt
+            $started.AddSeconds(-5))) {
+    Write-Host "Battery check did not produce fresh results (exit $collectorExit)."
+    Write-Host 'Nothing was changed -- this check only measures/lists.'
+    $global:LASTEXITCODE = if ($collectorExit) { $collectorExit } else { 1 }
+    return
 }
 Write-Host "Wrote $jsonPath"
 Write-Host 'Open the dashboard Battery tab for the plain-English verdict.'
 Write-Host 'Desktops have no battery -- that result is normal, not an error.'
+$global:LASTEXITCODE = 0

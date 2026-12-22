@@ -48,6 +48,14 @@ if (-not (Test-Path $dataDir)) {
 }
 $jsonPath = Join-Path $dataDir 'app-updates.json'
 
+# Rename any stale audit aside first so a failed run cannot leave
+# last run's data looking fresh.
+if (Test-Path -LiteralPath $jsonPath) {
+    Move-Item -LiteralPath $jsonPath `
+        -Destination "$jsonPath.stale" -Force `
+        -ErrorAction SilentlyContinue
+}
+
 if (-not $pyExe) {
     Write-Host 'Python not found, so WinTune cannot parse the winget list.'
     Write-Host 'Install Python from python.org (tick "Add python.exe to'
@@ -66,15 +74,24 @@ if (-not $pyExe) {
     }
     $audit | ConvertTo-Json -Depth 6 |
         Set-Content -Path $jsonPath -Encoding UTF8
+    $global:LASTEXITCODE = 1
     return
 }
 
+$started = Get-Date
 & $pyExe @($pyArgs + @('-u', '-m', 'wintune_next', 'app-updates',
                        '--out', $jsonPath))
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "App updates check exited with code $LASTEXITCODE."
-    Write-Host 'Nothing was updated -- this check only lists.'
+$collectorExit = $LASTEXITCODE
+if ($collectorExit -ne 0 -or
+        -not (Test-Path -LiteralPath $jsonPath -PathType Leaf) -or
+        ((Get-Item -LiteralPath $jsonPath).LastWriteTime -lt
+            $started.AddSeconds(-5))) {
+    Write-Host "App updates check did not produce fresh results (exit $collectorExit)."
+    Write-Host 'Nothing was changed -- this check only measures/lists.'
+    $global:LASTEXITCODE = if ($collectorExit) { $collectorExit } else { 1 }
+    return
 }
 Write-Host "Wrote $jsonPath"
 Write-Host 'Open the dashboard App updates tab to review. Updating is'
 Write-Host 'preview + confirm there, and is NOT undoable by WinTune.'
+$global:LASTEXITCODE = 0

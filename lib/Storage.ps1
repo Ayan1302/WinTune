@@ -13,7 +13,8 @@
 #
 # Standalone: auto-load dependencies when they are not already loaded
 # (inside the original WinTune, its own helpers win). See lib/Common.ps1.
-if (-not (Get-Command Get-WTMedian -ErrorAction SilentlyContinue)) {
+if (-not (Get-Command Get-WTMedian -ErrorAction SilentlyContinue) -or
+        -not (Get-Command Write-WTAtomicJson -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Common.ps1')
 }
 
@@ -26,16 +27,128 @@ if (-not (Get-Command Get-WTPreflightSkip -ErrorAction SilentlyContinue)) {
 # ---------------------------------------------------------------------------
 
 function ConvertTo-WTStorageNormalPath {
-    <# .SYNOPSIS Normalise a Windows path string for comparison: forward
-       slashes to backslashes, duplicate separators collapsed, trailing
-       separator trimmed. Pure string work (no filesystem access), so it
-       behaves the same in tests as on the target machine. #>
+    <# .SYNOPSIS Normalise a Windows path string for comparison:
+       forward slashes to backslashes, duplicate separators
+       collapsed, '.' segments dropped and '..' segments resolved
+       lexically (never above the drive root), trailing separator
+       trimmed. Pure string work (no filesystem access), so
+       'C:\Users\x\Documents\..\..\Windows' canonicalises to
+       'C:\Windows' and cannot sneak past protected-path checks
+       that compare prefixes. #>
     param([string]$Path)
     if (-not $Path) { return '' }
     $normal = $Path.Trim() -replace '/', '\'
+    $isUnc = $normal.StartsWith('\\')
     $normal = $normal -replace '\\{2,}', '\'
-    if ($normal.Length -gt 3) { $normal = $normal.TrimEnd('\') }
-    return $normal
+    $prefix = ''
+    $rest = $normal
+    if ($normal -match '^([A-Za-z]:)(\\.*)?$') {
+        $prefix = $Matches[1] + '\'
+        $rest = if ($Matches[2]) { $Matches[2].TrimStart('\') } else { '' }
+    } elseif ($isUnc) {
+        $prefix = '\\'
+        $rest = $normal.TrimStart('\')
+    } elseif ($normal.StartsWith('\')) {
+        $prefix = '\'
+        $rest = $normal.TrimStart('\')
+    }
+    $parts = New-Object System.Collections.ArrayList
+    foreach ($segment in @($rest -split '\\')) {
+        if (-not $segment -or $segment -eq '.') { continue }
+        if ($segment -eq '..') {
+            if ($parts.Count -gt 0 -and
+                    $parts[$parts.Count - 1] -ne '..') {
+                $parts.RemoveAt($parts.Count - 1)
+            } elseif (-not $prefix) {
+                # Relative path: keep leading .. (callers refuse it).
+                [void]$parts.Add('..')
+            }
+            continue
+        }
+        [void]$parts.Add($segment)
+    }
+    $joined = ($parts -join '\')
+    if ($prefix) {
+        if ($joined) { return ($prefix + $joined) }
+        if ($prefix -eq '\\') { return '\\' }
+        return $prefix
+    }
+    return $joined
+}
+
+function Get-WTKnownFolderRoots {
+    <# .SYNOPSIS Known-folder roots (Documents/Desktop/Downloads/
+       Pictures/Music/Videos), including redirected (OneDrive)
+       locations when Windows reports them. The ROOT itself is
+       protected from whole-folder moves; personal subfolders
+       inside it are not. #>
+    param([string]$UserProfileRoot = $env:USERPROFILE)
+    $roots = @()
+    foreach ($special in @('MyDocuments', 'Desktop', 'MyPictures',
+                           'MyMusic', 'MyVideos')) {
+        try {
+            $path = [Environment]::GetFolderPath($special)
+            if ($path) { $roots += $path }
+        } catch { }
+    }
+    foreach ($base in @($UserProfileRoot, $env:OneDrive,
+                        $env:OneDriveConsumer, $env:OneDriveCommercial)) {
+        if (-not $base) { continue }
+        foreach ($name in @('Documents', 'Desktop', 'Downloads',
+                            'Pictures', 'Music', 'Videos')) {
+            $roots += (Join-Path $base $name)
+        }
+    }
+    @($roots | ForEach-Object {
+        ConvertTo-WTStorageNormalPath $_ } | Select-Object -Unique)
+}
+
+function Test-WTProtectedUserPath {
+    <# .SYNOPSIS $true for locations a file/folder move must never
+       touch as source or destination: the profile root itself, a
+       known-folder root itself, and anything at/under AppData or
+       .ssh (app state and keys -- moving them breaks apps and can
+       strand credentials). Subfolders of known folders and of the
+       profile stay allowed: organising Documents\archive is the
+       point of the tool. Canonicalised first, so '..' cannot
+       disguise a protected path. #>
+    param(
+        [string]$Path,
+        [string]$UserProfileRoot = $env:USERPROFILE
+    )
+    if (-not $Path) { return $true }
+    $normal = ConvertTo-WTStorageNormalPath $Path
+    $lower = $normal.ToLowerInvariant()
+    if ($UserProfileRoot) {
+        $profile = (ConvertTo-WTStorageNormalPath `
+            $UserProfileRoot).ToLowerInvariant()
+        if ($lower -eq $profile) { return $true }
+        foreach ($protected in @('appdata', '.ssh')) {
+            $root = "$profile\$protected"
+            if ($lower -eq $root -or
+                    $lower.StartsWith($root + '\')) { return $true }
+        }
+    }
+    foreach ($envRoot in @($env:APPDATA, $env:LOCALAPPDATA)) {
+        if (-not $envRoot) { continue }
+        $rootLower = (ConvertTo-WTStorageNormalPath `
+            $envRoot).ToLowerInvariant()
+        if ($lower -eq $rootLower -or
+                $lower.StartsWith($rootLower + '\')) { return $true }
+    }
+    # Same shape on any drive / for another account's profile.
+    if ($lower -match '^[a-z]:\\users\\[^\\]+\\(appdata|\.ssh)(\\|$)') {
+        return $true
+    }
+    if ($lower -match '^[a-z]:\\users\\[^\\]+$') { return $true }
+    if ($lower -match '^[a-z]:\\users\\[^\\]+\\(onedrive[^\\]*\\)?(documents|desktop|downloads|pictures|music|videos)$') {
+        return $true
+    }
+    foreach ($known in (Get-WTKnownFolderRoots `
+            -UserProfileRoot $UserProfileRoot)) {
+        if ($lower -eq $known.ToLowerInvariant()) { return $true }
+    }
+    return $false
 }
 
 function Test-WTPathUnderRoot {
@@ -64,8 +177,10 @@ function Test-WTPathAllowedForMove {
         [string[]]$AllowedRoots = @()
     )
     if (-not $Path) { return $false }
-    if ($Path -match '(^|[\\/])\.\.([\\/]|$)') { return $false }
     $normal = ConvertTo-WTStorageNormalPath $Path
+    if ($normal -match '(^|[\\/])\.\.([\\/]|$)') { return $false }
+    if (Test-WTProtectedUserPath $normal `
+            -UserProfileRoot $UserProfileRoot) { return $false }
     # Must be a drive-absolute local path (C:\...); relative and UNC
     # paths are refused outright.
     if ($normal -notmatch '^[A-Za-z]:\\') { return $false }
@@ -616,8 +731,7 @@ function Write-WTStorageJournal {
     <# .SYNOPSIS Persist a storage-plan journal (JSON, UTF-8). #>
     param([Parameter(Mandatory)]$Journal,
           [Parameter(Mandatory)][string]$Path)
-    $Journal | ConvertTo-Json -Depth 6 |
-        Set-Content -LiteralPath $Path -Encoding UTF8
+    Write-WTAtomicJson -Object $Journal -Path $Path -Depth 6 | Out-Null
 }
 
 # ---------------------------------------------------------------------------
@@ -878,12 +992,13 @@ function Invoke-WTStoragePlan {
     if (-not (Test-Path $JournalDir)) {
         New-Item -ItemType Directory -Path $JournalDir -Force | Out-Null
     }
-    $journalPath = Join-Path $JournalDir `
-        ("storage-{0}.json" -f (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+    $journalPath = Get-WTUniqueJournalPath -Directory $JournalDir `
+        -Prefix 'storage'
     $journalEntries = @($Plan | ForEach-Object {
         [pscustomobject][ordered]@{
             action = [string]$_.action; from = [string]$_.from
             to = [string]$_.to; size_mb = $_.size_mb
+            size_bytes = $null
             reason = [string]$_.reason; status = 'pending'
         }
     })
@@ -917,6 +1032,24 @@ function Invoke-WTStoragePlan {
                 New-Item -ItemType Directory -Path $destinationDir `
                     -Force | Out-Null
             }
+            # Journal the FINAL destination (after -1 renaming) and
+            # the exact source size BEFORE the move: a crash after
+            # Move-Item but before the next journal write must still
+            # leave undo pointing at where the file actually landed,
+            # with a size identity to prove it is the same file.
+            $sourceItem = Get-Item -LiteralPath $entry.from -Force `
+                -ErrorAction Stop
+            if ($sourceItem.PSIsContainer -or
+                    ($sourceItem.Attributes -band
+                        [System.IO.FileAttributes]::ReparsePoint)) {
+                throw "Source is no longer a plain file: $($entry.from)"
+            }
+            $entry.to = $destination
+            $entry.size_bytes = [long]$sourceItem.Length
+            Write-WTStorageJournal -Journal $journal -Path $journalPath
+            if (Test-Path -LiteralPath $destination) {
+                throw "Destination appeared before the move: $destination -- nothing overwritten."
+            }
             Move-Item -LiteralPath $entry.from -Destination $destination `
                 -ErrorAction Stop
             if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) {
@@ -925,7 +1058,6 @@ function Invoke-WTStoragePlan {
             if (Test-Path -LiteralPath $entry.from) {
                 throw "Move did not verify: $($entry.from) still present."
             }
-            $entry.to = $destination
             $entry.status = 'applied'
             $appliedCount++
             $journal.applied = $true
@@ -957,7 +1089,7 @@ function Invoke-WTStoragePlan {
         }
         if ($appliedCount -gt 0) {
             Write-Host "Undo the landed moves with:"
-            Write-Host "  Undo-WTStoragePlan -JournalPath '$journalPath'"
+            Write-Host "  Undo-WTStoragePlan -JournalPath $(ConvertTo-WTQuotedArgument $journalPath)"
         }
         throw
     } finally { Stop-WTSleepGuard }
@@ -966,7 +1098,7 @@ function Invoke-WTStoragePlan {
     Write-WTStorageJournal -Journal $journal -Path $journalPath
     Write-Host ("Applied {0} move(s). Journal: {1}" -f $appliedCount, $journalPath)
     Write-Host 'Undo everything with:'
-    Write-Host "  Undo-WTStoragePlan -JournalPath '$journalPath'"
+    Write-Host "  Undo-WTStoragePlan -JournalPath $(ConvertTo-WTQuotedArgument $journalPath)"
     if ($skippedCount -gt 0) {
         Write-Host ("Skipped $skippedCount file(s) safely (open, cloud placeholder, or path issue) -- see journal skip_reason. Preview again after closing apps / downloading placeholders.")
     }
@@ -981,14 +1113,19 @@ function Undo-WTStoragePlan {
     <# .SYNOPSIS Move everything in a storage journal back to its
        original place, verified. Validates the journal first: missing /
        unparseable / wrong-kind is a clear error, never a fake
-       "Restored". applied=false is a safe no-op. Never overwrites: if
-       an original location is occupied again, undo stops and says so. #>
+       "Restored". Entries still 'pending' whose file is at the
+       journalled final destination with the source gone DID land
+       (crash between move and journal update) and are undone too;
+       ambiguous states (both present, neither present, size
+       mismatch) stop undo and the journal is NOT marked undone.
+       Never overwrites. #>
     param([Parameter(Mandatory)][string]$JournalPath)
     if (-not (Test-Path -LiteralPath $JournalPath -PathType Leaf)) {
         throw (Get-WTUndoRecoveryMessage -JournalPath $JournalPath)
     }
     try {
-        $journal = Get-Content -LiteralPath $JournalPath -Raw -ErrorAction Stop |
+        $journal = Get-Content -LiteralPath $JournalPath -Raw `
+            -Encoding UTF8 -ErrorAction Stop |
             ConvertFrom-Json -ErrorAction Stop
     } catch {
         throw "Journal at $JournalPath could not be read/parsed ($($_.Exception.Message)) -- nothing restored."
@@ -999,23 +1136,82 @@ function Undo-WTStoragePlan {
     if (-not $journal.entries) {
         throw "Journal at $JournalPath has no entries -- nothing restored."
     }
-    if ($journal.applied -eq $false) {
-        Write-Host 'Journal was never applied (dry-run or failed before landing); nothing to undo.'
-        return
-    }
     $entries = @($journal.entries)
-    [array]::Reverse($entries)
-    $restored = 0
+    # Classify every entry BEFORE moving anything. 'landed' means
+    # the file is at the journalled destination (status applied, or
+    # pending/failed-but-landed inferred from source-gone +
+    # destination-present + size identity). Anything ambiguous
+    # aborts the whole undo with the journal left as-is.
+    $landed = @()
+    $unresolved = @()
     foreach ($entry in $entries) {
-        if ($entry.status -and $entry.status -ne 'applied') { continue }
+        $status = [string](Get-WTOpt $entry 'status' '')
+        if ($status -in @('skipped', 'undone')) { continue }
         $current = [string]$entry.to
         $original = [string]$entry.from
-        if (-not (Test-Path -LiteralPath $current -PathType Leaf)) {
-            if (Test-Path -LiteralPath $original -PathType Leaf) {
-                Write-Host "Already back in place: $original"
-                continue
+        $atDest = Test-Path -LiteralPath $current -PathType Leaf
+        $atSource = Test-Path -LiteralPath $original -PathType Leaf
+        $sizeBytes = Get-WTOpt $entry 'size_bytes' $null
+        if ($atDest -and $atSource) {
+            $unresolved += "$original (both original and destination exist)"
+            continue
+        }
+        if (-not $atDest -and -not $atSource) {
+            if ($status -eq 'applied') {
+                $unresolved += "$current (journalled destination missing)"
             }
-            throw (Get-WTUndoRecoveryMessage -JournalPath $JournalPath -Target $current)
+            continue
+        }
+        if ($atSource -and -not $atDest) {
+            if ($status -eq 'applied') {
+                # Already back in place; prove identity when known.
+                if ($null -ne $sizeBytes -and
+                        [long](Get-Item -LiteralPath $original).Length -ne
+                            [long]$sizeBytes) {
+                    $unresolved += "$original (size differs from journal; not the moved file?)"
+                }
+            }
+            continue
+        }
+        # At destination, source gone: landed, whatever the status
+        # says -- but only trust it when the size identity matches
+        # (when the journal recorded one).
+        if ($null -ne $sizeBytes -and
+                [long](Get-Item -LiteralPath $current).Length -ne
+                    [long]$sizeBytes) {
+            $unresolved += "$current (size differs from journal; refusing to move a different file)"
+            continue
+        }
+        if (Test-Path -LiteralPath $original) {
+            $unresolved += "$original (occupied by something that is not a plain file)"
+            continue
+        }
+        $landed += $entry
+    }
+    if ($unresolved.Count) {
+        throw ("Undo stopped before moving anything; journal left " +
+            "as-is at $JournalPath (NOT marked undone). Unresolved: " +
+            ($unresolved -join '; ') +
+            '. Inspect those paths yourself, then re-run undo.')
+    }
+    if ($landed.Count -eq 0) {
+        Write-Host 'Nothing landed from this journal (dry-run, skipped, or already back in place); nothing to undo.'
+        return
+    }
+    [array]::Reverse($landed)
+    $restored = 0
+    foreach ($entry in $landed) {
+        $current = [string]$entry.to
+        $original = [string]$entry.from
+        # Re-check identity + absence immediately before the move.
+        if (-not (Test-Path -LiteralPath $current -PathType Leaf)) {
+            throw "Undo stopped: $current vanished during undo. Journal left as-is at $JournalPath."
+        }
+        $sizeBytes = Get-WTOpt $entry 'size_bytes' $null
+        if ($null -ne $sizeBytes -and
+                [long](Get-Item -LiteralPath $current).Length -ne
+                    [long]$sizeBytes) {
+            throw "Undo stopped: $current size no longer matches the journal; refusing to move a different file. Journal left as-is at $JournalPath."
         }
         if (Test-Path -LiteralPath $original) {
             throw "Cannot restore '$original': something already exists there and undo never overwrites. Move that file aside, then re-run undo. Stopped; journal left as-is at $JournalPath."
@@ -1024,14 +1220,23 @@ function Undo-WTStoragePlan {
         if ($originalDir -and -not (Test-Path $originalDir)) {
             New-Item -ItemType Directory -Path $originalDir -Force | Out-Null
         }
+        if (Test-Path -LiteralPath $original) {
+            throw "Cannot restore '$original': it appeared during undo and undo never overwrites. Stopped; journal left as-is at $JournalPath."
+        }
         Move-Item -LiteralPath $current -Destination $original `
             -ErrorAction Stop
         if (-not (Test-Path -LiteralPath $original -PathType Leaf)) {
             throw "Restore did not verify: $original missing after move back. Stopped; journal left as-is at $JournalPath."
         }
+        if ($null -ne $sizeBytes -and
+                [long](Get-Item -LiteralPath $original).Length -ne
+                    [long]$sizeBytes) {
+            throw "Restore did not verify (size): $original. Stopped; journal left as-is at $JournalPath."
+        }
         $entry.status = 'undone'
         $restored++
         Write-Host "Moved back: $current -> $original"
+        Write-WTStorageJournal -Journal $journal -Path $JournalPath
     }
     $journal.applied = $false
     $journal | Add-Member -NotePropertyName status `
@@ -1874,8 +2079,8 @@ function Export-WTDrivePlan {
     }
     $lines += ''
     $lines += 'Apply only after review (journal-first, undoable):'
-    $lines += "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots '$root' -AllowedDestinationRoots '$root\Organised'          # dry-run"
-    $lines += "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots '$root' -AllowedDestinationRoots '$root\Organised' -Apply   # journal + move"
+    $lines += "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots $(ConvertTo-WTQuotedArgument $root) -AllowedDestinationRoots $(ConvertTo-WTQuotedArgument ($root + '\Organised'))          # dry-run"
+    $lines += "  Invoke-WTStoragePlan -Plan `$planResult.plan -AllowedSourceRoots $(ConvertTo-WTQuotedArgument $root) -AllowedDestinationRoots $(ConvertTo-WTQuotedArgument ($root + '\Organised')) -Apply   # journal + move"
     $lines += 'Undo afterwards with the journal path it prints.'
     $lines | Set-Content -LiteralPath $txtPath -Encoding UTF8
     $Inventory | ConvertTo-Json -Depth 8 |

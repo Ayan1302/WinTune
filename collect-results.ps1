@@ -26,6 +26,7 @@ if (-not $root) { $root = (Get-Location).Path }
 if (-not (Test-Path (Join-Path $root 'lib\Network.ps1'))) {
     Write-Host "I can't find lib\Network.ps1 next to this script." -ForegroundColor Red
     Write-Host "Put collect-results.ps1 inside the unzipped WinTune folder and run it again."
+    $global:LASTEXITCODE = 1
     return
 }
 Set-Location $root
@@ -45,21 +46,51 @@ function Invoke-WTPython {
     param([string[]]$PyCallArgs)
     if (-not $script:PyExe) {
         Write-Host "Python not found. Install it from python.org (tick 'Add python.exe to PATH'), then re-run."
+        $script:CollectorFailed = $true
         return
     }
     & $script:PyExe @($script:PyArgs + @('-u') + $PyCallArgs)
+    if ($LASTEXITCODE -ne 0) { $script:CollectorFailed = $true }
 }
 
+$script:CollectorFailed = $false
 function Invoke-Step {
     param([string]$Title, [scriptblock]$Body)
     Write-Host ""
     Write-Host "===== $Title =====" -ForegroundColor Cyan
     try { & $Body }
-    catch { Write-Host "STEP FAILED: $($_.Exception.Message)" -ForegroundColor Yellow }
+    catch {
+        Write-Host "STEP FAILED: $($_.Exception.Message)" -ForegroundColor Yellow
+        $script:CollectorFailed = $true
+    }
 }
 
 $resultsPath = Join-Path $root 'results.txt'
-try { Start-Transcript -Path $resultsPath -Force | Out-Null } catch { }
+# Rename stale outputs aside first: a failed run must not leave last
+# run's audit/analysis looking fresh to the dashboard.
+foreach ($stale in @('data\network-audit.json',
+                     'data\network-analysis.txt',
+                     'data\network-report.json',
+                     'data\network-dashboard.html')) {
+    $stalePath = Join-Path $root $stale
+    if (Test-Path -LiteralPath $stalePath) {
+        Move-Item -LiteralPath $stalePath `
+            -Destination "$stalePath.stale" -Force `
+            -ErrorAction SilentlyContinue
+    }
+}
+# Transcript ownership: only stop a transcript WE started. If the
+# user already had one running, Start-Transcript fails and the
+# finally block must not stop theirs.
+$script:TranscriptStarted = $false
+try {
+    Start-Transcript -Path $resultsPath -Force -ErrorAction Stop |
+        Out-Null
+    $script:TranscriptStarted = $true
+} catch {
+    Write-Host 'Note: could not start a transcript (one may already be running); results.txt may not be updated.'
+    $script:CollectorFailed = $true
+}
 
 Write-Host "WinTune laptop check -- $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
 Write-Host "PowerShell $($PSVersionTable.PSVersion)"
@@ -89,7 +120,11 @@ if ($missingFunctions.Count -gt 0) {
     Write-Host "Make sure collect-results.ps1 is inside the unzipped WinTune"
     Write-Host "folder (next to the lib folder), then run it again."
     Write-Host "Send results.txt back either way -- it shows what happened."
-    try { Stop-Transcript | Out-Null } catch { }
+    if ($script:TranscriptStarted) {
+        try { Stop-Transcript | Out-Null } catch { }
+        $script:TranscriptStarted = $false
+    }
+    $global:LASTEXITCODE = 1
     return
 }
 Write-Host "Modules loaded OK (verified: $($requiredFunctions -join ', '))."
@@ -156,12 +191,15 @@ try {
                 $analysisLines | Set-Content -Path (Join-Path $root 'data\network-analysis.txt') -Encoding UTF8
                 if ($analysisExit -ne 0) {
                     Write-Host "Analysis exited with code $analysisExit -- send results.txt back, the output above shows why." -ForegroundColor Yellow
+                    $script:CollectorFailed = $true
                 }
             } else {
                 Write-Host "Python not found, so the analysis cannot run. Install it from python.org, then re-run."
+                $script:CollectorFailed = $true
             }
         } else {
             Write-Host "Probe/audit files missing, so there is nothing to analyse yet."
+            $script:CollectorFailed = $true
         }
     }
 
@@ -171,5 +209,9 @@ try {
     Write-Host "if you can; data\network-audit.json only if you're happy to share it)."
 }
 finally {
-    try { Stop-Transcript | Out-Null } catch { }
+    if ($script:TranscriptStarted) {
+        try { Stop-Transcript | Out-Null } catch { }
+        $script:TranscriptStarted = $false
+    }
 }
+$global:LASTEXITCODE = if ($script:CollectorFailed) { 1 } else { 0 }
