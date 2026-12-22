@@ -327,6 +327,59 @@ app (close it), or the file/folder is read-only (preflight lists
 read-only sources). Undo from the printed journal path always
 restores whatever did land.
 
+## Merge folders into one (v1.23.0)
+
+`Photos 2`, `Photos 3`, ... `Photos 13` should be one `Photos`
+folder. Merge does that with the usual contract: preview first,
+journal before anything moves, verified after, undo restores the
+original folders.
+
+Easiest: dashboard **All fixes -> Merge folders into one** -- one
+source folder per line, destination, **Preview plan**, read the
+counts (moves / renames / duplicates kept aside / skips), then
+**Merge**. Or the actions menu (type `A`, then `4`), or commands:
+
+```powershell
+.\collect-merge.ps1 -Sources 'D:\Photos 2','D:\Photos 3' `
+    -Destination 'D:\Photos'          # dry-run plan, moves nothing
+. .\lib\MergeFolders.ps1
+Merge-WTFolders -Sources 'D:\Photos 2','D:\Photos 3' `
+    -Destination 'D:\Photos' -Apply   # journal + merge
+Undo-WTMergeFolders -JournalPath '<path printed by apply>'
+# Read-only preview from Python:
+python -m wintune_next merge-plan --source 'D:\Photos 2' `
+    --source 'D:\Photos 3' --destination 'D:\Photos'
+```
+
+Rules, in points:
+
+- Relative paths are preserved (`Photos 3\2024\img.jpg` ->
+  `Photos\2024\img.jpg`); the destination may already exist.
+- Same name, different file: **keep both**, incoming renamed
+  `name (2).ext`. Nothing is ever overwritten.
+- Exact duplicates (same size **and** SHA256; only same-size
+  candidates are hashed) are not merged twice. The extra copy
+  moves to `WinTune-Quarantine\merge-<date>\` on its own drive --
+  a move, never a delete. Space is reclaimed only when you later
+  delete the quarantine folder yourself.
+- Shortcuts, system files, links/junctions, locked files,
+  OneDrive placeholders and very long paths are skipped, stay
+  exactly where they are, and are listed in the preview. A
+  source folder with skipped files left in it is not removed.
+- Empty source folders are removed only after every move
+  verifies; the journal (`backups\merge\`) records them and Undo
+  recreates them, including empty subfolders.
+- Overlapping sources, a destination inside a source (or vice
+  versa), drive roots and system/app/game folders are refused
+  with a calm reason and what to do instead.
+- Cross-drive merges copy every byte: dashboard acknowledgement
+  checkbox (commands: `-AllowCrossDrive`), destination
+  free-space check first, progress while copying, and Undo
+  copies back. Interruptions leave partial copies journalled,
+  never auto-deleted.
+- Merge is deliberately **not** in "Fix what's safe": which
+  folders belong together is your decision.
+
 ## Myths, debunked
 
 - **"Registry cleaners / PC cleaner suites."** The registry is not why

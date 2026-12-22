@@ -39,7 +39,8 @@ try {
 }
 
 foreach ($lib in @('lib\Storage.ps1', 'lib\Duplicates.ps1',
-                   'lib\Relocate.ps1', 'lib\Network.ps1')) {
+                   'lib\Relocate.ps1', 'lib\MergeFolders.ps1',
+                   'lib\Network.ps1')) {
     if (-not (Test-Path (Join-Path $root $lib))) {
         Send-WTBridgeResult @{ ok = $false
             message = "I can't find $lib next to bridge-actions.ps1. Re-run WinTune.exe / WinTune.bat from the unzipped folder." }
@@ -50,6 +51,7 @@ foreach ($lib in @('lib\Storage.ps1', 'lib\Duplicates.ps1',
 . (Join-Path $root 'lib\Storage.ps1')
 . (Join-Path $root 'lib\Duplicates.ps1')
 . (Join-Path $root 'lib\Relocate.ps1')
+. (Join-Path $root 'lib\MergeFolders.ps1')
 . (Join-Path $root 'lib\Network.ps1')
 
 function Get-WTBridgePlanSummary {
@@ -365,6 +367,130 @@ function ConvertTo-WTBridgeRelocateFailure {
               details = $Raw }
 }
 
+function Invoke-WTBridgeMerge {
+    param($Req)
+    $sources = @($Req.params.sources | ForEach-Object { [string]$_ })
+    $destination = [string]$Req.params.destination
+    if ($Req.phase -eq 'plan') {
+        # Cross-drive is previewable (like relocate v1.15.0): the
+        # plan shows counts/size/free space, Apply stays locked
+        # behind the acknowledgement checkbox in the dashboard
+        # and the bridge server-side plan flag.
+        $plan = Get-WTMergePlan -Sources $sources `
+            -Destination $destination -AllowCrossDrive
+        if (-not $plan.ok) {
+            $details = @($plan.refusal_details | ForEach-Object {
+                @{ code = [string]$_.code
+                   message = [string]$_.message
+                   calm = [string]$_.calm
+                   suggestion = [string]$_.suggestion } })
+            $why = ($details | ForEach-Object {
+                "$($_.calm) $($_.suggestion)" }) -join ' '
+            $code = if (@($details | Where-Object {
+                    $_.code -eq 'insufficient_space' }).Count) {
+                'insufficient_space' } else { 'merge_refused' }
+            return @{ ok = $false; error_code = $code
+                      refusals = $details
+                      message = "WinTune will not merge these folders. $why Nothing was moved."
+                      details = (@($plan.refusals) -join ' ') }
+        }
+        $s = $plan.summary
+        $summary = @{
+            count = $s.count; total_mb = $s.total_mb
+            total_bytes = $s.total_bytes; total_gb = $s.total_gb
+            destination = $destination
+            destination_free_bytes = $s.destination_free_bytes
+            destination_free_gb = $s.destination_free_gb
+            source_count = $s.source_count
+            renamed_count = $s.renamed_count
+            duplicate_count = $s.duplicate_count
+            duplicate_bytes = $s.duplicate_bytes
+            skipped_count = $s.skipped_count
+            cross_drive = [bool]$plan.cross_drive
+            requires_acknowledgement = [bool]$plan.cross_drive
+            warnings = @($plan.warnings)
+            label = ($sources -join ', ')
+            preview = @($s.preview); more = $s.more
+        }
+        $moveEntries = @($plan.entries |
+            Where-Object { $_.action -in @('move', 'duplicate') })
+        $cfa = Test-WTBridgeCfa $moveEntries
+        $message = if ($cfa) { $cfa }
+            elseif ($s.count -eq 0 -and $s.duplicate_count -eq 0) {
+                'Preview only -- nothing has moved. No files need merging here (anything skipped stays where it is, as listed).'
+            } else {
+                ("Preview only -- nothing has moved. Apply merges " +
+                 "$($s.count) file(s) into $destination" +
+                 $(if ($s.renamed_count) {
+                     "; $($s.renamed_count) same-name file(s) kept both, renamed 'name (2)'" } else { '' }) +
+                 $(if ($s.duplicate_count) {
+                     "; $($s.duplicate_count) exact duplicate(s) kept aside in WinTune-Quarantine, never deleted" } else { '' }) +
+                 $(if ($s.skipped_count) {
+                     "; $($s.skipped_count) skipped file(s) stay where they are" } else { '' }) +
+                 $(if ($plan.cross_drive) {
+                     '. This copies every byte from the other drive and can take a long time -- tick the understanding box to unlock Apply' } else { '' }) +
+                 '. Journal first, verified after, Undo restores the original folders.')
+            }
+        return @{ ok = $true; summary = $summary
+                  plan = $plan; message = $message }
+    }
+    # Apply: only the server-side stored plan runs, and only for
+    # the exact sources/destination that were previewed.
+    $plan = $Req.plan
+    $planSources = @($plan.sources | ForEach-Object { [string]$_ })
+    if (($planSources -join "`n") -ne ($sources -join "`n") -or
+            [string]$plan.destination -ne $destination) {
+        return @{ ok = $false; error_code = 'merge_refused'
+                  message = 'That preview does not match these folders. Preview the plan again -- nothing was moved.' }
+    }
+    $moveEntries = @($plan.entries |
+        Where-Object { $_.action -in @('move', 'duplicate') })
+    $cfa = Test-WTBridgeCfa $moveEntries
+    if ($cfa) { return @{ ok = $false; message = $cfa } }
+    $journalDir = Join-Path $root 'backups\merge'
+    $started = Get-Date
+    try {
+        $result = Invoke-WTMergePlan -Plan $plan -Apply
+    } catch {
+        $journalPath = $null
+        if (Test-Path -LiteralPath $journalDir) {
+            $newest = Get-ChildItem -LiteralPath $journalDir `
+                -Filter 'merge-*.json' -ErrorAction SilentlyContinue |
+                Where-Object { $_.LastWriteTime -ge $started.AddSeconds(-2) } |
+                Sort-Object LastWriteTime -Descending |
+                Select-Object -First 1
+            if ($newest) { $journalPath = $newest.FullName }
+        }
+        $raw = [string]$_.Exception.Message
+        if ($raw -match '(?i)not enough free space') {
+            return @{ ok = $false
+                      error_code = 'insufficient_space'
+                      journal_path = $journalPath
+                      message = 'Not enough free space on the destination drive, so WinTune did not start (or finish) the merge. Nothing was auto-deleted. Free up space there yourself, or choose another drive, then preview again.'
+                      details = $raw }
+        }
+        $journalNote = if ($journalPath) {
+            " The journal records the exact state: $journalPath, and Undo puts back anything that landed."
+        } else { '' }
+        return @{ ok = $false; error_code = 'merge_failed'
+                  journal_path = $journalPath
+                  undo_kind = if ($journalPath) { 'merge' } else { $null }
+                  message = ("The merge did not finish cleanly, so treat both locations with care. Nothing was auto-deleted.$journalNote Check the folders before retrying; close apps using them first.")
+                  details = $raw }
+    }
+    return @{ ok = $true; journal_path = $result.journal_path
+              undo_kind = 'merge'
+              cross_drive = [bool]$plan.cross_drive
+              total_bytes = [long]$plan.summary.total_bytes
+              destination = $destination
+              message = ("Done: $($result.count) file(s) merged into $destination and verified" +
+                  $(if ($result.duplicate_count) {
+                      "; $($result.duplicate_count) exact duplicate(s) kept aside in WinTune-Quarantine, never deleted" } else { '' }) +
+                  $(if ($result.skipped_count) {
+                      "; $($result.skipped_count) skipped file(s) stayed where they were" } else { '' }) +
+                  '. Undo restores the original folders.') }
+}
+
 function Invoke-WTBridgeNetwork {
     param($Req)
     $change = [string]$Req.params.change
@@ -489,6 +615,7 @@ function Invoke-WTBridgeUndo {
     switch ($kind) {
         'storage' { Undo-WTStoragePlan -JournalPath $journal | Out-Null }
         'relocate' { Undo-WTFolderMove -JournalPath $journal | Out-Null }
+        'merge' { Undo-WTMergeFolders -JournalPath $journal | Out-Null }
         'network' { Undo-WTNetworkApply -JournalPath $journal | Out-Null }
         default {
             return @{ ok = $false
@@ -496,12 +623,14 @@ function Invoke-WTBridgeUndo {
         }
     }
     $cross = $false
-    if ($kind -eq 'relocate') {
+    if ($kind -in @('relocate', 'merge')) {
         try {
             $j = Get-Content -LiteralPath $journal -Raw |
                 ConvertFrom-Json
-            $cross = [bool]($j.PSObject.Properties['same_drive'] -and
-                -not $j.same_drive)
+            $cross = [bool](($j.PSObject.Properties['same_drive'] -and
+                -not $j.same_drive) -or
+                ($j.PSObject.Properties['cross_drive'] -and
+                 $j.cross_drive))
         } catch { }
     }
     return @{ ok = $true; cross_drive = $cross
@@ -896,6 +1025,7 @@ try {
         'organise' { Invoke-WTBridgeOrganise $req }
         'duplicates' { Invoke-WTBridgeDuplicates $req }
         'relocate' { Invoke-WTBridgeRelocate $req }
+        'merge' { Invoke-WTBridgeMerge $req }
         'network' { Invoke-WTBridgeNetwork $req }
         'undo' { Invoke-WTBridgeUndo $req }
         'measure' { Invoke-WTBridgeMeasure $req }

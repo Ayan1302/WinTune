@@ -9,7 +9,7 @@ synthetic data, read-only, and shows the whole idea in two minutes.
 1. Download `WinTune.exe` from the latest release on GitHub
    (Releases -> Assets). No Python install, no unzip, no admin.
    Honest note: the published exe may lag the code in this repo
-   (v1.10.0 published; v1.22.3 code) -- the ZIP + `WinTune.bat`
+   (v1.10.0 published; v1.23.0 code) -- the ZIP + `WinTune.bat`
    path below always has the newest dashboard.
 2. **Double-click `WinTune.exe`.** That's it. Read-only checks run
    (network, memory/storage/processes, boot/startup, app updates
@@ -33,8 +33,8 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    for every fix, triggered or not). Fix cards have buttons --
    **Preview plan** (read-only scan, summary in the card), then
    **Apply** (journal-first, verified), then **Undo** -- for
-   organise, duplicates quarantine, relocate and the network
-   fixes, no PowerShell needed. Keep the WinTune window open while
+   organise, duplicates quarantine, relocate, merge folders and
+   the network fixes, no PowerShell needed. Keep the WinTune window open while
    using them; the buttons only exist in that tab, served from
    your own PC (127.0.0.1 + one-time token; a random website
    cannot trigger them -- see `dashboard-bridge.md`). The advanced
@@ -70,7 +70,7 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    verified settings to a redacted `wintune.json` for a new
    laptop and imports one with preview -> tick -> apply -> undo
    (settings only, not a PC clone; see
-   `declarative-profile.md`). **Check for updates** (v1.22.3) is
+   `declarative-profile.md`). **Check for updates** (v1.22.0) is
    opt-in: click it (or tick automatic) and WinTune asks GitHub
    only for the latest release number, caches the answer 24 hours,
    and shows a banner link if newer -- it never downloads or

@@ -16,7 +16,8 @@
 # this folder, so the dashboard can show trends and drift over
 # time. Local only, nothing uploaded; delete that one file (or
 # use the dashboard's Delete history button) to erase it. Afterwards
-# it offers OPTIONAL actions (organise / duplicates / relocate);
+# it offers OPTIONAL actions (organise / duplicates / relocate /
+# merge folders);
 # pressing Enter skips them and changes nothing. Each action scans
 # first, shows a plan, and only moves files after you type APPLY --
 # journal-first, verified, with an undo command printed.
@@ -219,8 +220,9 @@ if ($built -and -not $NoOpen -and -not $NoBridge) {
 # --- Optional actions: Enter = finish, change nothing ---
 if (-not $NoOpen -and (Test-Path (Join-Path $root 'actions.ps1'))) {
     Write-Host ''
-    Write-Host 'Optional: organise loose files, find duplicates, or'
-    Write-Host 'relocate a heavy folder -- each shows a plan first and'
+    Write-Host 'Optional: organise loose files, find duplicates,'
+    Write-Host 'relocate a heavy folder, or merge folders into one'
+    Write-Host '-- each shows a plan first and'
     Write-Host 'only moves anything after you type APPLY.'
     try {
         $offer = Read-Host 'Type A for actions, or press Enter to finish'

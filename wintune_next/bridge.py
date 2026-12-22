@@ -24,7 +24,8 @@ Security design (see docs/dashboard-bridge.md for the threat model):
 * ``Origin`` (when sent) must be exactly this server's own origin;
   ``Host`` must be ``127.0.0.1:<port>`` (DNS-rebinding defence).
 * Allowlisted actions only -- there is no "run this command" route:
-  organise / duplicates / relocate / network fix, each plan then
+  organise / duplicates / relocate / merge folders / network
+  fix, each plan then
   apply, plus undo by journal. History (v1.17.0) adds exactly two
   more: export the redacted local history, and delete that one
   history file (backups/history/history.json) after explicit
@@ -94,7 +95,8 @@ MAX_BODY_BYTES = 256 * 1024
 WIFI_MIN_INTERVAL = 1.5
 
 # The complete allowlist. Anything else is refused, always.
-ACTIONS = ("organise", "duplicates", "relocate", "network")
+ACTIONS = ("organise", "duplicates", "relocate", "merge",
+           "network")
 # "Fix what's safe" (v1.13.0): only measured, journalled, undoable
 # fixes. Duplicates/relocate/boot/manual fixes are deliberately NOT
 # in this allowlist -- they need a human decision per folder/app.
@@ -125,7 +127,7 @@ SAFE_FIX_EXCLUSIONS = [
 ]
 NETWORK_CHANGES = ("DnsServers", "NetworkProfilePrivate",
                    "NicPowerSavingOff")
-UNDO_KINDS = ("storage", "relocate", "network")
+UNDO_KINDS = ("storage", "relocate", "merge", "network")
 # All three network fixes change machine-wide adapter/profile
 # settings, so Windows requires an elevated (administrator) process
 # to apply or undo them. Preview is read-only and works unelevated.
@@ -433,6 +435,25 @@ def validate_params(action: str, params: object) -> dict:
                                              what="folder to move")
         out["destination_parent"] = validate_target_path(
             params.get("destination_parent"),
+            what="destination folder")
+    elif action == "merge":
+        sources = params.get("sources")
+        if (not isinstance(sources, list)
+                or not 1 <= len(sources) <= 50):
+            raise BridgeError(
+                400, "Add the folders to merge, one per line "
+                     "(up to 50). Nothing was changed.")
+        out["sources"] = [
+            validate_target_path(s, what="folder to merge")
+            for s in sources]
+        if len({s.lower() for s in out["sources"]}) != \
+                len(out["sources"]):
+            raise BridgeError(
+                400, "The same folder is listed twice. Remove "
+                     "the repeated line, then preview again. "
+                     "Nothing was changed.")
+        out["destination"] = validate_target_path(
+            params.get("destination"),
             what="destination folder")
     elif action == "network":
         change = params.get("change")
@@ -1167,7 +1188,7 @@ class Bridge:
             peek = self._plans.get(plan_id) \
                 if isinstance(plan_id, str) else None
             if (peek is not None and peek["action"] == action
-                    and action == "relocate"
+                    and action in ("relocate", "merge")
                     and peek.get("cross_drive")
                     and payload.get("acknowledge_cross_drive")
                     is not True):
@@ -1195,13 +1216,17 @@ class Bridge:
             raise BridgeError(
                 400, "That preview has expired or was already used. "
                      "Preview the plan again -- nothing was changed.")
-        if action == "relocate" and stored.get("cross_drive"):
+        if action in ("relocate", "merge") and \
+                stored.get("cross_drive"):
             return self._start_job(
                 {"action": action, "phase": "apply",
                  "params": stored["params"], "plan": stored["plan"]},
                 total_bytes=stored.get("total_bytes"),
                 watch_path=stored.get("destination"),
-                label="Copying every byte to the other drive")
+                label=("Merging folders across drives -- "
+                       "copying every byte"
+                       if action == "merge" else
+                       "Copying every byte to the other drive"))
         result = normalise_result(self.executor(
             {"action": action, "phase": "apply",
              "params": stored["params"], "plan": stored["plan"]}))
@@ -1802,9 +1827,10 @@ class Bridge:
                 error_code="journal_missing")
         if kind == "network" and not self.elevated:
             return self._admin_refusal()
-        if kind == "relocate":
+        if kind in ("relocate", "merge"):
             info = _read_relocate_journal(journal)
-            cross = info.get("same_drive") is False
+            cross = (info.get("same_drive") is False
+                     or info.get("cross_drive") is True)
             if cross and payload.get("acknowledge_cross_drive") \
                     is not True:
                 total = info.get("total_bytes")
@@ -1826,7 +1852,9 @@ class Bridge:
                      "params": {"kind": kind,
                                 "journal_path": journal}},
                     total_bytes=info.get("total_bytes"),
-                    watch_path=info.get("source"),
+                    watch_path=(info.get("destination")
+                                if kind == "merge"
+                                else info.get("source")),
                     label="Copying every byte back to the "
                           "original drive")
         result = normalise_result(self.executor(

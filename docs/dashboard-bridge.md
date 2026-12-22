@@ -67,7 +67,8 @@ fixes behind one combined preview + one confirmation: DNS / home
 profile / NIC power saving when the audit flagged them, and filing
 loose files in Downloads/Documents only when the read-only preview
 scan finds some. The server-side allowlist is exactly those five;
-duplicates quarantine, relocate, boot/startup trims, storage
+duplicates quarantine, relocate, merge folders, boot/startup
+trims, storage
 quarantine and manual fixes (Ethernet/5 GHz, SQM) are excluded
 with the reason shown, because they need a human decision. Apply
 is sequential (organise first, NIC last), each fix keeps its own
@@ -173,7 +174,8 @@ No. Four independent reasons, any one of which is enough:
   `127.0.0.1:<port>` (which also blocks DNS-rebinding tricks).
   A malicious page in another tab cannot call the API.
 - **There is no "run a command" button to abuse.** The API only
-  accepts an allowlist: organise, duplicates, relocate, the three
+  accepts an allowlist: organise, duplicates, relocate, merge
+folders, the three
   network fixes (DNS / profile / NIC), undo-by-journal, the
   read-only `measure` proof check, `fix-safe`/`undo-all`
   (whose fix list is itself allowlisted to the five safe fixes),
@@ -235,3 +237,19 @@ WinTune window when you're done and the buttons stop existing.
 - **Buttons say "could not reach WinTune":** the WinTune window was
   closed or the session idled out. Re-run WinTune; nothing was
   changed by the failed click.
+
+## Merge folders (v1.23.0)
+
+The catalogue **Merge folders into one** card sends one source
+folder per line plus a destination. The bridge validates every
+path server-side (count capped at 50, duplicates refused,
+protected locations refused) and PowerShell re-validates overlap,
+protected folders and free space before planning. The full plan
+(entries, renames, duplicate-quarantine targets, skips) is stored
+server-side behind the single-use plan id; the browser only sees
+the summary and preview. Apply re-checks that the stored plan
+matches the previewed sources/destination and that no target
+appeared since preview -- WinTune never overwrites. Cross-drive
+merges reuse the relocate acknowledgement + progress-job flow;
+Undo is journal-based (`backups\merge\`) with the same warned
+copy-back when cross-drive.

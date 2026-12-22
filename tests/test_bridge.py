@@ -155,7 +155,8 @@ class TestAllowlistAndValidation(unittest.TestCase):
             validate_params("run-command", {"cmd": "calc"})
         self.assertEqual(
             set(ACTIONS),
-            {"organise", "duplicates", "relocate", "network"})
+            {"organise", "duplicates", "relocate", "merge",
+             "network"})
 
     def test_network_change_allowlist_and_dns_ips(self):
         with self.assertRaises(BridgeError):

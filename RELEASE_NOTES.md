@@ -1,4 +1,4 @@
-# WinTune v1.22.3 — measure, decide, apply with undo
+# WinTune v1.23.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -14,7 +14,9 @@ auto-uninstalled.
 - **Memory:** pressure verdict, top consumers, startup RAM cost.
 - **Storage:** drives, installers, duplicates (hash-verified, quarantine
   with undo — never delete), Documents/drive organisation, safe
-  whole-folder relocation with shortcut + undo.
+  whole-folder relocation with shortcut + undo, merge several
+  folders into one (renames conflicts, quarantines exact
+  duplicates, undo restores originals).
 - **Processes:** census by category, safe autostart reduction.
 - **Boot:** real boot-duration history, startup inventory, ranked trims.
 - **Declarative engine:** plan/diff, journal-first apply, crash rollback,
@@ -33,9 +35,23 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.22.3.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.23.0.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.23.0
+
+- **Merge folders:** `Photos 2` ... `Photos 13` become one
+  `Photos` folder. Dashboard catalogue card (one source per line
+  -> Preview plan -> Merge -> Undo), actions menu, and
+  `Merge-WTFolders` command. Same-name different files are kept
+  both, renamed `name (2)`; exact duplicates (size + SHA256) are
+  kept aside in `WinTune-Quarantine`, never deleted; shortcuts
+  and open files stay where they are and are reported.
+  Journal-first, verified, empty source folders removed only
+  after verification, Undo restores the original folders.
+  Cross-drive merges copy every byte behind the acknowledgement
+  checkbox with a free-space check and progress.
 
 ## What's new in v1.22.3
 

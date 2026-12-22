@@ -7,13 +7,14 @@
 #   Set-ExecutionPolicy -Scope Process Bypass
 #   . .\commands.ps1
 #
-# Then e.g. Move-WTFolder, Undo-WTFolderMove, Invoke-WTStoragePlan,
+# Then e.g. Move-WTFolder, Merge-WTFolders, Undo-WTMergeFolders,
 # Undo-WTStoragePlan work in that window. Dashboard buttons need
 # none of this; this file is the developer layer.
 $root = $PSScriptRoot
 if (-not $root) { $root = (Get-Location).Path }
 foreach ($lib in @('Hardening.ps1', 'Common.ps1', 'Storage.ps1',
-                   'Duplicates.ps1', 'Relocate.ps1', 'Network.ps1',
+                   'Duplicates.ps1', 'Relocate.ps1',
+                   'MergeFolders.ps1', 'Network.ps1',
                    'Boot.ps1', 'Journal.ps1')) {
     $path = Join-Path $root "lib\$lib"
     if (Test-Path $path) { . $path }
@@ -22,6 +23,8 @@ Write-Host 'WinTune commands loaded for this window.' -ForegroundColor Green
 Write-Host 'Examples (dry-run first, -Apply only after review):'
 Write-Host "  Move-WTFolder -Source 'D:\Desktop\2025\archive' -DestinationParent 'D:\Archive\2025' -LeaveShortcut"
 Write-Host "  Undo-WTFolderMove -JournalPath '<path printed by apply>'"
+Write-Host "  Merge-WTFolders -Sources 'D:\Photos 2','D:\Photos 3' -Destination 'D:\Photos'"
+Write-Host "  Undo-WTMergeFolders -JournalPath '<path printed by apply>'"
 Write-Host "  Undo-WTStoragePlan -JournalPath '<path printed by apply>'"
 Write-Host 'Profile (new laptop): python -m wintune_next declarative-profile export --out wintune.json'
 Write-Host 'Update check (opt-in): python -m wintune_next check-update'

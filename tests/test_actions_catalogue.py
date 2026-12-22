@@ -37,13 +37,14 @@ class CatalogueTests(unittest.TestCase):
         for title in ("DNS servers", "Home network profile",
                       "NIC power saving", "Organise loose files",
                       "Duplicate finder", "Relocate a heavy folder",
+                       "Merge folders into one",
                       "Storage quarantine", "Boot &amp; startup trims",
                       "Ethernet or 5 GHz", "Router SQM",
                       "Memory pressure", "Process count is normal"):
             self.assertIn(title, self.html, title)
-        # Each of the 12 cards carries the five calm fields.
-        self.assertGreaterEqual(self.html.count("Who fixes it"), 12)
-        self.assertGreaterEqual(self.html.count("Risk + undo"), 12)
+        # Each catalogue card carries the five calm fields.
+        self.assertGreaterEqual(self.html.count("Who fixes it"), 13)
+        self.assertGreaterEqual(self.html.count("Risk + undo"), 13)
         for who in ("WinTune can do this safely",
                     "You do this manually", "No fix needed"):
             self.assertIn(who, self.html)
@@ -69,13 +70,14 @@ class ActionsMenuTests(unittest.TestCase):
     def test_reuses_lib_plan_apply_undo(self):
         for fn in ("Get-WTDocumentsPlan", "Get-WTDrivePlan",
                    "Get-WTDuplicatePlan", "Invoke-WTStoragePlan",
-                   "Undo-WTStoragePlan", "Move-WTFolder",
+                   "Undo-WTStoragePlan", "Move-WTFolder", "Merge-WTFolders",
+                   "Undo-WTMergeFolders",
                    "Undo-WTFolderMove", "-AllowOrganisedSources",
                    "Get-WTStoragePlanPreflight"):
             self.assertIn(fn, self.actions, fn)
         # Apply only ever behind the confirmation helper.
         self.assertGreaterEqual(
-            self.actions.count("Confirm-WTApply"), 4)
+            self.actions.count("Confirm-WTApply"), 5)
 
     def test_cfa_guidance_never_disable(self):
         self.assertIn("Controlled Folder Access", self.actions)

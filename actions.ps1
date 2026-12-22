@@ -1,4 +1,4 @@
-# WinTune optional actions -- organise, duplicates, relocate.
+# WinTune optional actions -- organise, duplicates, relocate, merge.
 #
 # Reached from WinTune.exe / WinTune.bat after the read-only audit
 # (press Enter there to skip; nothing here runs by itself), or
@@ -18,7 +18,7 @@
 
 param(
     # Run one action directly instead of showing the menu:
-    # organise | duplicates | relocate
+    # organise | duplicates | relocate | merge
     [string]$Action = ''
 )
 
@@ -28,7 +28,7 @@ if (-not $root) { $root = (Get-Location).Path }
 Set-Location $root
 
 foreach ($lib in @('lib\Storage.ps1', 'lib\Duplicates.ps1',
-                   'lib\Relocate.ps1')) {
+                   'lib\Relocate.ps1', 'lib\MergeFolders.ps1')) {
     if (-not (Test-Path (Join-Path $root $lib))) {
         Write-Host "I can't find $lib next to actions.ps1." -ForegroundColor Red
         Write-Host 'Run this from the unzipped WinTune folder (or via'
@@ -41,6 +41,7 @@ foreach ($lib in @('lib\Storage.ps1', 'lib\Duplicates.ps1',
 . (Join-Path $root 'lib\Storage.ps1')
 . (Join-Path $root 'lib\Duplicates.ps1')
 . (Join-Path $root 'lib\Relocate.ps1')
+. (Join-Path $root 'lib\MergeFolders.ps1')
 
 function Read-WTLine {
     param([string]$Prompt)
@@ -304,6 +305,73 @@ function Invoke-WTRelocateAction {
     }
 }
 
+function Invoke-WTMergeAction {
+    Write-Host ''
+    Write-Host '=== Merge folders into one ===' -ForegroundColor Cyan
+    Write-Host 'Several folders (e.g. Photos 2, Photos 3) become one.'
+    Write-Host 'Same-name different files are kept both, renamed'
+    Write-Host "'name (2)'; exact duplicates are kept aside in"
+    Write-Host 'WinTune-Quarantine, never deleted; shortcuts and open'
+    Write-Host 'files stay where they are and are reported.'
+    $sources = [System.Collections.ArrayList]@()
+    while ($true) {
+        $line = (Read-WTLine `
+            'Folder to merge (full path, Enter when done)').Trim('"')
+        if (-not $line) { break }
+        [void]$sources.Add($line)
+    }
+    if ($sources.Count -eq 0) {
+        Write-Host 'Cancelled -- nothing was moved.'
+        return
+    }
+    $destination = (Read-WTLine `
+        'Merge INTO which folder? (full path)').Trim('"')
+    if (-not $destination) {
+        Write-Host 'Cancelled -- nothing was moved.'
+        return
+    }
+    try {
+        # Dry-run first: validates + scans + hashes, moves nothing.
+        $dry = Merge-WTFolders -Sources @($sources) `
+            -Destination $destination -AllowCrossDrive
+    } catch {
+        Write-Host "Plan refused: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host 'Nothing was moved.'
+        return
+    }
+    $plan = $dry.plan
+    if ($plan.cross_drive) {
+        Write-Host ''
+        Write-Host 'CROSS-DRIVE: this copies every byte from the' -ForegroundColor Yellow
+        Write-Host 'other drive and can take a long time. Keep this'
+        Write-Host 'window open until it finishes.'
+    }
+    $moveEntries = @($plan.entries |
+        Where-Object { $_.action -in @('move', 'duplicate') })
+    if ($moveEntries.Count -eq 0) {
+        Write-Host 'Good news: nothing needs merging here.'
+        return
+    }
+    if (Test-WTCfaBlocksPlan $moveEntries) { return }
+    if (-not (Confirm-WTApply `
+            "Applying will merge $($sources.Count) folder(s) into '$destination' as planned above.")) {
+        return
+    }
+    try {
+        $result = Invoke-WTMergePlan -Plan $plan -Apply
+        Write-Host ''
+        Write-Host 'Done: folders merged and verified.' -ForegroundColor Green
+        Write-Host "Journal: $($result.journal_path)"
+        Write-Host 'Undo everything with (PowerShell in this folder):'
+        Write-Host "  . .\lib\MergeFolders.ps1"
+        Write-Host "  Undo-WTMergeFolders -JournalPath '$($result.journal_path)'"
+    } catch {
+        Write-Host "Apply stopped: $($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host 'Check the journal printed above; nothing was'
+        Write-Host 'auto-deleted, and Undo puts back what landed.'
+    }
+}
+
 function Show-WTActionsMenu {
     while ($true) {
         Write-Host ''
@@ -313,12 +381,14 @@ function Show-WTActionsMenu {
         Write-Host '  1  Organise loose files (Documents / Downloads / folder)'
         Write-Host '  2  Find duplicates (quarantine extras, never delete)'
         Write-Host '  3  Relocate a heavy folder (shortcut left behind)'
+        Write-Host '  4  Merge folders into one (Photos 2 + Photos 3 -> Photos)'
         Write-Host '  Enter  Finish -- change nothing'
-        $choice = Read-WTLine 'Choose 1, 2 or 3'
+        $choice = Read-WTLine 'Choose 1, 2, 3 or 4'
         switch ($choice) {
             '1' { Invoke-WTOrganiseAction }
             '2' { Invoke-WTDuplicatesAction }
             '3' { Invoke-WTRelocateAction }
+            '4' { Invoke-WTMergeAction }
             default {
                 Write-Host 'Finished. Nothing else was changed.'
                 return
@@ -332,8 +402,9 @@ if ($Action) {
         'organise' { Invoke-WTOrganiseAction }
         'duplicates' { Invoke-WTDuplicatesAction }
         'relocate' { Invoke-WTRelocateAction }
+        'merge' { Invoke-WTMergeAction }
         default {
-            Write-Host "Unknown action '$Action' (organise|duplicates|relocate)."
+            Write-Host "Unknown action '$Action' (organise|duplicates|relocate|merge)."
         }
     }
 } else {

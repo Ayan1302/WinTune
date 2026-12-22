@@ -28,7 +28,7 @@ never recorded.
 The audit is READ-ONLY: it measures and writes result files only,
 installs nothing, needs no admin rights, and never touches
 Defender, the firewall, Windows Update or services. Afterwards it
-offers OPTIONAL actions (organise / duplicates / relocate via the
+offers OPTIONAL actions (organise / duplicates / relocate / merge via the
 bundled actions.ps1); pressing Enter skips them and changes
 nothing. Each action scans first, shows a plan summary, and only
 moves files after the user types APPLY -- journal-first, verified,
@@ -72,6 +72,7 @@ PAYLOAD_FILES = (
     "collect-drive.ps1",
     "collect-duplicates.ps1",
     "collect-relocate.ps1",
+    "collect-merge.ps1",
     "dashboard.html",
     "LICENSE",
     "lib/ApplyGate.ps1",
@@ -84,6 +85,7 @@ PAYLOAD_FILES = (
     "lib/Hardening.ps1",
     "lib/Journal.ps1",
     "lib/Maintain.ps1",
+    "lib/MergeFolders.ps1",
     "lib/Memory.ps1",
     "lib/Network.ps1",
     "lib/Next.ps1",
@@ -415,7 +417,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--actions", action="store_true",
                         help="skip the audit; open the optional "
                              "actions menu (organise / duplicates "
-                             "/ relocate, plan + APPLY confirm)")
+                             "/ relocate / merge, plan + APPLY)")
     parser.add_argument("--self-test", action="store_true",
                         help="verify the bundle and exit (runs no checks)")
     args = parser.parse_args(argv)
@@ -567,7 +569,8 @@ def main(argv: list[str] | None = None) -> int:
     # interactive, so scripted/CI runs never block on a prompt.
     if not args.no_open and sys.stdin.isatty():
         print("\nOptional: organise loose files, find duplicates, "
-              "or relocate a heavy folder -- each shows a plan "
+              "relocate a heavy folder, or merge folders into one "
+              "-- each shows a plan "
               "first and only moves anything after you type APPLY.")
         try:
             offer = input("Type A for actions, or press Enter to "

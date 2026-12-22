@@ -8,30 +8,30 @@
 [![Stars](https://img.shields.io/github/stars/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/commits/main)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)](https://github.com/Ayan1302/WinTune/releases)
-[![Tests: 547](https://img.shields.io/badge/tests-547%20passing-brightgreen)](tests/)
+[![Tests: 561](https://img.shields.io/badge/tests-561%20passing-brightgreen)](tests/)
 
 ![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
 
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.22.3** · **MIT licence** · **547 Python tests** · **CI green**
+> **v1.23.0** · **MIT licence** · **561 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
 >
 > The repo (`Ayan1302/WinTune`) is **public** — no account needed.
 >
-> **Honest version status:** the code in this repo is **v1.22.3**;
+> **Honest version status:** the code in this repo is **v1.23.0**;
 > the latest **published release is v1.10.0** (the first with
 > `WinTune.exe`, tested on the author's laptop). The v1.11–v1.22
-> features below (fix catalogue, dashboard buttons, Fix what's
+> features below (merge folders, fix catalogue, dashboard buttons, Fix what's
 > safe, new design, history + drift watch, guided first run,
 > app updates audit, battery health + Wi-Fi placement,
 > declarative profile, opt-in update check) are in this
 > code and in
 > the ZIP/`WinTune.bat` path, and reach the downloadable exe when
-> v1.22.3 is tagged and
+> v1.23.0 is tagged and
 > published. The Latest-release badge above always shows what is
 > actually downloadable.
 >
@@ -112,7 +112,7 @@ repo, and verify the checksum first. Calm walkthrough:
 > Note the version honesty above: the published exe is v1.10.0
 > today. For the newest dashboard (buttons, Fix what's safe, new
 > design, history, guided first run, app updates, battery/Wi-Fi,
-> declarative profile, update check) before v1.22.3 is published, use the ZIP path below.
+> declarative profile, update check, merge folders) before v1.23.0 is published, use the ZIP path below.
 
 ### ZIP path (newest code, needs Python)
 
@@ -128,9 +128,22 @@ You need Windows and Python 3.10+ from
    it never installs anything silently. A SmartScreen warning for a
    downloaded `.bat` is handled the same calm way as the exe.
 
-### What the dashboard gives you (v1.22.3)
+### What the dashboard gives you (v1.23.0)
 
-- **Opt-in update check** (v1.22.3): a **Check for updates**
+- **Merge folders** (v1.23.0): the catalogue's **Merge folders
+  into one** card merges several folders (for example
+  `Photos 2` to `Photos 13`) into one destination -- one source
+  per line, Preview plan, then Merge. Same-name different files
+  are kept both, renamed `name (2)`; exact duplicates (size +
+  SHA256) are kept aside in `WinTune-Quarantine`, never deleted;
+  shortcuts/open files stay put and are reported. Journal-first,
+  verified, empty source folders removed only after verification,
+  Undo restores the original folders. Cross-drive merges need
+  the acknowledgement checkbox. Advanced: actions menu -> Merge
+  folders, `collect-merge.ps1`, `Merge-WTFolders`, or
+  `python -m wintune_next merge-plan` (preview only). Details:
+  [docs/storage.md](docs/storage.md).
+- **Opt-in update check** (v1.22.0): a **Check for updates**
   button (plus an automatic box you tick yourself) asks GitHub
   only for WinTune's latest release number -- nothing about your
   PC is sent, the answer is cached on this PC for 24 hours, and
@@ -198,9 +211,9 @@ You need Windows and Python 3.10+ from
   Ignore). No alarm-red theatre.
 - **Real buttons** when WinTune opened the page: **Preview plan →
   summary → Apply → Undo** for organise, duplicates quarantine,
-  relocate (including cross-drive copies behind an explicit
-  acknowledgement, with size/free-space preview and progress) and
-  the network fixes — no PowerShell needed. The page is
+  relocate and merge folders (including cross-drive copies behind
+  an explicit acknowledgement, with size/free-space preview and
+  progress) and the network fixes — no PowerShell needed. The page is
   served only on your own PC (`127.0.0.1`, one-time token), so a
   random website cannot trigger the buttons; opened as a plain file,
   there are no buttons and nothing can run from the browser. Threat
@@ -212,6 +225,7 @@ You need Windows and Python 3.10+ from
   and Undo-all buttons, one administrator prompt for the group, and
   honest **before → after proof** re-measured after applying
   (variance labelled, no fake improvements). Duplicates, relocating,
+  merging folders,
   startup trims and manual fixes are never batched — they need a
   human decision and keep their own cards.
 - **"What WinTune can fix" catalogue**: every fix with
@@ -238,8 +252,8 @@ You need Windows and Python 3.10+ from
   [docs/history.md](docs/history.md).
 - **Actions menu** (exe and `.bat`): after the audit, type `A` — or
   Enter to finish and change nothing — for organise loose files,
-  find duplicates (quarantine, never delete), or relocate a heavy
-  folder. Each scans first, shows a plan summary, and only moves
+  find duplicates (quarantine, never delete), relocate a heavy
+  folder, or merge folders into one. Each scans first, shows a plan summary, and only moves
   anything after you type `APPLY`, journal-first, undo printed.
 
 Applying any fix is always a separate, reviewed step with preview,
@@ -281,7 +295,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 547 tests
+python -m unittest discover -s tests -v    # 561 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -418,6 +432,7 @@ mid-apply leaves a journal, not a mystery.
 | **Processes** (`lib/Processes.ps1`, `process-audit`) | Census by category, svchost/browser explanation, realistic target, safe autostart reductions | ✅ Hardware-verified on the author's laptop; CI-tested |
 | **Duplicates** (`lib/Duplicates.ps1`, `duplicates-analyze` / `duplicates-plan`) | Verified duplicates (size + SHA256, sample-then-full), keep-one reasoning, quarantine with undo — never auto-delete | ✅ Hardware-verified (real duplicate scans); dashboard button + actions menu |
 | **Relocation** (`lib/Relocate.ps1`, `relocate-plan`) | Move a heavy folder off the Desktop: dry-run, journal-first, verified, shortcut left behind, undo — cross-drive from the dashboard only after size/free-space
+| **Merge folders** (`lib/MergeFolders.ps1`, `merge-plan`) | Merge several folders into one (Photos 2..13 -> Photos): preview, same-name kept both renamed, exact duplicates quarantined never deleted, journal-first, empty sources removed after verify, undo restores originals | 🆕 v1.23.0, awaiting first real-hardware run |
   preview + acknowledgement tick; command still needs
   `-AllowCrossDrive` | ✅ Hardware-verified (141.7 GB folder moved + verified, undo journalled); specific calm refusal reasons |
 | **Boot + startup** (`lib/Boot.ps1`, `boot-audit`) | Real boot durations + named degradation culprits from Diagnostics-Performance, Fast Startup reported (flipped only by an explicit, journalled profile import), startup inventory with protected/caution/disable/delay verdicts, journal-first autostart apply with undo — services never touched | ✅ Hardware-verified on the author's laptop |
@@ -425,7 +440,7 @@ mid-apply leaves a journal, not a mystery.
 | **Budgets** (`wintune_next/budgets.py`) | Performance SLOs (boot, idle RAM/CPU, jitter, bufferbloat…) with breach attribution | ✅ Implemented |
 | **Bundle / bootstrap** (`lib/Bootstrap.ps1`, `bundle.py`) | Reproducibility bundle (config + winget apps + settings); fresh-install bootstrap, dry-run default | ✅ Implemented |
 | **Launcher + dashboard** (`WinTune.bat`, `WinTune.ps1`, `dashboard.html`, `actions.ps1`) | Double-click: read-only checks run, pre-loaded dashboard opens. Short summary, calm cards, fix catalogue, Preview/Apply/Undo buttons via local bridge, Fix what's safe with before/after proof, actions menu (organise/duplicates/relocate). Manual drop-in still works; parsed entirely in your browser, offline, nothing uploaded | ✅ v1.14 editorial design; buttons/Fix-what's-safe hardware-tested via `.bat`; demo data labelled synthetic |
-| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | ✅ Published in v1.10.0 and tested on the author's laptop; v1.22.3 exe pending tag/publish |
+| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | ✅ Published in v1.10.0 and tested on the author's laptop; v1.23.0 exe pending tag/publish |
 
 Two layers, deliberately: a **Python core** (`wintune_next/`,
 stdlib-only, cross-platform, unit-tested) for statistics and planning,
@@ -465,7 +480,7 @@ Full text: [docs/safety.md](docs/safety.md).
 ## Honest limitations
 
 - **Published exe lags the code.** v1.10.0 is the downloadable exe;
-  v1.11–v1.22 features are code/ZIP-path until v1.22.3 is tagged,
+  v1.11–v1.23 features are code/ZIP-path until v1.23.0 is tagged,
   built by CD, tested from the draft, and published. The exe is
   also **unsigned**, so SmartScreen warns — code signing is a future
   paid step, not hidden.
@@ -473,7 +488,7 @@ Full text: [docs/safety.md](docs/safety.md).
   hardware-verified on the author's laptop (network fixes applied
   with journals, 2,316 Downloads files organised, duplicates
   scanned, 141.7 GB relocated, boot history read) and run in CI
-  (PSScriptAnalyzer + Pester on Windows, 547 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 561 Python tests on Linux).
   Other machines, drivers and Windows builds will teach new lessons;
   read-only collectors and previews come first for a reason.
 - **ICMP is a proxy** for UDP game traffic. Comparisons (idle vs loaded,
@@ -491,7 +506,7 @@ Full text: [docs/safety.md](docs/safety.md).
 
 Short version (full critique in [IDEAS.md](IDEAS.md)):
 
-- Tag/publish v1.22.3 so the downloadable exe matches this README,
+- Tag/publish v1.23.0 so the downloadable exe matches this README,
   then first non-author users and fix what reality teaches.
 - Before/after proof shared as redacted reports. (History + drift
   watch — "your DNS changed back", grade trend — shipped in

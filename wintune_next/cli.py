@@ -40,6 +40,9 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
     python -m wintune_next duplicates-plan --scan duplicates-scan.json
     python -m wintune_next duplicates-myths
     python -m wintune_next relocate-plan --input relocate.json
+    python -m wintune_next merge-plan --source 'D:\\Photos 2' --source 'D:\\Photos 3' --destination 'D:\\Photos'
+        # merge folders preview (v1.23.0): read-only plan; apply
+        # via dashboard buttons or Merge-WTFolders -Apply
     python -m wintune_next boot-audit --audit boot-audit.json
     python -m wintune_next boot-myths
     python -m wintune_next history show|drift|export|record|delete
@@ -100,6 +103,7 @@ from .processes import (PROCESS_MYTHS, analyse_processes,
 from .duplicates import (DUPLICATE_MYTHS, analyse_duplicates,
                          duplicates_plan, format_duplicates_report)
 from .relocate import format_relocate_report, validate_relocation
+from .merge_folders import build_merge_plan, format_merge_report
 from .boot import BOOT_MYTHS, analyse_boot, format_boot_report
 from .storage import (STORAGE_MYTHS, analyse_documents,
                       analyse_drive, drive_plan, format_drive_report,
@@ -379,6 +383,15 @@ def _cmd_memory_storage(args) -> int:
             leave_shortcut=request.get("leave_shortcut", False),
             shortcut_exists=request.get("shortcut_exists", False))
         print(format_relocate_report(plan))
+        if args.json_out:
+            _write_json(args.json_out, plan)
+            print(f"\nJSON written to {args.json_out}")
+        return 0 if plan["ok"] else 1
+    if args.cmd == "merge-plan":
+        plan = build_merge_plan(
+            args.source or [], args.destination,
+            allow_cross_drive=args.allow_cross_drive)
+        print(format_merge_report(plan))
         if args.json_out:
             _write_json(args.json_out, plan)
             print(f"\nJSON written to {args.json_out}")
@@ -812,6 +825,21 @@ def main(argv: list[str] | None = None) -> int:
                     help="JSON: source, destination_parent, "
                          "optional existence/option flags")
     sp.add_argument("--json-out")
+    sp = sub.add_parser("merge-plan",
+                        help="preview merging several folders into "
+                             "one destination (plan only, moves "
+                             "nothing; duplicates kept aside, "
+                             "same-name files kept both renamed)")
+    sp.add_argument("--source", action="append", default=[],
+                    help="source folder (repeat for each folder)")
+    sp.add_argument("--destination", required=True,
+                    help="destination folder (may already exist)")
+    sp.add_argument("--allow-cross-drive", action="store_true",
+                    help="preview a cross-drive merge (copies "
+                         "every byte; apply still needs the "
+                         "dashboard acknowledgement or "
+                         "-AllowCrossDrive)")
+    sp.add_argument("--json-out")
     sp = sub.add_parser("duplicates-myths",
                         help="auto-delete duplicate-finder myths, "
                              "debunked")
@@ -1158,7 +1186,7 @@ def main(argv: list[str] | None = None) -> int:
                     "documents-analyze", "documents-plan",
                     "drive-analyze", "drive-plan",
                     "duplicates-analyze", "duplicates-plan",
-                    "duplicates-myths", "relocate-plan",
+                    "duplicates-myths", "relocate-plan", "merge-plan",
                     "memory-myths", "storage-myths",
                     "process-audit", "process-myths",
                     "boot-audit", "boot-myths"):

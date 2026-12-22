@@ -7,6 +7,28 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-22
+
+### Added
+
+- **Merge folders:** merge several folders (e.g. `Photos 2` ...
+  `Photos 13`) into one destination from the dashboard catalogue
+  (one source per line -> Preview plan -> Merge -> Undo), the
+  actions menu, `collect-merge.ps1`, `Merge-WTFolders` /
+  `Undo-WTMergeFolders`, and a read-only CLI preview
+  (`python -m wintune_next merge-plan`). Relative paths preserved;
+  same-name different files kept both renamed `name (2)`; exact
+  duplicates (size + SHA256, same-size candidates only hashed)
+  kept aside in `WinTune-Quarantine`, never deleted; shortcuts,
+  system files, links and locked/placeholder/long-path files
+  skipped and reported. Journal-first (`backups\merge\`),
+  verified size/hash, empty source folders removed only after
+  verification, Undo restores original folders including empty
+  ones. Overlapping/protected/drive-root refusals with calm copy;
+  cross-drive merges behind the acknowledgement checkbox with
+  free-space check and progress job. Excluded from Fix what's
+  safe (which folders matter is a human decision).
+
 ## [1.22.3] - 2026-12-22
 
 ### Fixed
