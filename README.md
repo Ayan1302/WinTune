@@ -20,8 +20,16 @@ with a preview, a journal, and a verified undo.**
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
 >
-> The repo (`Ayan1302/WinTune`) is **public** — download the latest
-> release ZIP or clone it below; no account needed.
+> The repo (`Ayan1302/WinTune`) is **public** — no account needed.
+>
+> **Honest version status:** the code in this repo is **v1.14.0**;
+> the latest **published release is v1.10.0** (the first with
+> `WinTune.exe`, tested on the author's laptop). The v1.11–v1.14
+> features below (fix catalogue, dashboard buttons, Fix what's
+> safe, new design) are in this code and in the ZIP/`WinTune.bat`
+> path, and reach the downloadable exe when v1.14.0 is tagged and
+> published. The Latest-release badge above always shows what is
+> actually downloadable.
 >
 > Formerly developed as **WinTune2**; the original prototype is
 > archived as
@@ -52,8 +60,14 @@ because every claim is a measurement. Where Windows can't match Linux,
 **Good fit if** you game (it was built around CS2/Valorant latency),
 your 16 GB laptop is under memory pressure, your disk is filling up, or
 you just want to know *why* there are 256 processes. **Not a fit if**
-you want one click that "optimises everything" — WinTune will show you
-a plan and ask first, every time.
+you want one click that silently "optimises everything" — even the
+one-button **Fix what's safe** shows a preview and asks first.
+
+**Two layers, one engine.** If you are not technical: double-click,
+read plain words, click **Preview → Apply → Undo**; nothing is
+deleted and everything can be undone. If you are a developer: the
+same fixes are PowerShell/Python commands, journals, JSON and config
+files, kept visible as the advanced option on every card.
 
 ![The WinTune loop: measure, decide, apply with undo, watch drift](docs/assets/loop.svg)
 
@@ -72,72 +86,94 @@ a plan and ask first, every time.
 
 ## Quickstart (beginners, Windows)
 
-**Easiest: `WinTune.exe`.** Download it from the
-[latest release](https://github.com/Ayan1302/WinTune/releases)
-(under Assets, with a SHA256 checksum), double-click, checks run,
-dashboard opens — no `.bat`, no Python install, no admin rights.
-It is unsigned for now, so SmartScreen will warn; read
-[docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) before
-clicking *More info → Run anyway*, and verify the checksum.
+### Easiest: `WinTune.exe` (published release)
 
-**Alternative ZIP path.** You need: Windows, Python 3.10+ from
+1. Download **`WinTune.exe`** from the
+   [latest release](https://github.com/Ayan1302/WinTune/releases)
+   (under Assets, with a SHA256 checksum file).
+2. **Double-click it.** Read-only checks run — network (latency,
+   jitter, bufferbloat; the upload test is explained in plain
+   English and skippable), memory/storage/processes, boot/startup —
+   continuing past any single failure.
+3. Your **dashboard opens itself** with your grades, a short
+   summary, and calm fix cards already loaded. No `.bat`, no Python
+   install, no admin rights, nothing applied or uploaded.
+
+It is unsigned for now, so SmartScreen will warn ("Windows protected
+your PC"). That means *unknown publisher*, not *known bad* — but only
+choose **More info → Run anyway** for a file downloaded from this
+repo, and verify the checksum first. Calm walkthrough:
+[docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md).
+
+> Note the version honesty above: the published exe is v1.10.0
+> today. For the newest dashboard (buttons, Fix what's safe, new
+> design) before v1.14.0 is published, use the ZIP path below.
+
+### ZIP path (newest code, needs Python)
+
+You need Windows and Python 3.10+ from
 [python.org](https://www.python.org/downloads/) (tick
 *"Add python.exe to PATH"* during install). No git required.
 
-**Step 1 — get the code.** On GitHub, green **Code** button →
-**Download ZIP**, unzip somewhere simple like `C:\WinTune`.
-(Prefer git? `git clone https://github.com/Ayan1302/WinTune.git`)
+1. Green **Code** button → **Download ZIP**, unzip somewhere simple
+   like `C:\WinTune`. (Prefer git?
+   `git clone https://github.com/Ayan1302/WinTune.git`)
+2. **Double-click `WinTune.bat`.** Same checks, same dashboard.
+   If Python is missing, the launcher explains how to install it —
+   it never installs anything silently. A SmartScreen warning for a
+   downloaded `.bat` is handled the same calm way as the exe.
 
-**Step 2 — double-click `WinTune.bat`.** That's the whole job.
-It runs the read-only checks in order — network (latency, jitter,
-bufferbloat; it explains the upload test in plain English and lets
-you skip it), memory/storage/processes, boot/startup — continuing
-past any single failure, then opens **`WinTune-Results.html`** in
-your browser: the dashboard with *your* grades, charts, headline
-verdict and ranked fixes already loaded. Dashboard v2 (1.9.0) turns
-every finding into a calm plain-English card — what's wrong, why it
-matters, how to fix it, who fixes it (🟢 WinTune safely / 🟡 you
-manually / 🔵 no fix needed), risk + undo, severity in words
-(Fix first / Worth doing / Ignore). Since v1.12.0 the dashboard WinTune opens is served
-locally (127.0.0.1, one-time token) so fix cards and the catalogue
-get real buttons -- **Preview plan -> summary -> Apply -> Undo** --
-no PowerShell for beginners, with the copy-preview command kept as
-the advanced option on every card. Network fixes need administrator
-permission to apply: preview still works, and the card calmly offers
-**Reopen WinTune with permission** (Windows UAC prompt; same results
-dashboard, preview + confirm again -- nothing changes before that).
-Raw Windows errors never headline a card; they sit behind an
-"Advanced: technical details" toggle. **Fix what's safe** (v1.13.0)
-batches only measured, reversible fixes behind one preview + one
-confirmation -- DNS/profile/NIC when flagged, plus filing loose
-files in Downloads/Documents when found -- each with its own journal,
-individual + Undo-all buttons, one administrator prompt for the
-group, and honest before -> after proof (re-measured, variance
-labelled). Duplicates/relocate/startup/manual fixes are never
-batched. Since v1.14.0 the dashboard wears a calm editorial design -- light report-card theme (dark follows your system), giant grade letter, module rows, sticky tab views (Overview / What to do / All fixes / module detail), collapsible catalogue, 44px tap targets and a print-friendly summary; screenshots in this README should be refreshed from the new look. A copyable **short summary** (grade, healthy checks, fixes
-done/available, proof; no paths/usernames/IPs) sits at the top. Opened as a plain file there are
-no buttons and nothing can run from the browser (see
-[docs/dashboard-bridge.md](docs/dashboard-bridge.md) for the threat
-model: a random website cannot trigger the buttons). No PowerShell, no
-execution-policy step, no dragging files. **Nothing is applied or
-changed**; applying a fix is always a separate, reviewed step with
-preview, journal and undo. The dashboard also shows the full
-**"What WinTune can fix" catalogue** (v1.11.0) — every fix with
-what/how/who (🟢 WinTune / 🟡 manual / 🔵 normal)/risk/undo, even
-when your audit did not trigger it. After the audit, both the exe
-and the `.bat` offer **optional actions** (type `A`, or Enter to
-finish and change nothing): organise loose files, find duplicates
-(quarantine, never delete), relocate a heavy folder — each scans
-first, shows a plan summary, and only moves anything after you
-type `APPLY`, journal-first with an undo command printed. If Python is missing, the launcher says
-exactly how to install it — it never installs anything silently.
-Windows may show a SmartScreen "unknown publisher" warning for a
-downloaded `.bat`: choose **More info → Run anyway** only if you
-downloaded it from this repo.
+### What the dashboard gives you (v1.14.0)
+
+- **Short summary** at the top: overall grade, healthy checks, what
+  to fix first, proof highlights — copyable as redacted text (no
+  paths, usernames or IPs) to share for help.
+- **Calm fix cards** in plain English: what's wrong, why it matters,
+  how to fix it, who fixes it (WinTune safely / you manually / no fix
+  needed), risk + undo, severity in words (Fix first / Worth doing /
+  Ignore). No alarm-red theatre.
+- **Real buttons** when WinTune opened the page: **Preview plan →
+  summary → Apply → Undo** for organise, duplicates quarantine,
+  relocate and the network fixes — no PowerShell needed. The page is
+  served only on your own PC (`127.0.0.1`, one-time token), so a
+  random website cannot trigger the buttons; opened as a plain file,
+  there are no buttons and nothing can run from the browser. Threat
+  model: [docs/dashboard-bridge.md](docs/dashboard-bridge.md).
+- **Fix what's safe**: one button batches only measured, reversible
+  fixes (DNS / home profile / adapter power saving when flagged,
+  filing loose files in Downloads/Documents when found) behind one
+  preview + one confirmation, each with its own journal, individual
+  and Undo-all buttons, one administrator prompt for the group, and
+  honest **before → after proof** re-measured after applying
+  (variance labelled, no fake improvements). Duplicates, relocating,
+  startup trims and manual fixes are never batched — they need a
+  human decision and keep their own cards.
+- **"What WinTune can fix" catalogue**: every fix with
+  what/how/who/risk/undo, even when your audit did not trigger it.
+- **Administrator fixes handled calmly**: preview always works;
+  applying a network fix offers **Reopen WinTune with permission**
+  (Windows prompt, same results, preview + confirm again — nothing
+  changes before that). Raw Windows errors never headline a card;
+  they sit behind "Advanced: technical details".
+- **New editorial design**: light report-card theme (dark follows
+  your system), giant grade letter, module rows, sticky tab views
+  (Overview / What to do / All fixes / module detail), collapsible
+  catalogue, large tap targets, print-friendly summary, offline
+  font fallbacks.
+- **Actions menu** (exe and `.bat`): after the audit, type `A` — or
+  Enter to finish and change nothing — for organise loose files,
+  find duplicates (quarantine, never delete), or relocate a heavy
+  folder. Each scans first, shows a plan summary, and only moves
+  anything after you type `APPLY`, journal-first, undo printed.
+
+Applying any fix is always a separate, reviewed step with preview,
+journal and undo. The advanced copy-command stays on every card for
+developers.
 
 > ⚠️ **Privacy:** `WinTune-Results.html` and the results files
 > describe *your* machine — file names, folder paths, app and
 > process names, Wi-Fi network name. Read them before sharing.
+> The copyable short summary is the redacted exception.
 
 **Advanced / manual path.** Prefer running collectors yourself?
 Open PowerShell in the folder:
@@ -298,17 +334,17 @@ mid-apply leaves a journal, not a mystery.
 | Area | What it does | Status |
 |---|---|---|
 | **Network** (`lib/Network.ps1`, `wintune_next/network.py`) | Adapter/Wi-Fi/DNS/MTU/NIC audit, latency/jitter/loss grades, bufferbloat, A/B verdicts, ISP evidence pack | ✅ Hardware-verified on the author's laptop |
-| **Memory** (`lib/Memory.ps1`, `memory-audit`) | Pressure verdict, essential floor, startup cost, ranked fixes, myths debunked | 🆕 New in 1.1.x — CI-tested, first real laptop run done, polish in 1.1.3 |
-| **Storage** (`lib/Storage.ps1`, `storage-analyze` / `storage-plan`) | Drive pressure, reclaimable-by-category, quarantine/organisation plan with undo | 🆕 New in 1.1.x — CI-tested, first real laptop run done, polish in 1.1.3 |
-| **Processes** (`lib/Processes.ps1`, `process-audit`) | Census by category, svchost/browser explanation, realistic target, safe autostart reductions | 🆕 New in 1.1.x — CI-tested, first real laptop run done, polish in 1.1.3 |
-| **Duplicates** (`lib/Duplicates.ps1`, `duplicates-analyze` / `duplicates-plan`) | Verified duplicates (size + SHA256, sample-then-full), keep-one reasoning, quarantine with undo — never auto-delete | 🆕 New in 1.4.0; scan fixes in 1.4.1/1.4.2 after laptop runs |
-| **Relocation** (`lib/Relocate.ps1`, `relocate-plan`) | Move a heavy folder off the Desktop: dry-run, journal-first, verified, shortcut left behind, undo — cross-drive refused by default | 🆕 New in 1.5.0 |
-| **Boot + startup** (`lib/Boot.ps1`, `boot-audit`) | Real boot durations + named degradation culprits from Diagnostics-Performance, Fast Startup reported (never flipped), startup inventory with protected/caution/disable/delay verdicts, journal-first autostart apply with undo — services never touched | 🆕 New in 1.6.0 |
+| **Memory** (`lib/Memory.ps1`, `memory-audit`) | Pressure verdict, essential floor, startup cost, ranked fixes, myths debunked | ✅ Hardware-verified on the author's laptop; CI-tested |
+| **Storage** (`lib/Storage.ps1`, `storage-analyze` / `storage-plan`) | Drive pressure, reclaimable-by-category, quarantine/organisation plan with undo | ✅ Hardware-verified on the author's laptop; CI-tested |
+| **Processes** (`lib/Processes.ps1`, `process-audit`) | Census by category, svchost/browser explanation, realistic target, safe autostart reductions | ✅ Hardware-verified on the author's laptop; CI-tested |
+| **Duplicates** (`lib/Duplicates.ps1`, `duplicates-analyze` / `duplicates-plan`) | Verified duplicates (size + SHA256, sample-then-full), keep-one reasoning, quarantine with undo — never auto-delete | ✅ Hardware-verified (real duplicate scans); dashboard button + actions menu |
+| **Relocation** (`lib/Relocate.ps1`, `relocate-plan`) | Move a heavy folder off the Desktop: dry-run, journal-first, verified, shortcut left behind, undo — cross-drive refused by default | ✅ Hardware-verified (141.7 GB folder moved + verified, undo journalled); specific calm refusal reasons |
+| **Boot + startup** (`lib/Boot.ps1`, `boot-audit`) | Real boot durations + named degradation culprits from Diagnostics-Performance, Fast Startup reported (never flipped), startup inventory with protected/caution/disable/delay verdicts, journal-first autostart apply with undo — services never touched | ✅ Hardware-verified on the author's laptop |
 | **Declarative** (`lib/Declarative.ps1`, `declarative.py`) | Desired state as code: plan/diff, journal-first apply, verified undo, drift severity | ✅ Implemented |
 | **Budgets** (`wintune_next/budgets.py`) | Performance SLOs (boot, idle RAM/CPU, jitter, bufferbloat…) with breach attribution | ✅ Implemented |
 | **Bundle / bootstrap** (`lib/Bootstrap.ps1`, `bundle.py`) | Reproducibility bundle (config + winget apps + settings); fresh-install bootstrap, dry-run default | ✅ Implemented |
-| **One-click launcher + Dashboard** (`WinTune.bat`, `dashboard.html`) | Double-click: read-only checks run, pre-loaded results dashboard opens itself. Manual drop-in still works; parsed entirely in your browser, offline, nothing uploaded | ✅ Calm issue cards in 1.9.0 (launcher 1.8.0, dashboard 1.7.0); demo data labelled synthetic |
-| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | 🆕 New in 1.10.0; downloadable from the first release published with it attached |
+| **Launcher + dashboard** (`WinTune.bat`, `WinTune.ps1`, `dashboard.html`, `actions.ps1`) | Double-click: read-only checks run, pre-loaded dashboard opens. Short summary, calm cards, fix catalogue, Preview/Apply/Undo buttons via local bridge, Fix what's safe with before/after proof, actions menu (organise/duplicates/relocate). Manual drop-in still works; parsed entirely in your browser, offline, nothing uploaded | ✅ v1.14.0 editorial design; buttons/Fix-what's-safe hardware-tested via `.bat`; demo data labelled synthetic |
+| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | ✅ Published in v1.10.0 and tested on the author's laptop; v1.14.0 exe pending tag/publish |
 
 Two layers, deliberately: a **Python core** (`wintune_next/`,
 stdlib-only, cross-platform, unit-tested) for statistics and planning,
@@ -340,12 +376,18 @@ Full text: [docs/safety.md](docs/safety.md).
 
 ## Honest limitations
 
-- **PowerShell validation is uneven.** The network module is
-  hardware-verified on the author's laptop, and all modules run in CI
+- **Published exe lags the code.** v1.10.0 is the downloadable exe;
+  v1.11–v1.14 features are code/ZIP-path until v1.14.0 is tagged,
+  built by CD, tested from the draft, and published. The exe is
+  also **unsigned**, so SmartScreen warns — code signing is a future
+  paid step, not hidden.
+- **PowerShell validation is real but narrow.** Modules are
+  hardware-verified on the author's laptop (network fixes applied
+  with journals, 2,316 Downloads files organised, duplicates
+  scanned, 141.7 GB relocated, boot history read) and run in CI
   (PSScriptAnalyzer + Pester on Windows, 369 Python tests on Linux).
-  But memory/storage/processes are new in 1.1.x and their **first real
-  laptop run is still pending** — treat their first outing as a test
-  flight: read-only collectors first, dry-run everything.
+  Other machines, drivers and Windows builds will teach new lessons;
+  read-only collectors and previews come first for a reason.
 - **ICMP is a proxy** for UDP game traffic. Comparisons (idle vs loaded,
   A vs B) are trustworthy; absolute values are approximate.
 - **Culprit seconds overlap** (Windows does parallel work), so scores
@@ -361,11 +403,24 @@ Full text: [docs/safety.md](docs/safety.md).
 
 Short version (full critique in [IDEAS.md](IDEAS.md)):
 
-- First real-hardware validation of memory/storage/processes, then fix
-  what reality teaches.
-- Evening network-probe scheduled task with grade-drop alerts.
-- Router SQM helper and ISP evidence-pack export polish.
-- Structured culprit storage, data retention/rollups, machine profiles.
+- Tag/publish v1.14.0 so the downloadable exe matches this README,
+  then first non-author users and fix what reality teaches.
+- Before/after proof shared as redacted reports; history + drift
+  watch ("your DNS changed back", grade trend).
+- Code signing (kills the SmartScreen warning), then Winget /
+  Microsoft Store listing and auto-update checks.
+- Router SQM helper per model; declarative profile polish
+  (`wintune.json` new-laptop setup, verified).
+- Honest idle-footprint benchmarks vs clean Windows vs Linux —
+  earning the comparison, not claiming it.
+
+## Screenshots
+
+The images in this README are **illustrative SVG diagrams**, not
+screenshots. Real screenshots of the v1.14.0 dashboard (new editorial
+design, short summary, Fix what's safe) still need to be captured
+from a real run and added here — placeholder until then, rather than
+faking them. The labelled synthetic demo is linked in the quickstart.
 
 ## Video explainer
 
@@ -394,6 +449,9 @@ MIT — see [LICENSE](LICENSE). Copyright © 2026 Ayan Mishra.
 | Doc | What's in it |
 |---|---|
 | [Getting started](docs/getting-started.md) | Beginner walkthrough, demo, first config |
+| [Exe & SmartScreen](docs/exe-and-smartscreen.md) | Downloading, the unsigned warning, checksum verification |
+| [Dashboard bridge](docs/dashboard-bridge.md) | How dashboard buttons work, localhost token, threat model |
+| [Boot guide](docs/boot.md) | Boot durations, degradation culprits, startup trims |
 | [Releases & Packages](docs/releases-and-packages.md) | GitHub Releases vs Packages vs Actions, explained simply |
 | [Architecture](docs/architecture.md) | Two-layer design, module by module |
 | [Network guide](docs/network-guide.md) | Condensed; full version in [NETWORK.md](NETWORK.md) |

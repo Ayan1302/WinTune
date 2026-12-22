@@ -6,12 +6,15 @@ opens in your browser with your data already loaded. No `.bat` file,
 no Python install, no PowerShell knowledge, no admin rights.
 
 > **Honest status:** the `.exe` is built automatically by GitHub from
-> this repo's source when a version tag is pushed. It appears on the
-> Releases page **from the first release that includes it** (v1.10.0
-> or later). Until that release is published, the ZIP + `WinTune.bat`
-> path in the [README](../README.md) is the current way in — if you
-> don't see `WinTune.exe` under a release's Assets, it isn't out yet,
-> and any site offering one is not us.
+> this repo's source when a version tag is pushed. It was first
+> published in **v1.10.0** and tested on the author's laptop. The
+> code in this repo may be newer than the latest published exe
+> (check the Latest-release badge / Releases page); newest features
+> reach the exe when that version is tagged and published, and are
+> available meanwhile via the ZIP + `WinTune.bat` path in the
+> [README](../README.md). If you don't see `WinTune.exe` under a
+> release's Assets, it isn't out for that version, and any site
+> offering one is not us.
 
 ## What happens when you double-click it
 
@@ -25,10 +28,10 @@ no Python install, no PowerShell knowledge, no admin rights.
 4. The checks run in order: network, memory/storage/processes,
    boot/startup. One failing doesn't stop the rest. The bufferbloat
    step asks before its upload test, and you can skip it.
-5. `WinTune-Results.html` opens in your browser: your grades, calm
-   issue cards and ranked fixes, already loaded. Nothing was applied
-   — applying any fix is a separate, reviewed step with a preview, a
-   journal and an undo command.
+5. Your results dashboard opens in your browser: short summary,
+   grades, calm fix cards and the fix catalogue, already loaded.
+   Nothing was applied — applying any fix is a separate, reviewed
+   step with a preview, a journal and an undo button/command.
 
 The `.exe` contains the same open-source code as this repo: the
 Python analytics core, the PowerShell collectors in `lib/`, and
