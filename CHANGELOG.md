@@ -7,6 +7,32 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-22
+
+### Added
+
+- **Photo organiser by date taken:** iPhone HEIC/JPG/MOV imports
+  are renamed `YYYY-MM-DD_HHmmss_IMG_1234.heic` and filed under
+  `YYYY\MM` using the date inside each file -- EXIF
+  `DateTimeOriginal` (HEIC via ISO-BMFF meta/iloc, JPEG APP1) and
+  QuickTime `creationdate` / `mvhd` creation_time -- never the
+  modified/copy date. Dashboard catalogue card (Preview ->
+  Organise photos -> Undo), actions menu option 5,
+  `collect-photos.ps1`, `Organise-WTPhotos` /
+  `Undo-WTPhotoOrganise`, and read-only CLI preview
+  (`python -m wintune_next photos-plan`). Live Photo pairs and
+  `.aae`/`.xmp` sidecars move together under the photo's date;
+  nothing is converted or re-encoded. Files with no date inside
+  are labelled and skipped unless the modified-date fallback is
+  explicitly ticked (then marked `modified-fallback` in plan and
+  journal). Exact duplicates (size + SHA256) kept aside in
+  `WinTune-Quarantine`, never deleted; same-name different files
+  kept both renamed `name (2)`; already-organised files left
+  alone (re-run is a no-op); destination may be the source itself
+  (in-place). Journal-first (`backups\photos\`), verified,
+  cross-drive behind the acknowledgement checkbox. Excluded from
+  Fix what's safe. 660 Python tests pass.
+
 ## [1.24.2] - 2026-12-22
 
 ### Fixed

@@ -47,7 +47,8 @@ Security design (see docs/dashboard-bridge.md for the threat model):
 * ``Origin`` (when sent) must be exactly this server's own origin;
   ``Host`` must be ``127.0.0.1:<port>`` (DNS-rebinding defence).
 * Allowlisted actions only -- there is no "run this command" route:
-  organise / duplicates / relocate / merge folders / network
+  organise / duplicates / relocate / merge folders / photos /
+  network
   fix, each plan then
   apply, plus undo by journal. History (v1.17.0) adds exactly two
   more: export the redacted local history, and delete that one
@@ -123,7 +124,7 @@ WIFI_MIN_INTERVAL = 1.5
 
 # The complete allowlist. Anything else is refused, always.
 ACTIONS = ("organise", "duplicates", "relocate", "merge",
-           "network")
+           "photos", "network")
 # "Fix what's safe" (v1.13.0): only measured, journalled, undoable
 # fixes. Duplicates/relocate/boot/manual fixes are deliberately NOT
 # in this allowlist -- they need a human decision per folder/app.
@@ -154,7 +155,8 @@ SAFE_FIX_EXCLUSIONS = [
 ]
 NETWORK_CHANGES = ("DnsServers", "NetworkProfilePrivate",
                    "NicPowerSavingOff")
-UNDO_KINDS = ("storage", "relocate", "merge", "network")
+UNDO_KINDS = ("storage", "relocate", "merge", "photos",
+              "network")
 # All three network fixes change machine-wide adapter/profile
 # settings, so Windows requires an elevated (administrator) process
 # to apply or undo them. Preview is read-only and works unelevated.
@@ -578,6 +580,18 @@ def validate_params(action: str, params: object) -> dict:
         out["destination"] = validate_target_path(
             params.get("destination"),
             what="destination folder")
+    elif action == "photos":
+        out["source"] = validate_target_path(
+            params.get("source"), what="photo folder")
+        out["destination"] = validate_target_path(
+            params.get("destination"),
+            what="destination folder")
+        fallback = params.get("fallback_modified", False)
+        if not isinstance(fallback, bool):
+            raise BridgeError(
+                400, "The modified-date fallback choice was not "
+                     "understood. Nothing was changed.")
+        out["fallback_modified"] = fallback
     elif action == "network":
         change = params.get("change")
         if change not in NETWORK_CHANGES:
@@ -1500,7 +1514,7 @@ class Bridge:
             peek = self._plans.get(plan_id) \
                 if isinstance(plan_id, str) else None
             if (peek is not None and peek["action"] == action
-                    and action in ("relocate", "merge")
+                    and action in ("relocate", "merge", "photos")
                     and peek.get("cross_drive")
                     and payload.get("acknowledge_cross_drive")
                     is not True):
@@ -1528,7 +1542,7 @@ class Bridge:
             raise BridgeError(
                 400, "That preview has expired or was already used. "
                      "Preview the plan again -- nothing was changed.")
-        if action in ("relocate", "merge") and \
+        if action in ("relocate", "merge", "photos") and \
                 stored.get("cross_drive"):
             return self._start_job(
                 {"action": action, "phase": "apply",
@@ -1538,6 +1552,9 @@ class Bridge:
                 label=("Merging folders across drives -- "
                        "copying every byte"
                        if action == "merge" else
+                       "Organising photos across drives -- "
+                       "copying every byte"
+                       if action == "photos" else
                        "Copying every byte to the other drive"))
         result = normalise_result(self.executor(
             {"action": action, "phase": "apply",
@@ -2152,7 +2169,7 @@ class Bridge:
                 error_code="journal_missing")
         if kind == "network" and not self.elevated:
             return self._admin_refusal()
-        if kind in ("relocate", "merge"):
+        if kind in ("relocate", "merge", "photos"):
             info = _read_relocate_journal(journal)
             cross = (info.get("same_drive") is False
                      or info.get("cross_drive") is True)
@@ -2178,7 +2195,7 @@ class Bridge:
                                 "journal_path": journal}},
                     total_bytes=info.get("total_bytes"),
                     watch_path=(info.get("destination")
-                                if kind == "merge"
+                                if kind in ("merge", "photos")
                                 else info.get("source")),
                     label="Copying every byte back to the "
                           "original drive")

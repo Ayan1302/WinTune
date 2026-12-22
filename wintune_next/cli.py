@@ -43,6 +43,10 @@ it never changes the system. Applying remains WinTune's `apply -DryRun`
     python -m wintune_next merge-plan --source 'D:\\Photos 2' --source 'D:\\Photos 3' --destination 'D:\\Photos'
         # merge folders preview (v1.23.0): read-only plan; apply
         # via dashboard buttons or Merge-WTFolders -Apply
+    python -m wintune_next photos-plan --source 'D:\\iPhone' --destination 'D:\\Photos'
+        # photo organiser preview (v1.25.0): rename by EXIF/
+        # creation_time date taken into YYYY/MM, read-only plan;
+        # apply via dashboard or Organise-WTPhotos -Apply
     python -m wintune_next boot-audit --audit boot-audit.json
     python -m wintune_next boot-myths
     python -m wintune_next history show|drift|export|record|delete
@@ -104,6 +108,7 @@ from .duplicates import (DUPLICATE_MYTHS, analyse_duplicates,
                          duplicates_plan, format_duplicates_report)
 from .relocate import format_relocate_report, validate_relocation
 from .merge_folders import build_merge_plan, format_merge_report
+from .photos import build_photo_plan, format_photo_report
 from .boot import BOOT_MYTHS, analyse_boot, format_boot_report
 from .storage import (STORAGE_MYTHS, analyse_documents,
                       analyse_drive, drive_plan, format_drive_report,
@@ -392,6 +397,16 @@ def _cmd_memory_storage(args) -> int:
             args.source or [], args.destination,
             allow_cross_drive=args.allow_cross_drive)
         print(format_merge_report(plan))
+        if args.json_out:
+            _write_json(args.json_out, plan)
+            print(f"\nJSON written to {args.json_out}")
+        return 0 if plan["ok"] else 1
+    if args.cmd == "photos-plan":
+        plan = build_photo_plan(
+            args.source, args.destination,
+            allow_cross_drive=args.allow_cross_drive,
+            fallback_modified=args.fallback_modified)
+        print(format_photo_report(plan))
         if args.json_out:
             _write_json(args.json_out, plan)
             print(f"\nJSON written to {args.json_out}")
@@ -840,6 +855,25 @@ def main(argv: list[str] | None = None) -> int:
                          "dashboard acknowledgement or "
                          "-AllowCrossDrive)")
     sp.add_argument("--json-out")
+    sp = sub.add_parser("photos-plan",
+                        help="preview organising photos/videos by "
+                             "date taken (EXIF/creation_time) "
+                             "into YYYY/MM with date-prefixed "
+                             "names; plan only, moves nothing, "
+                             "missing dates labelled/skipped")
+    sp.add_argument("--source", required=True,
+                    help="folder with the photo/video import")
+    sp.add_argument("--destination", required=True,
+                    help="destination folder (may be the source "
+                         "itself for in-place YYYY/MM)")
+    sp.add_argument("--allow-cross-drive", action="store_true",
+                    help="preview a cross-drive organise (copies "
+                         "every byte)")
+    sp.add_argument("--fallback-modified", action="store_true",
+                    help="explicitly opt in: files with no date "
+                         "inside use the modified date, labelled "
+                         "modified-fallback in the plan")
+    sp.add_argument("--json-out")
     sp = sub.add_parser("duplicates-myths",
                         help="auto-delete duplicate-finder myths, "
                              "debunked")
@@ -1189,6 +1223,7 @@ def main(argv: list[str] | None = None) -> int:
                     "drive-analyze", "drive-plan",
                     "duplicates-analyze", "duplicates-plan",
                     "duplicates-myths", "relocate-plan", "merge-plan",
+                    "photos-plan",
                     "memory-myths", "storage-myths",
                     "process-audit", "process-myths",
                     "boot-audit", "boot-myths"):

@@ -1,4 +1,4 @@
-# WinTune v1.24.2 — measure, decide, apply with undo
+# WinTune v1.25.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -16,7 +16,8 @@ auto-uninstalled.
   with undo — never delete), Documents/drive organisation, safe
   whole-folder relocation with shortcut + undo, merge several
   folders into one (renames conflicts, quarantines exact
-  duplicates, undo restores originals).
+  duplicates, undo restores originals), organise photos by date
+  taken (EXIF/creation_time into YYYY/MM, missing dates labelled).
 - **Processes:** census by category, safe autostart reduction.
 - **Boot:** real boot-duration history, startup inventory, ranked trims.
 - **Declarative engine:** plan/diff, journal-first apply, crash rollback,
@@ -35,9 +36,23 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.24.2.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.25.0.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.25.0
+
+- **Photo organiser by date taken:** `IMG_1234.HEIC` becomes
+  `2026-12-22_143015_IMG_1234.heic` under `2026\12`, using the
+  date inside the file (EXIF `DateTimeOriginal` / video
+  `creation_time`), never the modified/copy date. Dashboard card
+  (Preview -> Organise photos -> Undo), actions menu, and
+  `Organise-WTPhotos` command. Live Photo pairs stay together,
+  nothing is converted, files with no date inside are labelled
+  and skipped unless you tick the modified-date fallback, exact
+  duplicates are quarantined never deleted. Journal-first,
+  verified, Undo restores original names/locations. 660 Python
+  tests.
 
 ## What's new in v1.24.2
 

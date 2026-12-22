@@ -175,7 +175,7 @@ No. Four independent reasons, any one of which is enough:
   A malicious page in another tab cannot call the API.
 - **There is no "run a command" button to abuse.** The API only
   accepts an allowlist: organise, duplicates, relocate, merge
-folders, the three
+folders, photo organiser, the three
   network fixes (DNS / profile / NIC), undo-by-journal, the
   read-only `measure` proof check, `fix-safe`/`undo-all`
   (whose fix list is itself allowlisted to the five safe fixes),
@@ -253,3 +253,15 @@ appeared since preview -- WinTune never overwrites. Cross-drive
 merges reuse the relocate acknowledgement + progress-job flow;
 Undo is journal-based (`backups\merge\`) with the same warned
 copy-back when cross-drive.
+
+## Photo organiser (v1.25.0)
+
+The catalogue **Organise photos by date taken** card sends a source
+folder, a destination and the labelled modified-date fallback
+choice (boolean, validated server-side). PowerShell re-validates
+protected folders and free space, reads EXIF/creation_time dates
+inside each file, and stores the full plan server-side behind the
+single-use plan id; Apply re-checks the stored plan matches the
+previewed source/destination/fallback. Cross-drive organising
+reuses the acknowledgement + progress-job flow; Undo is
+journal-based (`backups\photos\`) with the same warned copy-back.

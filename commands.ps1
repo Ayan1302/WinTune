@@ -15,7 +15,7 @@ if (-not $root) { $root = (Get-Location).Path }
 $missingLibs = @()
 foreach ($lib in @('Hardening.ps1', 'Common.ps1', 'Storage.ps1',
                    'Duplicates.ps1', 'Relocate.ps1',
-                   'MergeFolders.ps1', 'Network.ps1',
+                   'MergeFolders.ps1', 'PhotoOrganiser.ps1', 'Network.ps1',
                    'Boot.ps1', 'Journal.ps1')) {
     $path = Join-Path $root "lib\$lib"
     if (Test-Path -LiteralPath $path -PathType Leaf) {
@@ -44,6 +44,8 @@ Write-Host "  Undo-WTFolderMove -JournalPath '<path printed by apply>'"
 Write-Host "  Merge-WTFolders -Sources 'D:\Photos 2','D:\Photos 3' -Destination 'D:\Photos'"
 Write-Host "  Undo-WTMergeFolders -JournalPath '<path printed by apply>'"
 Write-Host "  Undo-WTStoragePlan -JournalPath '<path printed by apply>'"
+Write-Host "  Organise-WTPhotos -Source 'D:\iPhone' -Destination 'D:\Photos'"
+Write-Host "  Undo-WTPhotoOrganise -JournalPath '<path printed by apply>'"
 Write-Host 'Profile (new laptop): python -m wintune_next declarative-profile export --out wintune.json'
 Write-Host 'Update check (opt-in): python -m wintune_next check-update'
 Write-Host 'New window later? Run the same two lines again -- or just use the dashboard buttons.'

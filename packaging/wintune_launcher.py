@@ -28,7 +28,7 @@ never recorded.
 The audit is READ-ONLY: it measures and writes result files only,
 installs nothing, needs no admin rights, and never touches
 Defender, the firewall, Windows Update or services. Afterwards it
-offers OPTIONAL actions (organise / duplicates / relocate / merge via the
+offers OPTIONAL actions (organise / duplicates / relocate / merge / photos via the
 bundled actions.ps1); pressing Enter skips them and changes
 nothing. Each action scans first, shows a plan summary, and only
 moves files after the user types APPLY -- journal-first, verified,
@@ -74,6 +74,7 @@ PAYLOAD_FILES = (
     "collect-duplicates.ps1",
     "collect-relocate.ps1",
     "collect-merge.ps1",
+    "collect-photos.ps1",
     "dashboard.html",
     "LICENSE",
     "lib/ApplyGate.ps1",
@@ -89,6 +90,7 @@ PAYLOAD_FILES = (
     "lib/MergeFolders.ps1",
     "lib/Memory.ps1",
     "lib/Network.ps1",
+    "lib/PhotoOrganiser.ps1",
     "lib/Next.ps1",
     "lib/Processes.ps1",
     "lib/Relocate.ps1",

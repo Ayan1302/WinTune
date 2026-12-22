@@ -439,6 +439,16 @@ img,svg{max-width:100%}
           <div><dt>Risk + undo</dt><dd>Medium (many files deserve a careful preview). Journal-first, verified moves, never overwrites; empty source folders are removed only after verification, and Undo restores the original folders including empty ones. Refuses overlapping folders, system/app/game folders, and destinations without enough free space.</dd></div>
         </dl>
       </article>
+      <article class="card catalogue-card" data-cat="Files">
+        <h4 data-bridge-action="photos">Organise photos by date taken</h4>
+        <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Files</span></div>
+        <dl>
+          <div><dt>What it does</dt><dd>Renames iPhone photos/videos to <span class="mono">YYYY-MM-DD_HHmmss_IMG_1234.heic</span> and files them under <span class="mono">YYYY\MM</span> using the date <b>inside</b> each file (EXIF <span class="mono">DateTimeOriginal</span> / video <span class="mono">creation_time</span>), never the modified/copy date. Live Photo pairs and .aae sidecars stay together. Nothing is converted &mdash; HEIC stays HEIC, byte for byte. Files with no date inside are labelled and skipped unless you explicitly tick the modified-date fallback.</dd></div>
+          <div><dt>How</dt><dd>Use the buttons below: photo folder, destination (the same folder organises in place), <b>Preview plan</b> (moves, duplicates, missing dates), then <b>Organise photos</b>. Cross-drive copies every byte, so Apply unlocks only after you tick that you understand it can take a long time. Advanced alternative: actions menu &rarr; Organise photos, type <b>APPLY</b>.</dd></div>
+          <div><dt>Who fixes it</dt><dd><b>WinTune can do this safely</b></dd></div>
+          <div><dt>Risk + undo</dt><dd>Medium (many files deserve a careful preview). Journal-first, verified moves, never overwrites; exact duplicates are kept aside in <span class="mono">WinTune-Quarantine</span>, never deleted; Undo restores original names and locations. Already-organised files are left alone.</dd></div>
+        </dl>
+      </article>
       <article class="card catalogue-card" data-cat="Apps">
         <h4>App updates (winget)</h4>
         <div class="pills"><span class="pill">Fix catalogue</span><span class="pill">Apps</span></div>
@@ -648,7 +658,7 @@ img,svg{max-width:100%}
   </section>
 
   <footer>
-    <span>WinTune — measure, decide, apply with undo. Not a debloater. <span id="buildStamp">WinTune v1.24.2</span></span>
+    <span>WinTune — measure, decide, apply with undo. Not a debloater. <span id="buildStamp">WinTune v1.25.0</span></span>
     <span><button class="btn" type="button" id="helpBtnFooter" aria-controls="sec-welcome">Help / About — replay the welcome</button> <a href="https://github.com/Ayan1302/WinTune" target="_blank" rel="noopener">github.com/Ayan1302/WinTune</a> · MIT licence</span>
   </footer>
 </div>
@@ -3550,7 +3560,8 @@ var BRIDGE_COMMANDS = {
   "organise": ".\\actions.ps1 -Action organise   # menu: plan, then type APPLY",
   "duplicates": ".\\actions.ps1 -Action duplicates   # menu: plan, then type APPLY",
   "relocate": ".\\actions.ps1 -Action relocate   # menu: plan, then type APPLY",
-  "merge": ".\\actions.ps1 -Action merge   # menu: plan, then type APPLY"
+  "merge": ".\\actions.ps1 -Action merge   # menu: plan, then type APPLY",
+  "photos": ".\\actions.ps1 -Action photos   # menu: plan, then type APPLY"
 };
 var bridgePanelSeq = 0;
 function bridgeInputsHTML(action){
@@ -3563,6 +3574,10 @@ function bridgeInputsHTML(action){
     '<input data-bridge-field="destination_parent" placeholder="Move it INTO which folder? (full path)">';
   if(action === "merge") return '<textarea data-bridge-field="sources" rows="4" aria-label="Folders to merge, one per line" placeholder="Folders to merge, one per line, e.g. D:\\Photos 2"></textarea>' +
     '<input data-bridge-field="destination" placeholder="Merge INTO which folder? (full path, e.g. D:\\Photos)">';
+  if(action === "photos") return '<input data-bridge-field="source" placeholder="Photo folder (full path, e.g. D:\\iPhone import)">' +
+    '<input data-bridge-field="destination" placeholder="Organise INTO which folder? (same folder = in place, e.g. D:\\Photos)">' +
+    '<label class="bridge-ack"><input type="checkbox" data-bridge-field="fallback_modified"> ' +
+    '<span>Files with no date inside: use modified date (labelled in preview)</span></label>';
   return "";
 }
 function bridgePanelHTMLFor(actionKey){
@@ -3613,6 +3628,11 @@ function bridgeParams(panel, actionKey){
       .map(function(s){ return s.trim().replace(/^"|"$/g, ""); })
       .filter(Boolean);
     params.destination = field("destination");
+  } else if(action === "photos"){
+    params.source = field("source");
+    params.destination = field("destination");
+    var fb = panel.querySelector('[data-bridge-field="fallback_modified"]');
+    params.fallback_modified = !!(fb && fb.checked);
   }
   return params;
 }
@@ -3665,6 +3685,10 @@ function bridgeSummaryText(res){
       (sm.renamed_count ? ", " + sm.renamed_count + " renamed to keep both" : "") +
       (sm.duplicate_count ? ", " + sm.duplicate_count + " exact duplicate(s) kept aside in quarantine" : "") +
       (sm.skipped_count ? ", " + sm.skipped_count + " skipped (stay where they are)" : "") +
+      (sm.missing_date_count ? ", " + sm.missing_date_count + " with no date inside the file (labelled, never guessed)" : "") +
+      (sm.fallback_count ? ", " + sm.fallback_count + " using the labelled modified-date fallback" : "") +
+      (sm.already_count ? ", " + sm.already_count + " already organised" : "") +
+      (sm.years && sm.years.length ? ", years " + sm.years.join(", ") : "") +
       (sm.reclaimable_gb != null ? ", " + sm.reclaimable_gb + " GB reclaimable after quarantine" : "") +
       (sm.destination ? "\nDestination: " + sm.destination : "") +
       (sm.cross_drive ? "\nCross-drive copy: " +
@@ -3834,6 +3858,7 @@ document.addEventListener("click", function(ev){
           applyBtn.textContent = cross
             ? "Apply cross-drive copy"
             : (action === "merge" ? "Merge folders"
+                                  : action === "photos" ? "Organise photos"
                                   : "Apply this plan");
         } else { applyBtn.hidden = true; }
       }, fail);

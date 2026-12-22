@@ -8,30 +8,30 @@
 [![Stars](https://img.shields.io/github/stars/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/commits/main)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)](https://github.com/Ayan1302/WinTune/releases)
-[![Tests: 647](https://img.shields.io/badge/tests-647%20passing-brightgreen)](tests/)
+[![Tests: 660](https://img.shields.io/badge/tests-660%20passing-brightgreen)](tests/)
 
 ![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
 
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.24.2** · **MIT licence** · **647 Python tests** · **CI green**
+> **v1.25.0** · **MIT licence** · **660 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
 >
 > The repo (`Ayan1302/WinTune`) is **public** — no account needed.
 >
-> **Honest version status:** the code in this repo is **v1.24.2**;
+> **Honest version status:** the code in this repo is **v1.25.0**;
 > the latest **published release is v1.10.0** (the first with
-> `WinTune.exe`, tested on the author's laptop). The v1.11–v1.24
-> features below (merge folders, fix catalogue, dashboard buttons, Fix what's
+> `WinTune.exe`, tested on the author's laptop). The v1.11–v1.25
+> features below (photo organiser, merge folders, fix catalogue, dashboard buttons, Fix what's
 > safe, new design, history + drift watch, guided first run,
 > app updates audit, battery health + Wi-Fi placement,
 > declarative profile, opt-in update check) are in this
 > code and in
 > the ZIP/`WinTune.bat` path, and reach the downloadable exe when
-> v1.24.2 is tagged and
+> v1.25.0 is tagged and
 > published. The Latest-release badge above always shows what is
 > actually downloadable.
 >
@@ -111,7 +111,7 @@ repo, and verify the checksum first. Calm walkthrough:
 > Note the version honesty above: the published exe is v1.10.0
 > today. For the newest dashboard (buttons, Fix what's safe, new
 > design, history, guided first run, app updates, battery/Wi-Fi,
-> declarative profile, update check, merge folders) before v1.24.2 is published, use the ZIP path below.
+> declarative profile, update check, merge folders, photo organiser) before v1.25.0 is published, use the ZIP path below.
 
 ### ZIP path (newest code, needs Python)
 
@@ -127,8 +127,21 @@ You need Windows and Python 3.10+ from
    it never installs anything silently. A SmartScreen warning for a
    downloaded `.bat` is handled the same calm way as the exe.
 
-### What the dashboard gives you (v1.24.2)
+### What the dashboard gives you (v1.25.0)
 
+- **Photo organiser** (v1.25.0): the catalogue's **Organise
+  photos by date taken** card renames iPhone HEIC/JPG/MOV files to
+  `YYYY-MM-DD_HHmmss_IMG_1234.heic` and files them under
+  `YYYY\MM` using the date *inside* each file (EXIF
+  `DateTimeOriginal` / video `creation_time`), never the modified
+  date. Live Photo pairs and `.aae` sidecars stay together;
+  nothing is converted. Files with no date inside are labelled
+  and skipped unless you explicitly tick the modified-date
+  fallback. Duplicates quarantined, journal-first, Undo restores
+  original names/locations. Advanced: actions menu -> Organise
+  photos, `collect-photos.ps1`, `Organise-WTPhotos`, or
+  `python -m wintune_next photos-plan` (preview only). Details:
+  [docs/storage.md](docs/storage.md).
 - **Merge folders** (v1.23.0): the catalogue's **Merge folders
   into one** card merges several folders (for example
   `Photos 2` to `Photos 13`) into one destination -- one source
@@ -294,7 +307,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 647 tests
+python -m unittest discover -s tests -v    # 660 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -431,13 +444,14 @@ mid-apply leaves a journal, not a mystery.
 | **Processes** (`lib/Processes.ps1`, `process-audit`) | Census by category, svchost/browser explanation, realistic target, safe autostart reductions | ✅ Hardware-verified on the author's laptop; CI-tested |
 | **Duplicates** (`lib/Duplicates.ps1`, `duplicates-analyze` / `duplicates-plan`) | Verified duplicates (size + SHA256, sample-then-full), keep-one reasoning, quarantine with undo — never auto-delete | ✅ Hardware-verified (real duplicate scans); dashboard button + actions menu |
 | **Relocation** (`lib/Relocate.ps1`, `relocate-plan`) | Move a heavy folder: dry-run, journal-first, verified, shortcut left behind, undo; cross-drive dashboard preview + acknowledgement | ✅ Hardware-verified (141.7 GB moved + verified) |
+| **Photo organiser** (`lib/PhotoOrganiser.ps1`, `photos-plan`) | Rename/file HEIC/JPG/MOV by EXIF/creation_time date taken into `YYYY/MM`; Live Photo pairs together, missing dates labelled, duplicates quarantined, journal + undo | 🆕 v1.25.0 |
 | **Merge folders** (`lib/MergeFolders.ps1`, `merge-plan`) | Merge several folders into one: preview, same-name kept both, duplicates quarantined, journal-first, undo restores originals | 🆕 v1.23.0, audit-hardened v1.24.0 |
 | **Boot + startup** (`lib/Boot.ps1`, `boot-audit`) | Real boot durations + named degradation culprits from Diagnostics-Performance, Fast Startup reported (flipped only by an explicit, journalled profile import), startup inventory with protected/caution/disable/delay verdicts, journal-first autostart apply with undo — services never touched | ✅ Hardware-verified on the author's laptop |
 | **Declarative** (`lib/Declarative.ps1`, `declarative.py`, `declarative_profile.py`) | Desired state as code: plan/diff, journal-first apply, verified undo, drift severity; portable `wintune.json` profile export/import for a new laptop (strict schema, redacted, admin-grouped preview) | ✅ Implemented (v1.21.0 profile) |
 | **Budgets** (`wintune_next/budgets.py`) | Performance SLOs (boot, idle RAM/CPU, jitter, bufferbloat…) with breach attribution | ✅ Implemented |
 | **Bundle / bootstrap** (`lib/Bootstrap.ps1`, `bundle.py`) | Reproducibility bundle (config + winget apps + settings); fresh-install bootstrap, dry-run default | ✅ Implemented |
-| **Launcher + dashboard** (`WinTune.bat`, `WinTune.ps1`, `dashboard.html`, `actions.ps1`) | Double-click: read-only checks run, pre-loaded dashboard opens. Short summary, calm cards, fix catalogue, Preview/Apply/Undo buttons via local bridge, Fix what's safe with before/after proof, actions menu (organise/duplicates/relocate/merge). Manual drop-in still works; parsed entirely in your browser, offline, nothing uploaded | ✅ v1.14 editorial design; buttons/Fix-what's-safe hardware-tested via `.bat`; demo data labelled synthetic |
-| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | ✅ Published in v1.10.0 and tested on the author's laptop; v1.24.2 exe pending tag/publish |
+| **Launcher + dashboard** (`WinTune.bat`, `WinTune.ps1`, `dashboard.html`, `actions.ps1`) | Double-click: read-only checks run, pre-loaded dashboard opens. Short summary, calm cards, fix catalogue, Preview/Apply/Undo buttons via local bridge, Fix what's safe with before/after proof, actions menu (organise/duplicates/relocate/merge/photos). Manual drop-in still works; parsed entirely in your browser, offline, nothing uploaded | ✅ v1.14 editorial design; buttons/Fix-what's-safe hardware-tested via `.bat`; demo data labelled synthetic |
+| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | ✅ Published in v1.10.0 and tested on the author's laptop; v1.25.0 exe pending tag/publish |
 
 Two layers, deliberately: a **Python core** (`wintune_next/`,
 stdlib-only, cross-platform, unit-tested) for statistics and planning,
@@ -477,7 +491,7 @@ Full text: [docs/safety.md](docs/safety.md).
 ## Honest limitations
 
 - **Published exe lags the code.** v1.10.0 is the downloadable exe;
-  v1.11–v1.24 features are code/ZIP-path until v1.24.2 is tagged,
+  v1.11–v1.25 features are code/ZIP-path until v1.25.0 is tagged,
   built by CD, tested from the draft, and published. The exe is
   also **unsigned**, so SmartScreen warns — code signing is a future
   paid step, not hidden.
@@ -485,7 +499,7 @@ Full text: [docs/safety.md](docs/safety.md).
   hardware-verified on the author's laptop (network fixes applied
   with journals, 2,316 Downloads files organised, duplicates
   scanned, 141.7 GB relocated, boot history read) and run in CI
-  (PSScriptAnalyzer + Pester on Windows, 647 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 660 Python tests on Linux).
   Other machines, drivers and Windows builds will teach new lessons;
   read-only collectors and previews come first for a reason.
 - **ICMP is a proxy** for UDP game traffic. Comparisons (idle vs loaded,
@@ -503,7 +517,7 @@ Full text: [docs/safety.md](docs/safety.md).
 
 Short version (full critique in [IDEAS.md](IDEAS.md)):
 
-- Tag/publish v1.24.2 so the downloadable exe matches this README,
+- Tag/publish v1.25.0 so the downloadable exe matches this README,
   then first non-author users and fix what reality teaches.
 - Before/after proof shared as redacted reports. (History + drift
   watch — "your DNS changed back", grade trend — shipped in

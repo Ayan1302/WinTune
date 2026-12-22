@@ -169,7 +169,7 @@ class TestAllowlistAndValidation(unittest.TestCase):
         self.assertEqual(
             set(ACTIONS),
             {"organise", "duplicates", "relocate", "merge",
-             "network"})
+             "photos", "network"})
 
     def test_network_change_allowlist_and_dns_ips(self):
         with self.assertRaises(BridgeError):

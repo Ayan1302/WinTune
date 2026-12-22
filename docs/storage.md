@@ -327,6 +327,53 @@ app (close it), or the file/folder is read-only (preflight lists
 read-only sources). Undo from the printed journal path always
 restores whatever did land.
 
+## Organise photos by date taken (v1.25.0)
+
+iPhone imports arrive as `IMG_1234.HEIC` / `IMG_1234.MOV` with a
+modified date that says when they were copied. The photo organiser
+renames them `YYYY-MM-DD_HHmmss_IMG_1234.heic` and files them
+under `YYYY\MM` using the date **inside** each file: EXIF
+`DateTimeOriginal` for HEIC/JPEG, QuickTime `creationdate` (else
+`mvhd` creation_time, UTC converted to local) for MOV/MP4.
+
+Easiest: dashboard **All fixes -> Organise photos by date taken**
+-- photo folder, destination (the same folder organises in place),
+**Preview plan**, then **Organise photos**. Or actions menu
+(type `A`, then `5`), or commands:
+
+```powershell
+.\collect-photos.ps1 -Source 'D:\iPhone' `
+    -Destination 'D:\Photos'          # dry-run plan, moves nothing
+. .\lib\PhotoOrganiser.ps1
+Organise-WTPhotos -Source 'D:\iPhone' `
+    -Destination 'D:\Photos' -Apply   # journal + organise
+Undo-WTPhotoOrganise -JournalPath '<path printed by apply>'
+# Read-only preview from Python:
+python -m wintune_next photos-plan --source 'D:\iPhone' `
+    --destination 'D:\Photos'
+```
+
+Rules, in points:
+
+- **Never the modified date** -- unless you explicitly tick the
+  labelled fallback for files with no date inside; those entries
+  are marked `modified-fallback` in preview and journal, because
+  that date may be the copy date. Default: labelled and skipped.
+- **Nothing converted:** HEIC stays HEIC, byte for byte. Metadata
+  is read with a small built-in parser; no exiftool download.
+- Live Photo pairs (same stem photo + video) and `.aae`/`.xmp`
+  sidecars move together under the photo's date.
+- Exact duplicates (size + SHA256) are kept aside in
+  `WinTune-Quarantine\photos\`, never deleted; same target name
+  with different content is kept both, renamed `name (2)`.
+- Already-organised files (right folder, right name) are reported
+  and left alone, so re-running is a no-op.
+- Journal-first (`backups\photos\`), verified size/hash, Undo
+  restores original names/locations and removes only
+  WinTune-created empty folders. Cross-drive copies every byte
+  behind the acknowledgement checkbox (`-AllowCrossDrive`).
+- Not in "Fix what's safe": which folders matter is your decision.
+
 ## Merge folders into one (v1.23.0)
 
 `Photos 2`, `Photos 3`, ... `Photos 13` should be one `Photos`

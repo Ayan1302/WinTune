@@ -59,11 +59,13 @@ $requiredFiles = @(
     'collect-battery.ps1', 'collect-documents.ps1',
     'collect-drive.ps1', 'collect-duplicates.ps1',
     'collect-relocate.ps1', 'collect-merge.ps1',
+    'collect-photos.ps1',
     'lib\ApplyGate.ps1', 'lib\Boot.ps1', 'lib\Bootstrap.ps1',
     'lib\Common.ps1', 'lib\Declarative.ps1', 'lib\Duplicates.ps1',
     'lib\GameMode.ps1', 'lib\Hardening.ps1', 'lib\Journal.ps1',
     'lib\Maintain.ps1', 'lib\MergeFolders.ps1', 'lib\Memory.ps1',
-    'lib\Network.ps1', 'lib\Next.ps1', 'lib\Processes.ps1',
+    'lib\Network.ps1', 'lib\Next.ps1', 'lib\PhotoOrganiser.ps1',
+    'lib\Processes.ps1',
     'lib\Relocate.ps1', 'lib\Storage.ps1'
 )
 $missingFiles = @($requiredFiles | Where-Object {

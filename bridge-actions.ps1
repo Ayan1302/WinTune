@@ -40,7 +40,7 @@ try {
 
 foreach ($lib in @('lib\Storage.ps1', 'lib\Duplicates.ps1',
                    'lib\Relocate.ps1', 'lib\MergeFolders.ps1',
-                   'lib\Network.ps1')) {
+                   'lib\PhotoOrganiser.ps1', 'lib\Network.ps1')) {
     if (-not (Test-Path (Join-Path $root $lib))) {
         Send-WTBridgeResult @{ ok = $false
             message = "I can't find $lib next to bridge-actions.ps1. Re-run WinTune.exe / WinTune.bat from the unzipped folder." }
@@ -52,6 +52,7 @@ foreach ($lib in @('lib\Storage.ps1', 'lib\Duplicates.ps1',
 . (Join-Path $root 'lib\Duplicates.ps1')
 . (Join-Path $root 'lib\Relocate.ps1')
 . (Join-Path $root 'lib\MergeFolders.ps1')
+. (Join-Path $root 'lib\PhotoOrganiser.ps1')
 . (Join-Path $root 'lib\Network.ps1')
 
 function Test-WTBridgePhaseAllowed {
@@ -64,6 +65,7 @@ function Test-WTBridgePhaseAllowed {
         'duplicates' = @('plan', 'apply')
         'relocate'   = @('plan', 'apply')
         'merge'      = @('plan', 'apply')
+        'photos'     = @('plan', 'apply')
         'network'    = @('plan', 'apply')
         'undo'       = @('apply')
         'measure'    = @('plan')
@@ -510,6 +512,129 @@ function Invoke-WTBridgeMerge {
                   '. Undo restores the original folders.') }
 }
 
+function Invoke-WTBridgePhotos {
+    param($Req)
+    $source = [string]$Req.params.source
+    $destination = [string]$Req.params.destination
+    $fallback = [bool]$Req.params.fallback_modified
+    if ($Req.phase -eq 'plan') {
+        $plan = Get-WTPhotoPlan -Source $source `
+            -Destination $destination -AllowCrossDrive `
+            -FallbackModified:$fallback
+        if (-not $plan.ok) {
+            $details = @($plan.refusal_details | ForEach-Object {
+                @{ code = [string]$_.code
+                   message = [string]$_.message
+                   calm = [string]$_.calm
+                   suggestion = [string]$_.suggestion } })
+            $why = ($details | ForEach-Object {
+                "$($_.calm) $($_.suggestion)" }) -join ' '
+            $code = if (@($details | Where-Object {
+                    $_.code -eq 'insufficient_space' }).Count) {
+                'insufficient_space' } else { 'photos_refused' }
+            return @{ ok = $false; error_code = $code
+                      refusals = $details
+                      message = "WinTune will not organise these photos. $why Nothing was moved."
+                      details = (@($plan.refusals) -join ' ') }
+        }
+        $s = $plan.summary
+        $summary = @{
+            count = $s.count; total_mb = $s.total_mb
+            total_bytes = $s.total_bytes; total_gb = $s.total_gb
+            destination = $destination
+            destination_free_bytes = $s.destination_free_bytes
+            destination_free_gb = $s.destination_free_gb
+            renamed_count = $s.renamed_count
+            duplicate_count = $s.duplicate_count
+            duplicate_bytes = $s.duplicate_bytes
+            skipped_count = $s.skipped_count
+            missing_date_count = $s.missing_date_count
+            fallback_count = $s.fallback_count
+            already_count = $s.already_count
+            years = @($s.years)
+            cross_drive = [bool]$plan.cross_drive
+            requires_acknowledgement = [bool]$plan.cross_drive
+            warnings = @($plan.warnings)
+            label = $source
+            preview = @($s.preview); more = $s.more
+        }
+        $moveEntries = @($plan.entries |
+            Where-Object { $_.action -in @('move', 'duplicate') })
+        $cfa = Test-WTBridgeCfa $moveEntries
+        $message = if ($cfa) { $cfa }
+            elseif ($s.count -eq 0 -and $s.duplicate_count -eq 0) {
+                'Preview only -- nothing has moved. No photos need organising here (already-organised and skipped files stay where they are, as listed).'
+            } else {
+                ("Preview only -- nothing has moved. Apply renames/files " +
+                 "$($s.count) file(s) by date taken into $destination\YYYY\MM" +
+                 $(if ($s.missing_date_count) {
+                     "; $($s.missing_date_count) file(s) have no date inside and stay put, labelled -- never guessed" } else { '' }) +
+                 $(if ($s.fallback_count) {
+                     "; $($s.fallback_count) file(s) use the labelled modified-date fallback you ticked" } else { '' }) +
+                 $(if ($s.duplicate_count) {
+                     "; $($s.duplicate_count) exact duplicate(s) kept aside in WinTune-Quarantine, never deleted" } else { '' }) +
+                 $(if ($plan.cross_drive) {
+                     '. This copies every byte from the other drive and can take a long time -- tick the understanding box to unlock Apply' } else { '' }) +
+                 '. Journal first, verified after, Undo restores original names and locations.')
+            }
+        return @{ ok = $true; summary = $summary
+                  plan = $plan; message = $message }
+    }
+    $plan = $Req.plan
+    if ([string]$plan.source -ne $source -or
+            [string]$plan.destination -ne $destination -or
+            [bool]$plan.fallback_modified -ne $fallback) {
+        return @{ ok = $false; error_code = 'photos_refused'
+                  message = 'That preview does not match these folders. Preview the plan again -- nothing was moved.' }
+    }
+    $moveEntries = @($plan.entries |
+        Where-Object { $_.action -in @('move', 'duplicate') })
+    $cfa = Test-WTBridgeCfa $moveEntries
+    if ($cfa) { return @{ ok = $false; message = $cfa } }
+    $journalDir = Join-Path $root 'backups\photos'
+    $started = Get-Date
+    try {
+        $result = Invoke-WTPhotoPlan -Plan $plan -Apply
+    } catch {
+        $journalPath = $null
+        if (Test-Path -LiteralPath $journalDir) {
+            $newest = Get-ChildItem -LiteralPath $journalDir `
+                -Filter 'photos-*.json' -ErrorAction SilentlyContinue |
+                Where-Object { $_.LastWriteTime -ge $started.AddSeconds(-2) } |
+                Sort-Object LastWriteTime -Descending |
+                Select-Object -First 1
+            if ($newest) { $journalPath = $newest.FullName }
+        }
+        $raw = [string]$_.Exception.Message
+        if ($raw -match '(?i)not enough free space') {
+            return @{ ok = $false
+                      error_code = 'insufficient_space'
+                      journal_path = $journalPath
+                      message = 'Not enough free space on the destination drive, so WinTune did not start (or finish) organising. Nothing was auto-deleted. Free up space there yourself, or choose another drive, then preview again.'
+                      details = $raw }
+        }
+        $journalNote = if ($journalPath) {
+            " The journal records the exact state: $journalPath, and Undo puts back anything that landed."
+        } else { '' }
+        return @{ ok = $false; error_code = 'photos_failed'
+                  journal_path = $journalPath
+                  undo_kind = if ($journalPath) { 'photos' } else { $null }
+                  message = ("Organising did not finish cleanly, so treat both locations with care. Nothing was auto-deleted.$journalNote Check the folders before retrying; close apps using them first.")
+                  details = $raw }
+    }
+    return @{ ok = $true; journal_path = $result.journal_path
+              undo_kind = 'photos'
+              cross_drive = [bool]$plan.cross_drive
+              total_bytes = [long]$plan.summary.total_bytes
+              destination = $destination
+              message = ("Done: $($result.count) file(s) renamed/filed by date taken into $destination and verified" +
+                  $(if ($result.duplicate_count) {
+                      "; $($result.duplicate_count) exact duplicate(s) kept aside in WinTune-Quarantine, never deleted" } else { '' }) +
+                  $(if ($result.skipped_count) {
+                      "; $($result.skipped_count) skipped file(s) stayed where they were" } else { '' }) +
+                  '. Undo restores original names and locations.') }
+}
+
 function Invoke-WTBridgeNetwork {
     param($Req)
     $change = [string]$Req.params.change
@@ -648,6 +773,7 @@ function Invoke-WTBridgeUndo {
         'storage' { Undo-WTStoragePlan -JournalPath $journal | Out-Null }
         'relocate' { Undo-WTFolderMove -JournalPath $journal | Out-Null }
         'merge' { Undo-WTMergeFolders -JournalPath $journal | Out-Null }
+        'photos' { Undo-WTPhotoOrganise -JournalPath $journal | Out-Null }
         'network' { Undo-WTNetworkApply -JournalPath $journal | Out-Null }
         default {
             return @{ ok = $false
@@ -655,7 +781,7 @@ function Invoke-WTBridgeUndo {
         }
     }
     $cross = $false
-    if ($kind -in @('relocate', 'merge')) {
+    if ($kind -in @('relocate', 'merge', 'photos')) {
         try {
             $j = Get-Content -LiteralPath $journal -Raw `
                 -Encoding UTF8 | ConvertFrom-Json
@@ -1081,6 +1207,7 @@ try {
         'duplicates' { Invoke-WTBridgeDuplicates $req }
         'relocate' { Invoke-WTBridgeRelocate $req }
         'merge' { Invoke-WTBridgeMerge $req }
+        'photos' { Invoke-WTBridgePhotos $req }
         'network' { Invoke-WTBridgeNetwork $req }
         'undo' { Invoke-WTBridgeUndo $req }
         'measure' { Invoke-WTBridgeMeasure $req }
