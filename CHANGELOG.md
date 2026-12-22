@@ -7,6 +7,30 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-22
+
+### Added
+
+- **Guided first run:** the dashboard now opens with a calm
+  3-screen welcome on first visit -- (1) what WinTune does, in
+  plain words; (2) nothing is deleted, measurement first;
+  (3) you approve every change, Preview -> Do it -> Undo.
+  Skip / Back / Next, clickable progress dots, and a pre-ticked
+  "Don't show this again" (untick to see it next visit).
+  It is an inline panel, not a modal: results render first and
+  stay usable below it, and focus is never stolen on auto-show.
+  Demo data and real results get their own honest wording
+  ("Explore the demo" vs "See my results"). Replay any time
+  from **Help / About** (top bar and footer). Bridge-independent:
+  no bridge action or token -- the preference is stored in
+  localStorage plus a cookie, because the bridge's random port
+  is a new browser origin every run while cookies ignore ports,
+  so "don't show again" actually sticks across WinTune.exe /
+  WinTune.bat runs, plain-file opens and the demo page alike.
+  Keyboard (Tab, arrows, Esc), screen-reader announcements,
+  reduced-motion, small-screen and print handling included.
+  417 Python tests.
+
 ## [1.17.0] - 2026-12-22
 
 ### Added

@@ -8,27 +8,27 @@
 [![Stars](https://img.shields.io/github/stars/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/stargazers)
 [![Last commit](https://img.shields.io/github/last-commit/Ayan1302/WinTune)](https://github.com/Ayan1302/WinTune/commits/main)
 [![Platform: Windows](https://img.shields.io/badge/platform-Windows-0078D6)](https://github.com/Ayan1302/WinTune/releases)
-[![Tests: 407](https://img.shields.io/badge/tests-407%20passing-brightgreen)](tests/)
+[![Tests: 417](https://img.shields.io/badge/tests-417%20passing-brightgreen)](tests/)
 
 ![WinTune — Measure. Decide. Apply with undo. Watch drift.](docs/assets/banner.svg)
 
 **Measure your Windows PC first. Change only what the numbers justify —
 with a preview, a journal, and a verified undo.**
 
-> **v1.17.0** · **MIT licence** · **407 Python tests** · **CI green**
+> **v1.18.0** · **MIT licence** · **417 Python tests** · **CI green**
 > (Python on Linux + Pester on Windows) · Python 3.10+ analytics core
 > (any OS) + PowerShell modules for Windows · No telemetry, no cloud,
 > no account
 >
 > The repo (`Ayan1302/WinTune`) is **public** — no account needed.
 >
-> **Honest version status:** the code in this repo is **v1.17.0**;
+> **Honest version status:** the code in this repo is **v1.18.0**;
 > the latest **published release is v1.10.0** (the first with
-> `WinTune.exe`, tested on the author's laptop). The v1.11–v1.17
+> `WinTune.exe`, tested on the author's laptop). The v1.11–v1.18
 > features below (fix catalogue, dashboard buttons, Fix what's
-> safe, new design, history + drift watch) are in this code and in
+> safe, new design, history + drift watch, guided first run) are in this code and in
 > the ZIP/`WinTune.bat` path, and reach the downloadable exe when
-> v1.17.0 is tagged and
+> v1.18.0 is tagged and
 > published. The Latest-release badge above always shows what is
 > actually downloadable.
 >
@@ -108,7 +108,7 @@ repo, and verify the checksum first. Calm walkthrough:
 
 > Note the version honesty above: the published exe is v1.10.0
 > today. For the newest dashboard (buttons, Fix what's safe, new
-> design, history) before v1.17.0 is published, use the ZIP path below.
+> design, history, guided first run) before v1.18.0 is published, use the ZIP path below.
 
 ### ZIP path (newest code, needs Python)
 
@@ -124,8 +124,14 @@ You need Windows and Python 3.10+ from
    it never installs anything silently. A SmartScreen warning for a
    downloaded `.bat` is handled the same calm way as the exe.
 
-### What the dashboard gives you (v1.17.0)
+### What the dashboard gives you (v1.18.0)
 
+- **Guided first run** (v1.18.0): a calm 3-screen welcome on
+  first visit -- what WinTune does, nothing is deleted /
+  measurement first, you approve every change
+  (Preview -> Do it -> Undo) -- with Skip, progress dots and
+  "Don't show this again". Inline, never blocking your
+  results; replay it any time from **Help / About**.
 - **Short summary** at the top: overall grade, healthy checks, what
   to fix first, proof highlights — copyable as redacted text (no
   paths, usernames or IPs) to share for help.
@@ -215,7 +221,7 @@ python -m wintune_next demo --dir demo     # synthetic data + report + dashboard
 python -m wintune_next network-demo        # synthetic bufferbloat story
 python -m wintune_next network-myths       # placebo latency tweaks, debunked
 python -m wintune_next vision-demo         # declarative + budgets + bundle + idle
-python -m unittest discover -s tests -v    # 407 tests
+python -m unittest discover -s tests -v    # 417 tests
 ```
 
 The demo data has stories planted in it: boots regress from ~52 s to
@@ -359,7 +365,7 @@ mid-apply leaves a journal, not a mystery.
 | **Budgets** (`wintune_next/budgets.py`) | Performance SLOs (boot, idle RAM/CPU, jitter, bufferbloat…) with breach attribution | ✅ Implemented |
 | **Bundle / bootstrap** (`lib/Bootstrap.ps1`, `bundle.py`) | Reproducibility bundle (config + winget apps + settings); fresh-install bootstrap, dry-run default | ✅ Implemented |
 | **Launcher + dashboard** (`WinTune.bat`, `WinTune.ps1`, `dashboard.html`, `actions.ps1`) | Double-click: read-only checks run, pre-loaded dashboard opens. Short summary, calm cards, fix catalogue, Preview/Apply/Undo buttons via local bridge, Fix what's safe with before/after proof, actions menu (organise/duplicates/relocate). Manual drop-in still works; parsed entirely in your browser, offline, nothing uploaded | ✅ v1.14 editorial design; buttons/Fix-what's-safe hardware-tested via `.bat`; demo data labelled synthetic |
-| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | ✅ Published in v1.10.0 and tested on the author's laptop; v1.17.0 exe pending tag/publish |
+| **WinTune.exe packaging** (`packaging/`) | One-file exe (PyInstaller) built by GitHub Actions on a Windows runner from the tagged source: double-click, checks run, dashboard opens — no Python, no `.bat`, no admin. Unsigned; SmartScreen + checksum guidance in [docs/exe-and-smartscreen.md](docs/exe-and-smartscreen.md) | ✅ Published in v1.10.0 and tested on the author's laptop; v1.18.0 exe pending tag/publish |
 
 Two layers, deliberately: a **Python core** (`wintune_next/`,
 stdlib-only, cross-platform, unit-tested) for statistics and planning,
@@ -392,7 +398,7 @@ Full text: [docs/safety.md](docs/safety.md).
 ## Honest limitations
 
 - **Published exe lags the code.** v1.10.0 is the downloadable exe;
-  v1.11–v1.17 features are code/ZIP-path until v1.17.0 is tagged,
+  v1.11–v1.18 features are code/ZIP-path until v1.18.0 is tagged,
   built by CD, tested from the draft, and published. The exe is
   also **unsigned**, so SmartScreen warns — code signing is a future
   paid step, not hidden.
@@ -400,7 +406,7 @@ Full text: [docs/safety.md](docs/safety.md).
   hardware-verified on the author's laptop (network fixes applied
   with journals, 2,316 Downloads files organised, duplicates
   scanned, 141.7 GB relocated, boot history read) and run in CI
-  (PSScriptAnalyzer + Pester on Windows, 407 Python tests on Linux).
+  (PSScriptAnalyzer + Pester on Windows, 417 Python tests on Linux).
   Other machines, drivers and Windows builds will teach new lessons;
   read-only collectors and previews come first for a reason.
 - **ICMP is a proxy** for UDP game traffic. Comparisons (idle vs loaded,
@@ -418,7 +424,7 @@ Full text: [docs/safety.md](docs/safety.md).
 
 Short version (full critique in [IDEAS.md](IDEAS.md)):
 
-- Tag/publish v1.17.0 so the downloadable exe matches this README,
+- Tag/publish v1.18.0 so the downloadable exe matches this README,
   then first non-author users and fix what reality teaches.
 - Before/after proof shared as redacted reports. (History + drift
   watch — "your DNS changed back", grade trend — shipped in

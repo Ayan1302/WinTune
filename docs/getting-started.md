@@ -9,7 +9,7 @@ synthetic data, read-only, and shows the whole idea in two minutes.
 1. Download `WinTune.exe` from the latest release on GitHub
    (Releases -> Assets). No Python install, no unzip, no admin.
    Honest note: the published exe may lag the code in this repo
-   (v1.10.0 published; v1.17.0 code) -- the ZIP + `WinTune.bat`
+   (v1.10.0 published; v1.18.0 code) -- the ZIP + `WinTune.bat`
    path below always has the newest dashboard.
 2. **Double-click `WinTune.exe`.** That's it. Read-only checks run
    (network, memory/storage/processes, boot/startup), then your
@@ -18,7 +18,14 @@ synthetic data, read-only, and shows the whole idea in two minutes.
    changed or uploaded. SmartScreen may warn because the exe is
    unsigned for now -- More info -> Run anyway, only if it came
    from this repo (see `exe-and-smartscreen.md`).
-3. The dashboard (calm editorial design since v1.14.0: tab views
+3. First visit, a 3-screen welcome (v1.18.0) explains WinTune
+   in plain words -- what it does, nothing is deleted /
+   measurement first, you approve every change
+   (Preview -> Do it -> Undo). Skip it or tick "Don't show
+   this again"; replay it any time from **Help / About**.
+   Your results are already on the page below it -- the
+   welcome never blocks them.
+   The dashboard (calm editorial design since v1.14.0: tab views
    for Overview / What to do / All fixes / module detail, dark
    mode follows your system) shows calm fix cards for your findings plus the
    full "What WinTune can fix" catalogue (what/how/who/risk/undo

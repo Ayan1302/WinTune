@@ -142,12 +142,44 @@ img,svg{max-width:100%}
 @media print{
   :root{--bg:#fff;--panel:#fff;--ink:#000;--muted:#333;--faint:#444;--line:#bbb;--chip:#eee}
   body{background:#fff}
-  nav,.top-actions,.drop,.filters,.bridge-panel,details,#dropOverlay,footer{display:none!important}
+  nav,.top-actions,.drop,.filters,.bridge-panel,details,#dropOverlay,footer,#sec-welcome{display:none!important}
   .wrap>section,.wrap>.hero{display:block!important}
   .catalogue-card>dl{display:flex!important}
   section{margin-top:24px;break-inside:avoid}
   .panel,.cards{border-color:#bbb}
 }
+
+/* v1.18 guided first run: inline welcome, results stay usable below */
+.welcome{border-top:4px solid var(--accent);padding:24px}
+.welcome .kicker{color:var(--accent);font-weight:600;font-size:12.5px;letter-spacing:.08em;text-transform:uppercase}
+.welcome h2{font-size:30px;letter-spacing:-.02em;margin:6px 0 8px;max-width:22ch}
+.welcome h2:focus{outline:none}.welcome h2:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.welcome .lede{font-size:16.5px;line-height:1.6;color:var(--muted);max-width:62ch;margin:0}
+.welcome .lede b{color:var(--ink)}
+.welcome-points{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:18px 0 4px}
+.welcome-points div{border-top:2px solid var(--line);padding-top:10px}
+.welcome-points b{display:block;margin-bottom:3px}
+.welcome-points span{color:var(--muted);font-size:14px}
+.welcome-flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:10px;margin:18px 0 4px}
+.welcome-flow .wstep{flex:1 1 160px;border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--bg)}
+.welcome-flow .wstep b{display:block;font-family:"Bricolage Grotesque","IBM Plex Sans",system-ui,sans-serif;font-size:19px;margin-bottom:4px}
+.welcome-flow .wstep span{color:var(--muted);font-size:14px}
+.welcome-flow .warrow{align-self:center;color:var(--faint);font-size:20px}
+.welcome-mode{margin:16px 0 0;padding:12px 14px;background:var(--chip);border-radius:6px;color:var(--muted);font-size:14.5px;max-width:72ch}
+.welcome-mode b{color:var(--ink)}
+.welcome-bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+.welcome-dots{display:flex;gap:6px;margin-right:auto}
+.welcome-dots button{width:44px;height:44px;border:0;background:none;display:grid;place-items:center;border-radius:6px}
+.welcome-dots i{display:block;width:10px;height:10px;border-radius:50%;background:var(--line)}
+.welcome-dots button[aria-current="step"] i{background:var(--accent);width:26px;border-radius:6px}
+.welcome-dont{display:flex;gap:9px;align-items:center;min-height:44px;cursor:pointer;font-size:14px;color:var(--muted)}
+.welcome-dont input{width:22px;height:22px;accent-color:var(--accent);flex:0 0 auto}
+.welcome .btn[disabled]{opacity:.45;cursor:not-allowed}
+.welcome-screen{animation:welcome-in .25s ease}
+@keyframes welcome-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.welcome-screen{animation:none}}
+@media (max-width:560px){.welcome{padding:18px 14px}.welcome h2{font-size:25px}
+  .welcome-bar .btn{flex:1 1 auto}.welcome-dots{margin-right:0;width:100%}}
 </style>
 </head>
 <body>
@@ -157,6 +189,7 @@ img,svg{max-width:100%}
     <span class="mode-pill" id="modePill"><span class="dot"></span><span id="modeText">Demo data — synthetic, not your machine</span></span>
     <div class="top-actions">
       <button class="btn" id="demoBtn" type="button">Reset to demo</button>
+      <button class="btn" id="helpBtn" type="button" aria-controls="sec-welcome">Help / About</button>
       <a class="btn" href="https://github.com/Ayan1302/WinTune" target="_blank" rel="noopener">WinTune on GitHub ↗</a>
       <button class="btn primary" id="pickBtn" type="button">Load my audit files</button>
     </div>
@@ -176,6 +209,59 @@ img,svg{max-width:100%}
     <div class="files" id="fileList" aria-live="polite"></div>
     <input type="file" id="fileInput" hidden multiple accept=".json,.txt,.csv,.log,application/json,text/plain,text/csv">
   </div>
+
+
+  <section id="sec-welcome" hidden aria-labelledby="welcomeTitle">
+    <div class="panel welcome">
+      <div class="welcome-screen" data-welcome-screen="0">
+        <div class="kicker">Welcome · 1 of 3</div>
+        <h2 id="welcomeTitle" tabindex="-1">A health check for your Windows PC, in plain words</h2>
+        <p class="lede">WinTune checks the things that make a PC feel slow &mdash; <b>internet, memory, storage, background apps and start-up time</b> &mdash; then explains, calmly, what is fine and what is actually worth fixing. No scare tactics, no &ldquo;9,412 problems found!&rdquo;</p>
+        <div class="welcome-points">
+          <div><b>Measured, not guessed</b><span>Every suggestion comes from a real number WinTune checked on a PC, with the evidence shown.</span></div>
+          <div><b>Honest about placebos</b><span>If something popular does not help, WinTune says so instead of selling you a feeling.</span></div>
+          <div><b>Private by design</b><span>No account, no uploads, no tracking. Your results stay on your PC.</span></div>
+        </div>
+        <p class="welcome-mode" data-welcome-mode></p>
+      </div>
+      <div class="welcome-screen" data-welcome-screen="1" hidden>
+        <div class="kicker">Welcome · 2 of 3</div>
+        <h2 tabindex="-1">Nothing is deleted. WinTune looks before it touches anything</h2>
+        <p class="lede">Checking your PC <b>changes nothing</b> &mdash; it is read-only, like taking a temperature. WinTune never auto-deletes files and never uninstalls apps behind your back.</p>
+        <div class="welcome-points">
+          <div><b>Measurement first</b><span>If a check looks healthy, the card says &ldquo;leave it alone&rdquo; &mdash; that is a real answer, not a failure.</span></div>
+          <div><b>Set aside, never erased</b><span>Duplicate copies are moved to a quarantine folder you can inspect. Deleting them later is your decision, always.</span></div>
+          <div><b>Windows stays Windows</b><span>Defender, the firewall, Windows Update and Windows services are never switched off.</span></div>
+        </div>
+        <p class="welcome-mode" data-welcome-mode></p>
+      </div>
+      <div class="welcome-screen" data-welcome-screen="2" hidden>
+        <div class="kicker">Welcome · 3 of 3</div>
+        <h2 tabindex="-1">You approve every change: Preview, Do it, Undo</h2>
+        <p class="lede">Nothing happens until you say so. Every fix follows the same three steps, whether you are technical or not:</p>
+        <div class="welcome-flow">
+          <div class="wstep"><b>1 · Preview</b><span>See the exact plan first. Previewing changes nothing on your PC.</span></div>
+          <div class="warrow" aria-hidden="true">&rarr;</div>
+          <div class="wstep"><b>2 · Do it</b><span>Only if the plan looks right, you click Apply. WinTune writes down the before-state first.</span></div>
+          <div class="warrow" aria-hidden="true">&rarr;</div>
+          <div class="wstep"><b>3 · Undo</b><span>Changed your mind? Undo puts everything back the way it was.</span></div>
+        </div>
+        <p class="welcome-mode">Prefer commands? Every card keeps its advanced copy-command for developers. Same engine, two layers.</p>
+      </div>
+      <div class="welcome-bar">
+        <div class="welcome-dots" role="group" aria-label="Welcome screens">
+          <button type="button" data-welcome-dot="0" aria-label="Screen 1 of 3: what WinTune does"><i aria-hidden="true"></i></button>
+          <button type="button" data-welcome-dot="1" aria-label="Screen 2 of 3: nothing is deleted"><i aria-hidden="true"></i></button>
+          <button type="button" data-welcome-dot="2" aria-label="Screen 3 of 3: you approve every change"><i aria-hidden="true"></i></button>
+        </div>
+        <label class="welcome-dont"><input type="checkbox" id="welcomeDont" checked> Don&rsquo;t show this again</label>
+        <button class="btn" type="button" id="welcomeSkip">Skip</button>
+        <button class="btn" type="button" id="welcomeBack" disabled>Back</button>
+        <button class="btn primary" type="button" id="welcomeNext">Next</button>
+      </div>
+      <p class="sr" id="welcomeLive" aria-live="polite"></p>
+    </div>
+  </section>
 
   <section id="sec-summary">
     <div class="panel summary-panel">
@@ -458,7 +544,7 @@ img,svg{max-width:100%}
 
   <footer>
     <span>WinTune — measure, decide, apply with undo. Not a debloater.</span>
-    <span><a href="https://github.com/Ayan1302/WinTune" target="_blank" rel="noopener">github.com/Ayan1302/WinTune</a> · MIT licence</span>
+    <span><button class="btn" type="button" id="helpBtnFooter" aria-controls="sec-welcome">Help / About — replay the welcome</button> <a href="https://github.com/Ayan1302/WinTune" target="_blank" rel="noopener">github.com/Ayan1302/WinTune</a> · MIT licence</span>
   </footer>
 </div>
 <div id="dropOverlay"><div class="box">Drop to load your audit</div></div>
@@ -3074,7 +3160,7 @@ document.querySelectorAll(".catalogue-card h4").forEach(function(h){
     if(!Array.prototype.some.call(links,function(a){return a.hash==="#"+want;})) want="overview";
     links.forEach(function(a){ a.hash==="#"+want ? a.setAttribute("aria-current","page") : a.removeAttribute("aria-current"); });
     document.querySelectorAll(".wrap > section, .wrap > .hero, .wrap > .drop").forEach(function(el){
-      var view = (el.id==="sec-summary"||el.id==="sec-fix-safe"||!el.id||el.id==="dropZone") ? "overview" : el.id.slice(4);
+      var view = (el.id==="sec-welcome"||el.id==="sec-summary"||el.id==="sec-fix-safe"||!el.id||el.id==="dropZone") ? "overview" : el.id.slice(4);
       el.classList.toggle("off", view!==want);
     });
     window.scrollTo(0,0);
@@ -3085,6 +3171,133 @@ document.querySelectorAll(".catalogue-card h4").forEach(function(h){
     if(m){ e.preventDefault(); location.hash=m.getAttribute("data-goto").slice(4); }
   },true);
   show();
+})();
+</script>
+
+<script>
+/* ============ guided first run (v1.18.0) ============
+   Bridge-independent by design: no bridge action, no token, works
+   identically served from 127.0.0.1, opened as a plain file, or on
+   the demo page. Preference lives in localStorage; because the
+   bridge uses a random port (a new origin every run), a cookie --
+   which ignores ports -- is written/read alongside it so
+   "Don't show again" survives across WinTune.exe/.bat runs.
+   Both are best-effort: private mode / file:// may refuse, and the
+   welcome then simply behaves as a first visit. Inline panel, not
+   a modal: results render first and stay usable underneath. */
+(function(){
+  var KEY = "wintune.welcome.dismissed.v1";
+  var section = document.getElementById("sec-welcome");
+  if(!section) return;
+  var screens = section.querySelectorAll("[data-welcome-screen]");
+  var dots = section.querySelectorAll("[data-welcome-dot]");
+  var back = document.getElementById("welcomeBack");
+  var next = document.getElementById("welcomeNext");
+  var skip = document.getElementById("welcomeSkip");
+  var dont = document.getElementById("welcomeDont");
+  var live = document.getElementById("welcomeLive");
+  var step = 0, lastOpener = null;
+
+  function cookiePath(){
+    var h = location.hostname;
+    if(h === "127.0.0.1" || h === "localhost") return "/";
+    var dir = location.pathname.replace(/[^/]*$/, "");
+    return dir || "/";
+  }
+  function readDismissed(){
+    try{ if(window.localStorage &&
+           window.localStorage.getItem(KEY) === "1") return true;
+    }catch(e){}
+    try{ return document.cookie.split(";").some(function(c){
+      return c.trim() === KEY + "=1"; }); }catch(e){ return false; }
+  }
+  function writeDismissed(on){
+    try{ if(window.localStorage){
+      if(on) window.localStorage.setItem(KEY, "1");
+      else window.localStorage.removeItem(KEY); } }catch(e){}
+    try{ document.cookie = KEY + "=" + (on ? "1" : "") +
+      "; path=" + cookiePath() + "; SameSite=Lax" +
+      (on ? "; max-age=" + (60*60*24*365) : "; max-age=0"); }catch(e){}
+  }
+  function isDemo(){
+    var t = document.getElementById("modeText");
+    return !t || /demo/i.test(t.textContent || "");
+  }
+  function refreshMode(){
+    var demo = isDemo();
+    section.querySelectorAll("[data-welcome-mode]").forEach(function(el){
+      el.innerHTML = demo
+        ? "<b>You are looking at demo data</b> \u2014 a made-up example, not your PC. " +
+          "Explore freely: nothing here can change anything. To check your own PC, " +
+          "run WinTune.exe / WinTune.bat, or drop your audit files on this page."
+        : "<b>Your results are already below</b> \u2014 this welcome never blocks them. " +
+          "Skip it any time and come back from Help / About whenever you like.";
+    });
+    if(step === screens.length - 1)
+      next.textContent = demo ? "Explore the demo" : "See my results";
+  }
+  function show(i, focusHeading){
+    step = Math.max(0, Math.min(screens.length - 1, i));
+    screens.forEach(function(el, n){ el.hidden = n !== step; });
+    dots.forEach(function(el, n){
+      if(n === step) el.setAttribute("aria-current", "step");
+      else el.removeAttribute("aria-current"); });
+    back.disabled = step === 0;
+    next.textContent = step === screens.length - 1
+      ? (isDemo() ? "Explore the demo" : "See my results") : "Next";
+    skip.hidden = step === screens.length - 1;
+    var h = screens[step].querySelector("h2");
+    live.textContent = "Welcome screen " + (step + 1) + " of " +
+      screens.length + ": " + (h ? h.textContent : "");
+    if(focusHeading && h) h.focus();
+  }
+  function open(opener, focusHeading){
+    lastOpener = opener || null;
+    dont.checked = true;
+    refreshMode();
+    section.hidden = false;
+    show(0, false);
+    if(focusHeading){
+      section.scrollIntoView({block:"start"});
+      var h = screens[0].querySelector("h2");
+      if(h) h.focus();
+    }
+  }
+  function close(){
+    writeDismissed(dont.checked);
+    section.hidden = true;
+    if(lastOpener && document.contains(lastOpener)) lastOpener.focus();
+    lastOpener = null;
+  }
+  next.addEventListener("click", function(){
+    if(step >= screens.length - 1) close();
+    else show(step + 1, true);
+  });
+  back.addEventListener("click", function(){ show(step - 1, true); });
+  skip.addEventListener("click", close);
+  dots.forEach(function(el){
+    el.addEventListener("click", function(){
+      show(parseInt(el.getAttribute("data-welcome-dot"), 10) || 0, true);
+    });
+  });
+  section.addEventListener("keydown", function(e){
+    if(e.key === "Escape"){ e.preventDefault(); close(); }
+    else if(e.key === "ArrowRight" && e.target !== dont &&
+            step < screens.length - 1){ e.preventDefault(); show(step + 1, true); }
+    else if(e.key === "ArrowLeft" && e.target !== dont && step > 0){
+      e.preventDefault(); show(step - 1, true); }
+  });
+  ["helpBtn", "helpBtnFooter"].forEach(function(id){
+    var btn = document.getElementById(id);
+    if(btn) btn.addEventListener("click", function(){
+      if(location.hash && location.hash !== "#overview")
+        location.hash = "overview";
+      open(btn, true);
+    });
+  });
+  /* First visit only; results above are already rendered, and focus
+     is never stolen on auto-show. */
+  if(!readDismissed()) open(null, false);
 })();
 </script>
 </body>
