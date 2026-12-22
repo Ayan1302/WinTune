@@ -23,6 +23,10 @@ if (-not (Get-Command Test-WTPathInSystemOrAppFolder `
     . (Join-Path $PSScriptRoot 'Storage.ps1')
 }
 
+if (-not (Get-Command Get-WTPreflightSkip -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Hardening.ps1')
+}
+
 # ---------------------------------------------------------------------------
 # Pure helpers (unit-tested in tests/Relocate.Tests.ps1)
 # ---------------------------------------------------------------------------
@@ -386,6 +390,7 @@ function Move-WTFolder {
     }
     # Journal FIRST, before anything moves.
     Write-WTRelocateJournal -Journal $journal -Path $journalPath
+    Start-WTSleepGuard
     try {
         if (-not (Test-Path -LiteralPath $plan.destination_parent)) {
             New-Item -ItemType Directory `
@@ -401,12 +406,11 @@ function Move-WTFolder {
         Write-Host ("FAILED: {0}" -f $_.Exception.Message) `
             -ForegroundColor Red
         Write-Host ("Journal: $journalPath")
-        Write-Host ('Check: is the source still intact? Is a partial ' +
-            'copy at the destination? Nothing was auto-deleted. ' +
-            'Close apps using files in the folder and re-run, or ' +
-            'inspect both locations before retrying.')
+        Write-WTPartialCopyRecovery -JournalPath $journalPath `
+            -Source $plan.source -Destination $plan.destination
+        Write-Host 'Close apps using files in the folder and re-run, or inspect both locations before retrying.'
         throw
-    }
+    } finally { Stop-WTSleepGuard }
     # Verify: destination present, source gone, counts match.
     $destStats = Get-WTFolderStats -Path $plan.destination
     $verified = (Test-Path -LiteralPath $plan.destination `
@@ -461,7 +465,7 @@ function Undo-WTFolderMove {
        exact journalled path), moves the folder back, verifies. #>
     param([Parameter(Mandatory)][string]$JournalPath)
     if (-not (Test-Path -LiteralPath $JournalPath)) {
-        throw "Journal not found: $JournalPath -- nothing moved."
+        throw (Get-WTUndoRecoveryMessage -JournalPath $JournalPath)
     }
     $journal = Get-Content -LiteralPath $JournalPath -Raw |
         ConvertFrom-Json
@@ -473,8 +477,8 @@ function Undo-WTFolderMove {
     }
     if (-not (Test-Path -LiteralPath $journal.destination `
             -PathType Container)) {
-        throw ("Destination folder not found: $($journal.destination) " +
-            '-- nothing moved. Inspect the journal and both locations.')
+        throw (Get-WTUndoRecoveryMessage -JournalPath $JournalPath `
+            -Target $journal.destination)
     }
     if (Test-Path -LiteralPath $journal.source) {
         throw ("Original location is occupied again: $($journal.source) " +

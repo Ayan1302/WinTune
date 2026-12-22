@@ -1,0 +1,26 @@
+# WinTune command entry point (v1.16.0).
+#
+# A new PowerShell window knows none of WinTune's commands -- that
+# is normal, not an error in your PC. Load them all with ONE line
+# from inside the WinTune folder:
+#
+#   Set-ExecutionPolicy -Scope Process Bypass
+#   . .\commands.ps1
+#
+# Then e.g. Move-WTFolder, Undo-WTFolderMove, Invoke-WTStoragePlan,
+# Undo-WTStoragePlan work in that window. Dashboard buttons need
+# none of this; this file is the developer layer.
+$root = $PSScriptRoot
+if (-not $root) { $root = (Get-Location).Path }
+foreach ($lib in @('Hardening.ps1', 'Common.ps1', 'Storage.ps1',
+                   'Duplicates.ps1', 'Relocate.ps1', 'Network.ps1',
+                   'Boot.ps1', 'Journal.ps1')) {
+    $path = Join-Path $root "lib\$lib"
+    if (Test-Path $path) { . $path }
+}
+Write-Host 'WinTune commands loaded for this window.' -ForegroundColor Green
+Write-Host 'Examples (dry-run first, -Apply only after review):'
+Write-Host "  Move-WTFolder -Source 'D:\Desktop\2025\archive' -DestinationParent 'D:\Archive\2025' -LeaveShortcut"
+Write-Host "  Undo-WTFolderMove -JournalPath '<path printed by apply>'"
+Write-Host "  Undo-WTStoragePlan -JournalPath '<path printed by apply>'"
+Write-Host 'New window later? Run the same two lines again -- or just use the dashboard buttons.'

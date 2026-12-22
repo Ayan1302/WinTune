@@ -7,6 +7,25 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.16.0] - 2026-12-22
+
+### Added
+
+- **Edge-case hardening pass:** single-instance lock for the
+  dashboard bridge (second window calmly refused, stale lock
+  reclaimed); one mutating apply at a time server-side plus
+  dashboard buttons disabling while applying (double-click /
+  refresh cannot double-apply); open-file, OneDrive-placeholder
+  and long-path preflight skips per file in organise/duplicates
+  apply (rest continue, journal records the reason, placeholders
+  never trigger a download); destination free-space recheck and
+  partial-copy recovery guidance; sleep prevention during long
+  copies/applies; calm specific Undo recovery when the journal
+  or target is missing/renamed; `commands.ps1` one-line entry so
+  a new PowerShell window loads all commands; grade-drop-after-fix
+  variance explanation in before/after proof. See
+  `docs/edge-cases.md`. 384 Python tests.
+
 ## [1.15.0] - 2026-12-22
 
 ### Added

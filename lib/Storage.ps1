@@ -17,6 +17,10 @@ if (-not (Get-Command Get-WTMedian -ErrorAction SilentlyContinue)) {
     . (Join-Path $PSScriptRoot 'Common.ps1')
 }
 
+if (-not (Get-Command Get-WTPreflightSkip -ErrorAction SilentlyContinue)) {
+    . (Join-Path $PSScriptRoot 'Hardening.ps1')
+}
+
 # ---------------------------------------------------------------------------
 # Pure helpers (unit-tested in tests/MemoryStorage.Tests.ps1)
 # ---------------------------------------------------------------------------
@@ -890,10 +894,22 @@ function Invoke-WTStoragePlan {
     # Journal FIRST, before any file moves.
     Write-WTStorageJournal -Journal $journal -Path $journalPath
     $appliedCount = 0
+    $skippedCount = 0
+    Start-WTSleepGuard
     try {
         foreach ($entry in $journalEntries) {
             if (-not (Test-Path -LiteralPath $entry.from -PathType Leaf)) {
                 throw "Source no longer exists: $($entry.from)"
+            }
+            $skipReason = Get-WTPreflightSkip $entry.from
+            if ($skipReason) {
+                $entry.status = 'skipped'
+                $entry | Add-Member -NotePropertyName skip_reason `
+                    -NotePropertyValue $skipReason -Force
+                $skippedCount++
+                Write-Host ("Skipped: {0} -- {1}" -f $entry.from, $skipReason) -ForegroundColor Yellow
+                Write-WTStorageJournal -Journal $journal -Path $journalPath
+                continue
             }
             $destination = Get-WTUniqueDestinationPath $entry.to
             $destinationDir = Split-Path $destination -Parent
@@ -944,15 +960,18 @@ function Invoke-WTStoragePlan {
             Write-Host "  Undo-WTStoragePlan -JournalPath '$journalPath'"
         }
         throw
-    }
+    } finally { Stop-WTSleepGuard }
     $journal.status = 'applied'
     $journal.applied = $true
     Write-WTStorageJournal -Journal $journal -Path $journalPath
     Write-Host ("Applied {0} move(s). Journal: {1}" -f $appliedCount, $journalPath)
     Write-Host 'Undo everything with:'
     Write-Host "  Undo-WTStoragePlan -JournalPath '$journalPath'"
+    if ($skippedCount -gt 0) {
+        Write-Host ("Skipped $skippedCount file(s) safely (open, cloud placeholder, or path issue) -- see journal skip_reason. Preview again after closing apps / downloading placeholders.")
+    }
     [pscustomobject]@{
-        dry_run = $false; count = $appliedCount
+        dry_run = $false; count = $appliedCount; skipped = $skippedCount
         total_mb = [math]::Round($totalMB, 1); plan = @($Plan)
         journal_path = $journalPath
     }
@@ -966,7 +985,7 @@ function Undo-WTStoragePlan {
        an original location is occupied again, undo stops and says so. #>
     param([Parameter(Mandatory)][string]$JournalPath)
     if (-not (Test-Path -LiteralPath $JournalPath -PathType Leaf)) {
-        throw "Journal not found: $JournalPath -- nothing restored. Pass the exact path printed by Invoke-WTStoragePlan -Apply (in backups\storage\)."
+        throw (Get-WTUndoRecoveryMessage -JournalPath $JournalPath)
     }
     try {
         $journal = Get-Content -LiteralPath $JournalPath -Raw -ErrorAction Stop |
@@ -996,7 +1015,7 @@ function Undo-WTStoragePlan {
                 Write-Host "Already back in place: $original"
                 continue
             }
-            throw "Cannot restore '$original': quarantined/moved copy '$current' is missing. Stopped; journal left as-is at $JournalPath."
+            throw (Get-WTUndoRecoveryMessage -JournalPath $JournalPath -Target $current)
         }
         if (Test-Path -LiteralPath $original) {
             throw "Cannot restore '$original': something already exists there and undo never overwrites. Move that file aside, then re-run undo. Stopped; journal left as-is at $JournalPath."

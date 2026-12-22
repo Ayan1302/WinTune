@@ -53,6 +53,10 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .hardening import (APPLY_IN_PROGRESS_MESSAGE,
+                        ALREADY_RUNNING_MESSAGE, SingleInstanceLock,
+                        undo_recovery_message, variance_message)
+
 TOKEN_HEADER = "X-WinTune-Token"
 BRIDGE_PLACEHOLDER = "/*__WINTUNE_BRIDGE__*/null"
 PLAN_TTL_SECONDS = 15 * 60
@@ -587,6 +591,10 @@ def proof_lines(before: dict, after: dict, ids) -> list:
             lines.append(f"Loose files in {label}: "
                          f"{_fmt_num(before[key])} -> "
                          f"{_fmt_num(after[key])}.")
+    bg, ag = before.get("overall_grade"), after.get("overall_grade")
+    order = "FDCBA"
+    if isinstance(bg,str) and isinstance(ag,str) and bg in order and ag in order and order.index(ag) < order.index(bg):
+        lines.append(variance_message(bg, ag, "Overall grade"))
     return lines
 
 
@@ -638,6 +646,8 @@ class Bridge:
         self._plans: dict[str, dict] = {}
         self._jobs: dict[str, dict] = {}
         self._lock = threading.Lock()
+        self._apply_lock = threading.Lock()
+        self._instance_lock = None
         self.port: int | None = None
 
     # -- dashboard -------------------------------------------------
@@ -687,6 +697,22 @@ class Bridge:
             return self._job_status(payload)
         if action == "elevate":
             return self._elevate(payload)
+        # Mutating phases: one at a time, ever (double-click /
+        # refresh / second tab cannot double-apply; v1.16.0).
+        if phase == "apply" or action in ("undo", "undo-all"):
+            with self._lock:
+                job_running = any(j["status"] == "running"
+                                  for j in self._jobs.values())
+            if job_running:
+                raise BridgeError(409, APPLY_IN_PROGRESS_MESSAGE,
+                                  error_code="apply_in_progress")
+            if not self._apply_lock.acquire(blocking=False):
+                raise BridgeError(409, APPLY_IN_PROGRESS_MESSAGE,
+                                  error_code="apply_in_progress")
+            try:
+                return self._handle_mutating(action, phase, payload)
+            finally:
+                self._apply_lock.release()
         if action == "undo":
             return self._undo(payload)
         if action == "fix-safe":
@@ -712,6 +738,17 @@ class Bridge:
         raise BridgeError(400, "Phase must be 'plan' or 'apply'.")
 
 
+
+    def _handle_mutating(self, action, phase, payload):
+        if action == "undo":
+            return self._undo(payload)
+        if action == "undo-all":
+            return self._undo_all(payload)
+        if action == "fix-safe":
+            return self._fix_safe_apply(payload)
+        if action in ACTIONS:
+            return self._apply(action, payload)
+        raise BridgeError(400, "Unknown action. Nothing was changed.")
 
     # -- fix what's safe (v1.13.0) --------------------------------
     def _measure(self, checks):
@@ -1132,6 +1169,11 @@ class Bridge:
                                    "Nothing was changed.")
         journal = validate_journal_path(payload.get("journal_path"),
                                         self.work_dir)
+        if not Path(journal).is_file() and \
+                str(self.work_dir) in journal:
+            raise BridgeError(
+                400, undo_recovery_message(journal, False),
+                error_code="journal_missing")
         if kind == "network" and not self.elevated:
             return self._admin_refusal()
         if kind == "relocate":
@@ -1272,9 +1314,14 @@ def serve_bridge(work_dir: Path, dashboard_html: str,
     if relaunch_argv:
         def relaunch():
             run_elevated_relaunch(relaunch_argv, Path(work_dir))
+    instance = SingleInstanceLock(Path(work_dir))
+    if not instance.acquire():
+        print(ALREADY_RUNNING_MESSAGE)
+        return ""
     bridge = Bridge(work_dir, dashboard_html, executor=executor,
                     idle_timeout=idle_timeout, elevated=elevated,
                     relaunch_elevated=relaunch)
+    bridge._instance_lock = instance
     server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(bridge))
     bridge.port = server.server_address[1]
     url = f"http://127.0.0.1:{bridge.port}/"
@@ -1296,4 +1343,5 @@ def serve_bridge(work_dir: Path, dashboard_html: str,
         pass
     finally:
         server.server_close()
+        instance.release()
     return url

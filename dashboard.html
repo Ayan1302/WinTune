@@ -1638,13 +1638,37 @@ function bridgeParams(panel, actionKey){
   }
   return params;
 }
+var bridgeApplyInProgress = false;
 function bridgeCall(payload){
+  var mutating = payload && (payload.phase === "apply" ||
+    payload.action === "undo" || payload.action === "undo-all");
+  if(mutating && bridgeApplyInProgress){
+    return Promise.resolve({ok:false, error_code:"apply_in_progress",
+      message:"WinTune is already applying a change. Please wait " +
+        "for it to finish -- clicking again will not apply it " +
+        "twice. Nothing extra was changed."});
+  }
+  if(mutating){
+    bridgeApplyInProgress = true;
+    document.querySelectorAll(".bridge-btn").forEach(function(b){
+      b.disabled = true; b.setAttribute("aria-busy","true"); });
+  }
   return fetch(window.WINTUNE_BRIDGE.api, {
     method: "POST",
     headers: {"Content-Type": "application/json",
               "X-WinTune-Token": window.WINTUNE_BRIDGE.token},
     body: JSON.stringify(payload)
-  }).then(function(r){ return r.json(); });
+  }).then(function(r){ return r.json(); }).then(function(res){
+    if(mutating){ bridgeApplyInProgress = false;
+      document.querySelectorAll(".bridge-btn").forEach(function(b){
+        b.disabled = false; b.removeAttribute("aria-busy"); }); }
+    return res;
+  }, function(err){
+    if(mutating){ bridgeApplyInProgress = false;
+      document.querySelectorAll(".bridge-btn").forEach(function(b){
+        b.disabled = false; b.removeAttribute("aria-busy"); }); }
+    throw err;
+  });
 }
 function bridgeSummaryText(res){
   var lines = [];
