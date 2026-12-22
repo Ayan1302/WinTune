@@ -121,7 +121,7 @@ The release and CodeQL templates already declare top-level
 `permissions:` (read-only, with write scoped to the one job that
 needs it), so only `ci.yml` needs this paste.
 
-## Code signing + WinGet (v1.22.0 prep, nothing enabled/submitted)
+## Code signing + WinGet (v1.22.1 prep, nothing enabled/submitted)
 
 `release-workflow-template.yml` now contains optional signing
 steps that stay **disabled until secrets exist**: SSL.com eSigner

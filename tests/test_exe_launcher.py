@@ -68,6 +68,29 @@ class PayloadTests(unittest.TestCase):
                        "examples/balanced.json"):
             self.assertIn(needed, launcher.PAYLOAD_FILES)
 
+    def test_payload_covers_every_lib_and_dot_sourced_file(self):
+        # Regression guard (v1.22.1): lib/Hardening.ps1 was added in
+        # v1.16 but never added to PAYLOAD_FILES, so the exe staged a
+        # lib/ without it and Storage.ps1 failed dot-sourcing it on a
+        # real machine. Every lib/*.ps1 and every .ps1 referenced by
+        # dot-sourcing in shipped scripts must be in the payload.
+        payload = set(launcher.PAYLOAD_FILES)
+        for lib in sorted((ROOT / "lib").glob("*.ps1")):
+            self.assertIn(f"lib/{lib.name}", payload, lib.name)
+        referenced = set()
+        for script in list(ROOT.glob("*.ps1")) + list((ROOT / "lib").glob("*.ps1")):
+            text = script.read_text(encoding="utf-8", errors="ignore")
+            for name in re.findall(r"['\"]([A-Za-z0-9_-]+\.ps1)['\"]", text):
+                referenced.add(name)
+        staged_names = {Path(rel).name for rel in payload}
+        for name in sorted(referenced):
+            # Collectors/lib/actions/commands shipped in payload; test
+            # files and the launcher itself are not dot-source targets.
+            if name.endswith(".Tests.ps1"):
+                continue
+            self.assertIn(name, staged_names,
+                          f"{name} dot-sourced/referenced but not in PAYLOAD_FILES")
+
     def test_stage_payload_copies_and_never_deletes(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)

@@ -7,6 +7,12 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.22.1] - 2026-12-22
+
+### Fixed
+
+- Exe payload now includes `lib/Hardening.ps1` and `commands.ps1`; regression guard covers every lib/dot-sourced .ps1 file.
+
 ## [1.22.0] - 2026-12-22
 
 ### Added

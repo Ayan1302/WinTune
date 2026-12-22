@@ -1,4 +1,4 @@
-# WinTune v1.22.0 — measure, decide, apply with undo
+# WinTune v1.22.1 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -33,9 +33,13 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.22.0.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.22.1.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.22.1
+
+- **Exe bundle fix:** `lib/Hardening.ps1` (and `commands.ps1`) were missing from the packaged payload, so the memory/storage check printed a CommandNotFound error on real machines. Fixed, with a regression test asserting every lib/dot-sourced file is bundled.
 
 ## What's new in v1.22.0
 

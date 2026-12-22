@@ -62,6 +62,7 @@ from pathlib import Path
 PAYLOAD_FILES = (
     "actions.ps1",
     "bridge-actions.ps1",
+    "commands.ps1",
     "collect-results.ps1",
     "collect-memory-storage.ps1",
     "collect-boot.ps1",
@@ -80,6 +81,7 @@ PAYLOAD_FILES = (
     "lib/Declarative.ps1",
     "lib/Duplicates.ps1",
     "lib/GameMode.ps1",
+    "lib/Hardening.ps1",
     "lib/Journal.ps1",
     "lib/Maintain.ps1",
     "lib/Memory.ps1",

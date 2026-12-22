@@ -8,6 +8,6 @@ are the Windows-side surface and are dry-run by default.
 This module is the single source of truth for the project version.
 """
 
-__version__ = "1.22.0"
+__version__ = "1.22.1"
 
 __all__ = ["__version__"]
