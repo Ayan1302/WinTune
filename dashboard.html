@@ -196,9 +196,20 @@ img,svg{max-width:100%}
 .update-status{flex:1 1 100%;margin:0}
 @media (max-width:560px){.welcome{padding:18px 14px}.welcome h2{font-size:25px}
   .welcome-bar .btn{flex:1 1 auto}.welcome-dots{margin-right:0;width:100%}}
+
+/* v1.26 simple mode: one screen, mom test. Details behind More. */
+body.simple nav a:not([href="#overview"]):not([href="#recs"]){display:none}
+body.simple #updateBar,body.simple .drop,body.simple #sec-summary{display:none!important}
+body.simple .modules{display:none}
+body.simple .hero{grid-template-columns:1fr}
+.simple-panel{border-top:4px solid var(--accent2)}
+.simple-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
+.simple-actions .btn{min-height:52px;font-size:16px;padding:12px 20px}
+.simple-verdict{font-size:20px;line-height:1.45;margin:6px 0}
+#moreBtn[aria-expanded="true"]{background:var(--ink);color:var(--bg)}
 </style>
 </head>
-<body>
+<body class="simple">
 <div class="wrap">
   <div class="topbar">
     <h1>WinTune</h1>
@@ -211,7 +222,7 @@ img,svg{max-width:100%}
     </div>
   </div>
 
-  <nav aria-label="Views"><a href="#overview">Overview</a><a href="#history">History</a><a href="#updates">App updates</a><a href="#battery">Battery</a><a href="#wifi">Wi-Fi</a><a href="#profile">Profile</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Get audit</a></nav>
+  <nav aria-label="Views"><a href="#overview">Home</a><a href="#history">History</a><a href="#updates">App updates</a><a href="#battery">Battery</a><a href="#wifi">Wi-Fi</a><a href="#profile">Profile</a><a href="#recs">What to do</a><a href="#catalogue">All fixes</a><a href="#network">Network</a><a href="#memory">Memory</a><a href="#storage">Storage</a><a href="#processes">Processes</a><a href="#boot">Boot</a><a href="#how">Check again</a><button class="btn" id="moreBtn" type="button" aria-expanded="false">More details</button></nav>
 
   <div class="update-banner" id="updateBanner" role="status" hidden>
     <b id="updateBannerText">New version available</b>
@@ -289,6 +300,26 @@ img,svg{max-width:100%}
         <button class="btn primary" type="button" id="welcomeNext">Next</button>
       </div>
       <p class="sr" id="welcomeLive" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section id="sec-simple">
+    <div class="panel simple-panel">
+      <h2 style="margin:0 0 6px">Your PC, in one screen</h2>
+      <p class="simple-verdict" id="simpleVerdict">Checking&hellip;</p>
+      <p class="note" id="simpleSub">Nothing has been changed. Fixes always show a preview first, and every fix can be undone.</p>
+      <div class="simple-actions">
+        <button class="btn primary" id="simpleFixBtn" type="button">Fix what&rsquo;s safe</button>
+        <button class="btn" id="simpleUndoBtn" type="button">Undo last fix</button>
+        <button class="btn" id="simpleMoreBtn" type="button">More details</button>
+      </div>
+      <p class="note" id="simpleStatus" aria-live="polite" style="margin-top:10px"></p>
+      <details>
+        <summary>Need help, or want proof it worked?</summary>
+        <p class="note">Copy one line into PowerShell in the WinTune folder. Each is safe: preview first, nothing uploaded.</p>
+        <div class="cmd"><code>.\wintune-cli.ps1 support-bundle</code><button class="copy" type="button" data-simple-copy=".\wintune-cli.ps1 support-bundle">Copy help file command</button></div>
+        <div class="cmd"><code>.\wintune-cli.ps1 measure compare</code><button class="copy" type="button" data-simple-copy=".\wintune-cli.ps1 measure compare">Copy proof command</button></div>
+      </details>
     </div>
   </section>
 
@@ -708,7 +739,7 @@ img,svg{max-width:100%}
   </section>
 
   <footer>
-    <span>WinTune — measure, decide, apply with undo. Not a debloater. <span id="buildStamp">WinTune v1.25.1</span></span>
+    <span>WinTune — measure, decide, apply with undo. Not a debloater. <span id="buildStamp">WinTune v1.26.0</span></span>
     <span><button class="btn" type="button" id="helpBtnFooter" aria-controls="sec-welcome">Help / About — replay the welcome</button> <a href="https://github.com/Ayan1302/WinTune" target="_blank" rel="noopener">github.com/Ayan1302/WinTune</a> · MIT licence</span>
   </footer>
 </div>
@@ -3585,9 +3616,13 @@ function renderBoot(){
       (e.verdict?'<span class="vd">'+esc(e.verdict)+'</span>':"")+
       (e.ramMb?'<span class="ram">'+fmt(e.ramMb,0)+' MB</span>':"")+'</div>';
   }).join("") + (sorted.length>14 ? '<div class="su"><span class="vd">+ '+(sorted.length-14)+' more entries in the audit file</span></div>' : "") +
-  ((b.culprits&&b.culprits.length) ? '<div class="su"><span class="vd">Top degradation culprits: '+
-    esc(b.culprits.slice().sort(function(a,c){return (c.sec||0)-(a.sec||0);}).slice(0,3)
-      .map(function(c){return c.name+" +"+fmt(c.sec,1)+"s";}).join(" · "))+'</span></div>' : "");
+  ((b.culprits&&b.culprits.length) ? '<div class="su"><span class="vd">What slows startup most: '+
+    esc((function(){var by={};b.culprits.forEach(function(c){(by[c.name]=by[c.name]||[]).push(c.sec||0);});
+      return Object.keys(by).map(function(n){var v=by[n].slice().sort(function(x,y){return x-y;});
+        return {name:n,count:v.length,med:v[Math.floor(v.length/2)]};})
+        .sort(function(a,c){return c.count-a.count||c.med-a.med;}).slice(0,3)
+        .map(function(c){return c.name+" +"+fmt(c.med,1)+"s typical, "+c.count+" time(s)";}).join(" \u00b7 ");})())+
+    '</span></div>' : "");
 }
 
 /* ============ dashboard action buttons (local bridge) ============
@@ -4715,7 +4750,7 @@ document.querySelectorAll(".catalogue-card h4").forEach(function(h){
     if(!Array.prototype.some.call(links,function(a){return a.hash==="#"+want;})) want="overview";
     links.forEach(function(a){ a.hash==="#"+want ? a.setAttribute("aria-current","page") : a.removeAttribute("aria-current"); });
     document.querySelectorAll(".wrap > section, .wrap > .hero, .wrap > .drop").forEach(function(el){
-      var view = (el.id==="sec-welcome"||el.id==="sec-summary"||el.id==="sec-fix-safe"||!el.id||el.id==="dropZone") ? "overview" : el.id.slice(4);
+      var view = (el.id==="sec-welcome"||el.id==="sec-simple"||el.id==="sec-summary"||el.id==="sec-fix-safe"||!el.id||el.id==="dropZone") ? "overview" : el.id.slice(4);
       el.classList.toggle("off", view!==want);
     });
     window.scrollTo(0,0);
@@ -4945,6 +4980,63 @@ document.querySelectorAll(".catalogue-card h4").forEach(function(h){
      the server-side 24 h cache means this is usually no network
      call at all. */
   if(window.WINTUNE_BRIDGE && readAuto()) check();
+})();
+</script>
+<script>
+/* v1.26 simple mode: default one screen. More reveals every
+   existing tab (nothing removed, no new tabs); choice remembered. */
+(function(){
+  var KEY="wintune.simple.v1";
+  var more=document.getElementById("moreBtn");
+  function setSimple(on){
+    document.body.classList.toggle("simple",on);
+    if(more){more.setAttribute("aria-expanded",String(!on));
+      more.textContent=on?"More details":"Simple view";}
+    try{localStorage.setItem(KEY,on?"1":"0");}catch(e){}
+  }
+  try{if(localStorage.getItem(KEY)==="0")setSimple(false);}catch(e){}
+  if(more)more.addEventListener("click",function(){
+    setSimple(!document.body.classList.contains("simple"));});
+  var fix=document.getElementById("simpleFixBtn");
+  if(fix)fix.addEventListener("click",function(){
+    var sec=document.getElementById("sec-fix-safe");
+    if(sec)sec.scrollIntoView({behavior:"smooth"});
+    var btn=sec?sec.querySelector("button"):null;
+    if(btn)btn.focus();
+  });
+  function copyCmd(cmd,msg){
+    var st=document.getElementById("simpleStatus");
+    function done(){if(st)st.textContent=msg;}
+    if(navigator.clipboard&&navigator.clipboard.writeText){
+      navigator.clipboard.writeText(cmd).then(done,function(){done();});
+    }else done();
+  }
+  var undo=document.getElementById("simpleUndoBtn");
+  if(undo)undo.addEventListener("click",function(){
+    copyCmd(".\\wintune-cli.ps1 undo -Last -Apply",
+      "Copied: .\\wintune-cli.ps1 undo -Last -Apply -- paste it in PowerShell in the WinTune folder. It shows the newest fix and asks you to type UNDO before changing anything.");
+  });
+  var moreBtn=document.getElementById("simpleMoreBtn");
+  if(moreBtn)moreBtn.addEventListener("click",function(){
+    setSimple(false);location.hash="recs";});
+  document.querySelectorAll("[data-simple-copy]").forEach(function(b){
+    b.addEventListener("click",function(){
+      copyCmd(b.getAttribute("data-simple-copy"),
+        "Copied. Paste it in PowerShell in the WinTune folder.");});
+  });
+  function syncVerdict(){
+    var head=document.getElementById("overallHead");
+    var sub=document.getElementById("overallSub");
+    var v=document.getElementById("simpleVerdict");
+    var s2=document.getElementById("simpleSub");
+    if(head&&v&&head.textContent&&head.textContent!=="\u2014")
+      v.textContent=head.textContent;
+    if(sub&&s2&&sub.textContent&&sub.textContent!=="\u2014")
+      s2.textContent=sub.textContent+
+        " Nothing has been changed yet. Fixes preview first and can be undone.";
+  }
+  syncVerdict();
+  setInterval(syncVerdict,800);
 })();
 </script>
 </body>

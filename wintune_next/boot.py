@@ -147,6 +147,50 @@ def classify_startup(entry: dict) -> dict:
             "running": bool(entry.get("running"))}
 
 
+def aggregate_culprits(culprits: list[dict],
+                       boot_count: int = 0) -> list[dict]:
+    """Clear boot culprits (v1.27.0): one row per app/service with
+    how often it appeared across recent boots, typical (median) and
+    worst added seconds. A one-off 4s spike ranks below a repeat
+    2s-every-boot offender -- frequency is the honest signal.
+    """
+    by_name: dict[str, list[float]] = {}
+    for c in culprits or []:
+        name = str(c.get("name") or "").strip()
+        ms = c.get("degradation_ms")
+        sec = c.get("degradation_sec", c.get("sec"))
+        try:
+            value = float(ms) / 1000.0 if ms is not None \
+                else float(sec)
+        except (TypeError, ValueError):
+            continue
+        if name and value > 0:
+            by_name.setdefault(name, []).append(value)
+    rows = []
+    for name, values in by_name.items():
+        ordered = sorted(values)
+        median = ordered[len(ordered) // 2] if len(ordered) % 2 \
+            else (ordered[len(ordered) // 2 - 1]
+                  + ordered[len(ordered) // 2]) / 2
+        rows.append({
+            "name": name, "appearances": len(values),
+            "of_boots": boot_count or None,
+            "frequency": (f"{len(values)} of {boot_count} boots"
+                          if boot_count else
+                          f"{len(values)} time(s)"),
+            "median_added_sec": round(median, 1),
+            "worst_added_sec": round(max(values), 1),
+            "total_added_sec": round(sum(values), 1),
+            "plain": (f"{name}: slowed {len(values)}"
+                      + (f" of {boot_count}" if boot_count else "")
+                      + f" recent boot(s), typically "
+                        f"+{median:.1f}s, worst +{max(values):.1f}s"),
+        })
+    rows.sort(key=lambda r: (-r["appearances"],
+                             -r["median_added_sec"]))
+    return rows
+
+
 def analyse_boot(audit: dict) -> dict:
     """Analyse a Get-WTBootAudit JSON object."""
     entries = [classify_startup(e)
@@ -185,6 +229,8 @@ def analyse_boot(audit: dict) -> dict:
                                 if durations else None),
         "boot_seconds_latest": durations[0] if durations else None,
         "degradation_culprits": audit.get("degradation_culprits", []),
+        "boot_culprits": aggregate_culprits(
+            audit.get("degradation_culprits", []), len(boots)),
         "event_log_note": audit.get("event_log_note"),
         "startup_entries": entries,
         "enabled_count": len(enabled),
@@ -213,9 +259,18 @@ def format_boot_report(result: dict) -> str:
         state = "on" if fs else "off"
         lines.append(f"Fast Startup: {state} (reported, not "
                      "flipped -- see myths for the trade-offs)")
-    for c in result.get("degradation_culprits", [])[:5]:
-        lines.append(f"  degradation culprit: {c.get('name')} "
-                     f"+{float(c.get('degradation_ms') or 0)/1000:.1f}s")
+    culprits = result.get("boot_culprits") or aggregate_culprits(
+        result.get("degradation_culprits", []),
+        result.get("boot_history_count") or 0)
+    if culprits:
+        lines.append("What slows your startup most (measured, "
+                     "repeat offenders first):")
+        for c in culprits[:5]:
+            lines.append(f"  - {c['plain']}")
+        lines.append("  Fix: delay/disable only helpers you "
+                     "recognise in Task Manager > Startup apps; "
+                     "never security or driver entries. Then "
+                     "'wintune measure' proves the change.")
     lines.append(f"\nStartup entries: {result['enabled_count']} enabled")
     for e in result["startup_entries"]:
         mark = "on " if e["enabled"] else "off"

@@ -7,6 +7,43 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-24
+
+### Changed
+
+- **Simple mode is the default dashboard.** One screen: plain
+  verdict, Fix what's safe, Undo last fix, More details. The
+  14 existing tabs, module rows, drop zone, short summary and
+  update bar are hidden behind **More details** (choice
+  remembered); nothing was removed and no new tabs were added.
+  Nav in plain words: Home / What to do / Check again.
+
+### Added (only where they simplify)
+
+- **One entry point** `wintune-cli.ps1` (+ `wintune` function
+  after `. .\commands.ps1`): audit, measure, apply
+  dns|profile|nic, undo, boot-culprits, drift, support-bundle.
+  Preview by default; apply is journal-first; undo requires
+  typing UNDO. (Named `-cli` because Windows filenames are
+  case-insensitive and `WinTune.ps1` is the launcher.)
+- **Undo without journal hunting:** `undo -Last` / `undo -All`
+  discovers journals under `backups\`, newest first, dispatches
+  only to known verified `Undo-WT*` functions, skips
+  already-undone/unknown with reasons.
+- **Measure proof:** `measure` records boot time, available RAM
+  and process count per boot (read-only, numbers only, same boot
+  de-duplicated); `measure compare` shows median before vs after
+  and refuses a verdict under 3 boots per side.
+- **Support bundle:** one redacted zip (errors, Windows/hardware
+  basics, counts) with a README of what is NOT included. Local
+  only; sending is the user's call.
+- **Boot culprits with frequency** inside Details: repeat
+  offenders first, "5 of 14 boots, typically +2.0s, worst +4.1s".
+- **Optional drift watch** inside Details: opt-in weekly
+  read-only scheduled check writing `backups\drift\last-drift.txt`;
+  dry-run preview before install, one-command uninstall, never
+  applies fixes. 680 Python tests pass.
+
 ## [1.25.1] - 2026-12-22
 
 ### Fixed

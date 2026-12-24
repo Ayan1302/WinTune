@@ -1003,10 +1003,131 @@ def main(argv: list[str] | None = None) -> int:
                     help="parse a saved GitHub release JSON instead "
                          "of the network (offline/testing)")
     sp.add_argument("--json", action="store_true")
+    sp = sub.add_parser(
+        "measure",
+        help="read-only before/after proof: record this boot's "
+             "boot time/RAM/processes, compare medians")
+    sp.add_argument("measure_cmd",
+                    choices=("record", "compare", "show"),
+                    nargs="?", default="record")
+    sp.add_argument("--work-dir", default=".")
+    sp.add_argument("--label", default="none",
+                    choices=("before", "after", "none"))
+    sp.add_argument("--split", help="compare: ISO timestamp "
+                                    "splitting before/after")
+    sp.add_argument("--from-file",
+                    help="record: sample JSON from the PowerShell "
+                         "collector (boot_time, boot_seconds, "
+                         "available_ram_mb, process_count)")
+    sp.add_argument("--json", action="store_true")
+    sp = sub.add_parser(
+        "undo",
+        help="find undo journals: --last / --all / list "
+             "(plan only; wintune.ps1 executes the undo)")
+    sp.add_argument("--work-dir", default=".")
+    group = sp.add_mutually_exclusive_group()
+    group.add_argument("--last", action="store_true")
+    group.add_argument("--all", action="store_true")
+    sp.add_argument("--json", action="store_true")
+    sp = sub.add_parser(
+        "drift-check",
+        help="read-only drift check for the optional scheduled "
+             "watch; exit 2 when something drifted")
+    sp.add_argument("--work-dir", default=".")
+    sp.add_argument("--json", action="store_true")
+    sp = sub.add_parser(
+        "support-bundle",
+        help="one redacted zip a tester can send (errors, "
+             "Windows/hardware basics; nothing uploaded)")
+    sp.add_argument("--work-dir", default=".")
+    sp.add_argument("--out", help="zip destination")
+    sp.add_argument("--from-file",
+                    help="system-info JSON from PowerShell "
+                         "(windows_version/build, RAM, drives)")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
     args = p.parse_args(argv)
+
+    if args.cmd == "measure":
+        from .measure import (MeasureError, compare, format_compare,
+                              format_entry, load_measure,
+                              record_sample)
+        work = Path(args.work_dir)
+        try:
+            if args.measure_cmd == "record":
+                if not args.from_file:
+                    print("measure record needs --from-file "
+                          "sample.json (the PowerShell collector "
+                          "writes it; or just run: .\\wintune.ps1 "
+                          "measure). Nothing was recorded.")
+                    return 2
+                sample = read_json(args.from_file)
+                result = record_sample(work, sample,
+                                       label=args.label)
+                print(json.dumps(result, indent=2) if args.json
+                      else format_entry(result["entry"],
+                                        result["count"],
+                                        result["updated"]))
+                return 0
+            store = load_measure(work)
+            if args.measure_cmd == "show":
+                print(json.dumps(store, indent=2) if args.json
+                      else f"{len(store['entries'])} boot(s) "
+                           "recorded in "
+                           "backups\\measure\\measure.json.")
+                return 0
+            result = compare(store["entries"], split=args.split)
+            print(json.dumps(result, indent=2) if args.json
+                  else format_compare(result))
+            return 0
+        except MeasureError as exc:
+            print(str(exc))
+            return 1
+
+    if args.cmd == "undo":
+        from .undo_discovery import format_plan, undo_plan
+        mode = "all" if args.all else "last" if args.last else "list"
+        plan = undo_plan(Path(args.work_dir), mode=mode)
+        print(json.dumps(plan, indent=2) if args.json
+              else format_plan(plan))
+        return 0
+
+    if args.cmd == "drift-check":
+        from .history import HistoryError, drift_report, load_history
+        try:
+            store = load_history(Path(args.work_dir))
+        except HistoryError as exc:
+            print(str(exc))
+            return 1
+        items = drift_report(store.get("entries") or [])
+        watch = [i for i in items if i.get("severity") == "watch"]
+        if args.json:
+            print(json.dumps({"drift": items, "watch": len(watch)},
+                             indent=2))
+        elif watch:
+            print("WinTune drift check: something you fixed has "
+                  "changed back. Nothing was changed automatically:")
+            for item in watch:
+                print(f"- {item['title']}: {item['detail']}")
+            print("Open WinTune and use the fix card to set it "
+                  "again (preview first, undo included).")
+        else:
+            print("WinTune drift check: nothing worrying drifted. "
+                  "Read-only check; nothing was changed.")
+        return 2 if watch else 0
+
+    if args.cmd == "support-bundle":
+        from .support_bundle import write_support_bundle
+        info = read_json(args.from_file) if args.from_file else None
+        dest = write_support_bundle(Path(args.work_dir),
+                                    out=args.out, system_info=info)
+        print(f"Support bundle written: {dest}\n"
+              "It is redacted (no username, computer name, Wi-Fi "
+              "name, IPs or file lists) and nothing was uploaded. "
+              "Open README.txt inside it to see exactly what a "
+              "helper would receive before sending.")
+        return 0
 
     if args.cmd == "make-results":
         dashboard = Path(args.dashboard)
