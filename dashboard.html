@@ -207,17 +207,189 @@ body.simple .hero{grid-template-columns:1fr}
 .simple-actions .btn{min-height:52px;font-size:16px;padding:12px 20px}
 .simple-verdict{font-size:20px;line-height:1.45;margin:6px 0}
 #moreBtn[aria-expanded="true"]{background:var(--ink);color:var(--bg)}
+
+/* v1.26.1 design: a PC inspection report, not a generic dashboard.
+   One sheet, ruled rows, one action colour, no decoration doing
+   the explaining. System type only; works offline. */
+:root{--bg:#e9eae5;--panel:#fff;--ink:#20211f;--muted:#5d605b;
+--faint:#666a64;--line:#d9dad4;--chip:#f1f1ed;--accent:#175c3a;
+--accent-hover:#124a2f;--accent2:#175c3a;--link:#2456a6;
+--warn:#8a5a00;--orange:#9a4a12;--bad:#a4262c;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#111312;--panel:#1e201f;
+--ink:#eceeea;--muted:#b8bbb4;--faint:#a7aaa3;--line:#383b38;
+--chip:#292c2a;--accent:#8fd0aa;--accent-hover:#a5dcba;
+--accent2:#8fd0aa;--link:#9db8e8;--warn:#e3b35c;--orange:#eda06f;
+--bad:#f09aa0;--on:#102016}}
+body{background:var(--bg);font:15px/1.55 "Segoe UI Variable Text",
+"Segoe UI",system-ui,-apple-system,sans-serif;
+-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+h1,h2,h3,h4{font-family:"Segoe UI Variable Display","Segoe UI",
+system-ui,-apple-system,sans-serif;font-weight:650}
+a{color:var(--link);text-underline-offset:3px}
+.wrap{max-width:980px;background:var(--panel);padding:0 32px 56px;
+border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.topbar{gap:12px 20px;padding:24px 0 18px;border-bottom:1px solid var(--ink)}
+.brand{display:flex;align-items:baseline;gap:10px}
+.topbar h1{font-size:21px;letter-spacing:-.01em}
+.brand span{color:var(--muted);font-size:13.5px}
+.mode-pill{color:var(--muted);font-size:13px}
+.mode-pill.live{color:var(--accent2)}
+.dot{width:7px;height:7px;margin-right:6px}
+.top-actions{gap:6px}
+.btn,.copy,.fbtn,.bridge-btn{min-height:40px;padding:8px 14px;
+border-radius:4px;background:transparent;font-size:14px;font-weight:600}
+.btn:hover,.copy:hover,.fbtn:hover{border-color:var(--ink);background:var(--chip)}
+.btn.primary,.bridge-btn{background:var(--accent);border-color:var(--accent);
+color:var(--on)}
+.btn.primary:hover,.bridge-btn:hover{background:var(--accent-hover);
+border-color:var(--accent-hover)}
+.bridge-btn.secondary{background:transparent;color:var(--ink)}
+.bridge-btn.secondary:hover{background:var(--chip)}
+nav{gap:4px 18px;padding:0;background:var(--panel);font-size:13.5px;
+scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+nav a{padding:11px 1px 9px}
+nav a[aria-current]{border-color:var(--ink)}
+#moreBtn{min-height:36px;margin:5px 0 5px auto;padding:6px 11px}
+section{margin-top:40px;scroll-margin-top:64px}
+.sec-head{margin-bottom:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.sec-head h2{font-size:21px;letter-spacing:-.01em}
+.sec-head .sub{font-size:14px;margin-top:5px}
+.panel{background:transparent;border:0;border-radius:0;padding:24px 0}
+.summary-panel,.fixsafe-panel,.welcome,.simple-panel{border-top:0}
+.summary-panel h2,.fixsafe-panel h2{font-size:21px}
+.short-summary{font-size:15.5px;line-height:1.65}
+.grid2{gap:0 40px}
+.grid2>.panel{border-top:1px solid var(--line)}
+.cards{background:transparent;border:0;border-top:1px solid var(--line);
+border-radius:0}
+.card{padding:20px 0}
+.card h4{font-size:16.5px}
+.pills{gap:3px 14px;margin:5px 0 9px;font-size:12.5px}
+.pill.sev-worth-doing{color:var(--link)}
+dl{gap:12px;font-size:14.5px}
+dt{font-weight:650;color:var(--ink)}
+details summary{color:var(--link);font-weight:600}
+.catalogue-card h4{padding:2px 0}
+.filters{gap:6px;margin:16px 0 4px}
+.fbtn{min-height:36px;padding:6px 11px;font-weight:550}
+.fbtn[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
+.hero{grid-template-columns:210px minmax(0,1fr);gap:48px;margin-top:8px;
+padding:30px 0 34px;border-bottom:1px solid var(--line)}
+.hero .verdict{padding:0}
+.ring .grade b{font-size:76px;font-weight:650;letter-spacing:-.04em;
+font-variant-numeric:tabular-nums}
+.ring .grade span{font-size:13px}
+.verdict h2{font-size:22px;margin:14px 0 5px}
+.modules{border-top:0}
+.mod{grid-template-columns:118px minmax(0,1fr) 38px;padding:12px 2px}
+.mod:hover{background:var(--chip)}
+.mod h3{font-size:15.5px;font-weight:650}
+.mod .g{font-size:25px;font-weight:650}
+.drop{margin-top:24px;border-radius:4px;padding:18px 0;border-left:0;
+border-right:0;border-bottom:1px solid var(--line)}
+.drop .big{font-size:16px}
+.filechip,.tag{border-radius:3px}
+.cmd code,.bridge-panel input,.bridge-panel select,
+.bridge-panel textarea,details pre{border-radius:4px}
+.cmd code{border:1px solid var(--line);background:var(--chip)}
+.bridge-panel input,.bridge-panel select,.bridge-panel textarea{
+background:var(--panel)}
+.bridge-ack,.update-row,.update-warn{border-radius:4px}
+.update-banner{border:0;border-bottom:1px solid var(--line);
+border-radius:0;padding:16px 0}
+.welcome{padding:30px 0}
+.welcome .kicker{color:var(--muted);font-size:13px;font-weight:600;
+letter-spacing:0;text-transform:none}
+.welcome h2{font-size:28px;max-width:24ch}
+.welcome-points div{border-top:1px solid var(--line)}
+.welcome-flow{gap:24px}
+.welcome-flow .wstep{border:0;border-top:1px solid var(--line);
+border-radius:0;padding:12px 0;background:transparent}
+.welcome-flow .wstep b{font-size:16px}
+.welcome-flow .warrow{display:none}
+.welcome-mode{border-radius:4px}
+.welcome-dots i{width:7px;height:7px}
+.welcome-dots button[aria-current="step"] i{width:18px;border-radius:4px}
+.stat b{font-variant-numeric:tabular-nums}
+.track{height:6px}
+footer{margin-top:48px;border-top:1px solid var(--line);padding-top:16px}
+footer .btn{min-height:36px;padding:6px 10px}
+
+/* Simple is the product for most people: header, verdict, grade,
+   three actions. Everything else waits behind a choice. */
+body.simple nav,body.simple .hero,body.simple #sec-summary,
+body.simple #sec-fix-safe,body.simple #updateBar,body.simple .drop,
+body.simple #demoBtn,body.simple .top-github{display:none!important}
+body.simple .topbar{border-bottom:0;padding-bottom:8px}
+body.simple #pickBtn{background:transparent;border-color:var(--line);
+color:var(--ink)}
+body.simple #pickBtn:hover{background:var(--chip)}
+body.simple #sec-simple{margin-top:18px}
+.simple-report{display:grid;grid-template-columns:minmax(0,1fr) 176px;
+gap:56px;padding:38px 0 42px;border-top:1px solid var(--ink);
+border-bottom:1px solid var(--line)}
+.report-label{margin:0 0 14px;color:var(--muted);font-size:13.5px;
+font-weight:600}
+.simple-verdict{max-width:24ch;margin:0;font-size:34px;line-height:1.18;
+letter-spacing:-.025em;font-weight:650}
+#simpleSub{max-width:58ch;margin:16px 0 0;font-size:15.5px;line-height:1.6}
+.simple-grade{border-left:1px solid var(--line);padding-left:28px;
+align-self:start}
+.simple-grade span{display:block;color:var(--muted);font-size:13px}
+.simple-grade strong{display:block;margin:4px 0 2px;font-size:72px;
+line-height:1;font-weight:650;letter-spacing:-.04em;
+font-variant-numeric:tabular-nums}
+.simple-actions{gap:8px;margin-top:28px}
+.simple-actions .btn{min-height:46px;padding:10px 18px;font-size:15px}
+#simpleMoreBtn{border-color:transparent;color:var(--link)}
+#simpleMoreBtn:hover{background:var(--chip)}
+#simpleStatus{margin:14px 0 0}
+#sec-simple details{margin-top:30px;border-top:1px solid var(--line)}
+#sec-simple details summary{min-height:44px}
+@media (max-width:760px){
+ .wrap{padding:0 20px 44px;border:0}
+ .hero{grid-template-columns:minmax(0,1fr);gap:24px}
+ .ring .grade b{font-size:64px}
+ .simple-report{grid-template-columns:minmax(0,1fr);gap:28px;
+  padding:30px 0 34px}
+ .simple-grade{border-left:0;border-top:1px solid var(--line);
+  padding:18px 0 0;display:flex;align-items:baseline;gap:14px}
+ .simple-grade strong{font-size:48px;margin:0}
+ .simple-verdict{font-size:29px}
+}
+@media (max-width:560px){
+ .wrap{padding:0 16px 40px}
+ .topbar{padding-top:18px}
+ .brand span{display:none}
+ .top-actions{width:auto;margin-left:auto}
+ .top-actions .btn{flex:0 1 auto;min-height:40px;padding:8px 10px}
+ body.simple #helpBtn{display:none}
+ .card,.panel{padding-left:0;padding-right:0}
+ .simple-actions{display:grid;grid-template-columns:1fr 1fr}
+ .simple-actions .btn{width:100%}
+ #simpleFixBtn{grid-column:1/-1}
+ #simpleMoreBtn{border-color:var(--line);color:var(--ink)}
+ .welcome h2{font-size:24px}
+}
+@media print{
+ .wrap{border:0;max-width:none;padding:0}
+ body.simple nav{display:none!important}
+ body.simple .hero,body.simple #sec-summary{display:block!important}
+ .simple-report{border-top:1px solid #000}
+}
+
 </style>
 </head>
 <body class="simple">
 <div class="wrap">
   <div class="topbar">
-    <h1>WinTune</h1>
+    <div class="brand"><h1>WinTune</h1><span>PC health report</span></div>
     <span class="mode-pill" id="modePill"><span class="dot"></span><span id="modeText">Demo data — synthetic, not your machine</span></span>
     <div class="top-actions">
       <button class="btn" id="demoBtn" type="button">Reset to demo</button>
       <button class="btn" id="helpBtn" type="button" aria-controls="sec-welcome">Help / About</button>
-      <a class="btn" href="https://github.com/Ayan1302/WinTune" target="_blank" rel="noopener">WinTune on GitHub ↗</a>
+      <a class="btn top-github" href="https://github.com/Ayan1302/WinTune" target="_blank" rel="noopener">WinTune on GitHub ↗</a>
       <button class="btn primary" id="pickBtn" type="button">Load my audit files</button>
     </div>
   </div>
@@ -303,23 +475,30 @@ body.simple .hero{grid-template-columns:1fr}
     </div>
   </section>
 
-  <section id="sec-simple">
-    <div class="panel simple-panel">
-      <h2 style="margin:0 0 6px">Your PC, in one screen</h2>
-      <p class="simple-verdict" id="simpleVerdict">Checking&hellip;</p>
+  <section id="sec-simple" aria-labelledby="simpleVerdict">
+    <div class="simple-report">
+      <div class="simple-main">
+      <p class="report-label">PC health</p>
+      <h2 class="simple-verdict" id="simpleVerdict">Checking&hellip;</h2>
       <p class="note" id="simpleSub">Nothing has been changed. Fixes always show a preview first, and every fix can be undone.</p>
       <div class="simple-actions">
         <button class="btn primary" id="simpleFixBtn" type="button">Fix what&rsquo;s safe</button>
         <button class="btn" id="simpleUndoBtn" type="button">Undo last fix</button>
         <button class="btn" id="simpleMoreBtn" type="button">More details</button>
       </div>
-      <p class="note" id="simpleStatus" aria-live="polite" style="margin-top:10px"></p>
+      <p class="note" id="simpleStatus" aria-live="polite"></p>
       <details>
         <summary>Need help, or want proof it worked?</summary>
         <p class="note">Copy one line into PowerShell in the WinTune folder. Each is safe: preview first, nothing uploaded.</p>
         <div class="cmd"><code>.\wintune-cli.ps1 support-bundle</code><button class="copy" type="button" data-simple-copy=".\wintune-cli.ps1 support-bundle">Copy help file command</button></div>
         <div class="cmd"><code>.\wintune-cli.ps1 measure compare</code><button class="copy" type="button" data-simple-copy=".\wintune-cli.ps1 measure compare">Copy proof command</button></div>
       </details>
+      </div>
+      <div class="simple-grade" aria-label="Overall grade">
+        <span>Overall grade</span>
+        <strong id="simpleGrade">&ndash;</strong>
+        <span id="simpleScore">Waiting for results</span>
+      </div>
     </div>
   </section>
 
@@ -739,7 +918,7 @@ body.simple .hero{grid-template-columns:1fr}
   </section>
 
   <footer>
-    <span>WinTune — measure, decide, apply with undo. Not a debloater. <span id="buildStamp">WinTune v1.26.0</span></span>
+    <span>WinTune — measure, decide, apply with undo. Not a debloater. <span id="buildStamp">WinTune v1.26.1</span></span>
     <span><button class="btn" type="button" id="helpBtnFooter" aria-controls="sec-welcome">Help / About — replay the welcome</button> <a href="https://github.com/Ayan1302/WinTune" target="_blank" rel="noopener">github.com/Ayan1302/WinTune</a> · MIT licence</span>
   </footer>
 </div>
@@ -906,9 +1085,9 @@ function headline(key, d){
    separate reviewed preview -> journal -> verified-undo step in
    PowerShell. No command below contains -Apply. */
 var WHO_LABELS = {
-  wintune: "🟢 WinTune can do this safely",
-  you: "🟡 You do this manually",
-  none: "🔵 No fix needed — this is normal"
+  wintune: "WinTune can do this safely",
+  you: "You do this manually",
+  none: "No fix needed — this is normal"
 };
 var SEVERITY_LABELS = {
   "fix-first": "Fix first", "worth-doing": "Worth doing", "ignore": "Ignore"
@@ -4999,10 +5178,14 @@ document.querySelectorAll(".catalogue-card h4").forEach(function(h){
     setSimple(!document.body.classList.contains("simple"));});
   var fix=document.getElementById("simpleFixBtn");
   if(fix)fix.addEventListener("click",function(){
+    setSimple(false);
+    if(location.hash!=="#overview")location.hash="overview";
     var sec=document.getElementById("sec-fix-safe");
-    if(sec)sec.scrollIntoView({behavior:"smooth"});
-    var btn=sec?sec.querySelector("button"):null;
-    if(btn)btn.focus();
+    setTimeout(function(){
+      if(sec)sec.scrollIntoView({behavior:"smooth"});
+      var btn=sec?sec.querySelector("button"):null;
+      if(btn)btn.focus({preventScroll:true});
+    },0);
   });
   function copyCmd(cmd,msg){
     var st=document.getElementById("simpleStatus");
@@ -5034,6 +5217,13 @@ document.querySelectorAll(".catalogue-card h4").forEach(function(h){
     if(sub&&s2&&sub.textContent&&sub.textContent!=="\u2014")
       s2.textContent=sub.textContent+
         " Nothing has been changed yet. Fixes preview first and can be undone.";
+    var grade=document.querySelector("#overallRing .grade b");
+    var score=document.querySelector("#overallRing .grade span");
+    var sg=document.getElementById("simpleGrade");
+    var ss=document.getElementById("simpleScore");
+    if(grade&&sg){sg.textContent=grade.textContent;
+      sg.className=grade.className;}
+    if(score&&ss)ss.textContent=score.textContent.replace(/^overall\s*/,"");
   }
   syncVerdict();
   setInterval(syncVerdict,800);

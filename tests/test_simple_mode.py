@@ -12,7 +12,8 @@ class SimpleModeTests(unittest.TestCase):
     def test_simple_is_default(self):
         self.assertIn('<body class="simple">', DASH)
         self.assertIn('id="sec-simple"', DASH)
-        self.assertIn("Your PC, in one screen", DASH)
+        self.assertIn("PC health", DASH)
+        self.assertIn('id="simpleGrade"', DASH)
 
     def test_three_big_actions_only(self):
         for label in ("Fix what&rsquo;s safe", "Undo last fix",
@@ -21,8 +22,9 @@ class SimpleModeTests(unittest.TestCase):
 
     def test_details_hidden_behind_more_not_removed(self):
         self.assertIn('id="moreBtn"', DASH)
-        self.assertIn('body.simple nav a:not([href="#overview"])',
-                      DASH)
+        self.assertIn("body.simple nav", DASH)
+        self.assertIn("body.simple .hero", DASH)
+        self.assertIn("body.simple #sec-fix-safe", DASH)
         # Existing tabs still exist for More/advanced users.
         for tab in ("history", "updates", "battery", "wifi",
                     "profile", "catalogue", "boot"):

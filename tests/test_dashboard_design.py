@@ -1,8 +1,8 @@
-"""v1.14.0 design adoption + v1.14.1 overflow guards.
+"""Dashboard design guards.
 
-The design (light warm report-card theme, Bricolage Grotesque +
-IBM Plex, giant grade letter, module rows, sticky tab nav,
-collapsible catalogue) must never cost a feature: summary,
+The v1.26.1 design is a PC inspection report: one sheet, ruled
+rows, restrained type and colour, no generic dashboard decoration.
+It must never cost a feature: summary,
 Fix what's safe, bridge buttons, catalogue, demo/embedded/
 drag-drop all stay. Safety guards live in test_bridge /
 test_fix_safe and are not weakened here.
@@ -16,17 +16,31 @@ DASH = (ROOT / "dashboard.html").read_text(encoding="utf-8")
 
 class DesignSystemTests(unittest.TestCase):
     def test_editorial_tokens_and_fonts_with_offline_fallback(self):
-        for needle in ("--bg:#f4f5f2", "prefers-color-scheme:dark"):
+        for needle in ("--bg:#e9eae5", "prefers-color-scheme:dark",
+                       "PC health report", ".simple-report"):
             self.assertIn(needle, DASH)
         # Fully offline: no webfonts, system stacks only (privacy).
         self.assertNotIn("fonts.googleapis.com", DASH)
         self.assertIn("system-ui,sans-serif", DASH)
         self.assertNotIn("Rajdhani", DASH)
 
-    def test_giant_grade_and_module_rows(self):
+    def test_report_grade_and_module_rows(self):
         self.assertIn(".ring .grade b", DASH)
-        self.assertIn("150px", DASH)
+        self.assertIn("font-size:76px", DASH)
+        self.assertIn(".simple-grade strong", DASH)
         self.assertIn(".mod{display:grid", DASH)
+
+    def test_no_generic_dashboard_decoration(self):
+        # The redesign deliberately removes the visual shortcuts that
+        # made the page look generated: emoji status labels, coloured
+        # panel tops in the active design layer, gradients and glass.
+        for emoji in ("\U0001f7e2", "\U0001f7e1", "\U0001f535"):
+            self.assertNotIn(emoji, DASH)
+        active = DASH.split("v1.26.1 design", 1)[1]
+        self.assertNotIn("linear-gradient", active)
+        self.assertNotIn("backdrop-filter", active)
+        self.assertNotIn("border-top:4px", active)
+        self.assertIn("border-radius:4px", active)
 
     def test_tab_nav_overview_keeps_summary_and_fix_safe(self):
         self.assertIn('aria-label="Views"', DASH)

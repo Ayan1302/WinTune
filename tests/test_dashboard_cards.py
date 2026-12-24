@@ -132,14 +132,16 @@ class CalmCardTests(unittest.TestCase):
                 self.assertIn(card["severityLabel"],
                               ("Fix first", "Worth doing", "Ignore"))
 
-    def test_who_labels_carry_the_traffic_lights(self):
+    def test_who_labels_are_plain_words(self):
         labels = {c["who"]: c["whoLabel"]
                   for c in self.out["friend"]["cards"]}
-        self.assertTrue(labels["wintune"].startswith("🟢"))
-        self.assertTrue(labels["you"].startswith("🟡"))
+        self.assertEqual(labels["wintune"],
+                         "WinTune can do this safely")
+        self.assertEqual(labels["you"], "You do this manually")
         healthy = {c["who"]: c["whoLabel"]
                    for c in self.out["healthy"]["cards"]}
-        self.assertTrue(healthy["none"].startswith("🔵"))
+        self.assertEqual(healthy["none"],
+                         "No fix needed — this is normal")
 
     def test_no_command_ever_applies(self):
         for scenario in ("demo", "friend", "ayan", "healthy", "parsed"):

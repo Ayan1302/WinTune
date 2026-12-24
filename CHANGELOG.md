@@ -7,6 +7,19 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.26.1] - 2026-12-24
+
+### Changed
+
+- **Dashboard redesign, no new features.** Simple mode is a short
+  PC health report: verdict, overall grade, Fix what's safe, Undo
+  last fix and More details, with navigation and secondary panels
+  hidden until requested. Details use one report sheet with ruled
+  rows, restrained type/colour, a smaller grade and plain-word
+  labels instead of emoji. All 14 tabs and existing behaviour are
+  preserved; offline, dark/light, mobile and print layouts remain.
+  681 Python tests pass.
+
 ## [1.26.0] - 2026-12-24
 
 ### Changed
