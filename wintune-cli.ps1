@@ -8,6 +8,7 @@
 #   .\wintune-cli.ps1 undo [--last|--all]   preview; add --apply + type UNDO
 #   .\wintune-cli.ps1 boot-culprits         what slows startup, how often
 #   .\wintune-cli.ps1 drift [--install|--uninstall|--status]
+#   .\wintune-cli.ps1 speed                 live download/upload/ping test
 #   .\wintune-cli.ps1 support-bundle        one redacted zip to send
 #   .\wintune-cli.ps1 help
 #
@@ -27,7 +28,8 @@ param(
     [switch]$All,
     [switch]$Install,
     [switch]$Uninstall,
-    [switch]$Status
+    [switch]$Status,
+    [switch]$History
 )
 
 $root = $PSScriptRoot
@@ -78,6 +80,8 @@ function Show-WTHelp {
     Write-Host '  .\wintune-cli.ps1 boot-culprits          what slows startup, how often'
     Write-Host '  .\wintune-cli.ps1 drift                  check nothing changed back'
     Write-Host '  .\wintune-cli.ps1 drift -Install         optional weekly read-only watch'
+    Write-Host '  .\wintune-cli.ps1 speed                  live speed test (download/upload/ping)'
+    Write-Host '  .\wintune-cli.ps1 speed -History         past tests, no new test'
     Write-Host '  .\wintune-cli.ps1 support-bundle         one redacted zip to send for help'
 }
 
@@ -268,6 +272,11 @@ switch ($Verb.ToLower()) {
                 'last-drift.txt') -Encoding UTF8
         $lines | Write-Host
         $global:LASTEXITCODE = $code
+    }
+    'speed' {
+        $pyArgs = @('speed', '--work-dir', $root)
+        if ($History) { $pyArgs += '--history' }
+        Invoke-WTPython $pyArgs
     }
     'support-bundle' {
         . (Join-Path $root 'lib\Measure.ps1')

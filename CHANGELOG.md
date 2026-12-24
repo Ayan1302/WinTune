@@ -7,6 +7,22 @@ The version's single source of truth is `wintune_next/__init__.py`.
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-24
+
+### Added
+
+- **Live speed test.** One **Test my speed** button on the
+  Simple screen (detail + recent tests under More details ->
+  Wi-Fi): live download/upload progress, ping and wobble
+  (jitter), Stop any time, and a plain-words verdict for
+  gaming, streaming and video calls. Empty test data only
+  (about 35 MB, said up front), default Cloudflare endpoint,
+  configurable by env var on the PC only (the dashboard can
+  never choose a server), results saved locally and compared
+  with the median of past tests. CLI: `.\wintune-cli.ps1
+  speed` / `speed -History`. See `docs/speed-test.md`.
+  693 Python tests pass.
+
 ## [1.26.1] - 2026-12-24
 
 ### Changed

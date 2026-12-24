@@ -1,4 +1,4 @@
-# WinTune v1.26.1 — measure, decide, apply with undo
+# WinTune v1.27.0 — measure, decide, apply with undo
 
 WinTune is declarative, reproducible Windows optimisation. It is NOT a
 debloater, registry-hack pack, or "game booster". It measures first,
@@ -36,9 +36,18 @@ file you downloaded from this repo, and verify the SHA256 first
 (see `docs/exe-and-smartscreen.md` in the ZIP).
 
 **ZIP path:** install Python 3.10+ from python.org (tick "Add
-python.exe to PATH"), download `WinTune-v1.26.1.zip`, unzip, and
+python.exe to PATH"), download `WinTune-v1.27.0.zip`, unzip, and
 **double-click `WinTune.bat`** — same checks, same dashboard.
 Nothing is changed or uploaded either way.
+
+## What's new in v1.27.0
+
+- **Live speed test:** **Test my speed** on the first screen --
+  live download/upload, ping and wobble (jitter), Stop any
+  time, plain verdict for gaming/streaming/calls. Empty test
+  data only (about 35 MB), nothing personal sent, results
+  saved on your PC and compared with your usual median.
+  CLI: `.\wintune-cli.ps1 speed`. 693 Python tests.
 
 ## What's new in v1.26.1
 

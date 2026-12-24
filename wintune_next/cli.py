@@ -1044,6 +1044,20 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--from-file",
                     help="system-info JSON from PowerShell "
                          "(windows_version/build, RAM, drives)")
+    sp = sub.add_parser(
+        "speed",
+        help="live internet speed test: download/upload/ping/"
+             "jitter, plain gaming+streaming verdict (empty "
+             "test data only, ~35 MB, result saved locally)")
+    sp.add_argument("--work-dir", default=".")
+    sp.add_argument("--endpoint",
+                    help="https speed-test server base "
+                         "(default: speed.cloudflare.com; or "
+                         "set WINTUNE_SPEED_ENDPOINT)")
+    sp.add_argument("--history", action="store_true",
+                    help="show past tests + median compare, "
+                         "run no new test")
+    sp.add_argument("--json", action="store_true")
     sp = sub.add_parser("demo", help="generate sample data + full demo outputs")
     sp.add_argument("--dir", default="demo")
 
@@ -1128,6 +1142,61 @@ def main(argv: list[str] | None = None) -> int:
               "Open README.txt inside it to see exactly what a "
               "helper would receive before sending.")
         return 0
+
+    if args.cmd == "speed":
+        from .speed import (SpeedCancelled, SpeedError,
+                            format_result, history_summary,
+                            load_history, run_speed_test)
+        try:
+            if args.history:
+                summary = history_summary(
+                    load_history(Path(args.work_dir))["entries"])
+                if args.json:
+                    print(json.dumps(summary, indent=2))
+                elif not summary["count"]:
+                    print("No speed tests yet. Run: "
+                          ".\\wintune-cli.ps1 speed")
+                else:
+                    for e in summary["recent"]:
+                        print(f"{e['when']}  down "
+                              f"{e['download_mbps']:.1f} Mbps  "
+                              f"up {e['upload_mbps']:.1f} Mbps  "
+                              f"ping {e['ping_ms']:.0f} ms")
+                    if summary.get("compare"):
+                        print(summary["compare"]["words"])
+                return 0
+            print("Testing speed (empty test data only, about "
+                  "35 MB). Ctrl+C stops; nothing is changed.")
+            last_stage = [None]
+            def _progress(event):
+                stage = event.get("stage")
+                if stage in ("download", "upload") \
+                        and event.get("mbps") is not None:
+                    print(f"\r{stage.capitalize()}: "
+                          f"{event['mbps']:.1f} Mbps   ",
+                          end="", flush=True)
+                elif stage != last_stage[0]:
+                    last_stage[0] = stage
+                    if stage == "ping":
+                        print("Ping... ", end="", flush=True)
+                    elif stage == "ping-done":
+                        print(f"{event['ping_ms']:.0f} ms, "
+                              f"wobble {event['jitter_ms']:.0f} ms")
+            result = run_speed_test(
+                Path(args.work_dir), endpoint=args.endpoint,
+                progress=None if args.json else _progress)
+            print()
+            print(json.dumps(result, indent=2) if args.json
+                  else format_result(result))
+            return 0
+        except KeyboardInterrupt:
+            print("\nSpeed test stopped. Nothing was changed "
+                  "and no result was saved.")
+            return 130
+        except (SpeedError, SpeedCancelled) as exc:
+            print(str(exc) or "Speed test stopped. Nothing "
+                  "was changed and no result was saved.")
+            return 1
 
     if args.cmd == "make-results":
         dashboard = Path(args.dashboard)

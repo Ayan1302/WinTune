@@ -379,6 +379,13 @@ font-variant-numeric:tabular-nums}
  .simple-report{border-top:1px solid #000}
 }
 
+.speed-box{border-top:1px solid var(--line);margin-top:22px;padding-top:16px}
+.speed-nums{display:flex;flex-wrap:wrap;gap:26px;margin:10px 0}
+.speed-nums div{min-width:96px}
+.speed-nums span{display:block;color:var(--muted);font-size:13px}
+.speed-nums strong{font-size:30px;font-weight:650}
+.speed-bar{height:6px;background:var(--chip);border-radius:3px;overflow:hidden;max-width:460px}
+.speed-bar i{display:block;height:100%;background:var(--accent2,#1a7f4b);transition:width .3s}
 </style>
 </head>
 <body class="simple">
@@ -487,6 +494,7 @@ font-variant-numeric:tabular-nums}
         <button class="btn" id="simpleMoreBtn" type="button">More details</button>
       </div>
       <p class="note" id="simpleStatus" aria-live="polite"></p>
+      <div class="speed-box" id="simpleSpeed" aria-live="polite"></div>
       <details>
         <summary>Need help, or want proof it worked?</summary>
         <p class="note">Copy one line into PowerShell in the WinTune folder. Each is safe: preview first, nothing uploaded.</p>
@@ -546,7 +554,8 @@ font-variant-numeric:tabular-nums}
   </section>
 
   <section id="sec-wifi">
-    <div class="sec-head"><h2>Wi-Fi placement</h2><span class="sub">Walk-around mode: carry the laptop, watch the live signal update every few seconds, mark spots, and compare them honestly (differences under about 5 points are noise). Your network name is shown only on this page, on this PC &mdash; it is never put in the copied summary or history.</span></div>
+    <div class="sec-head"><h2>Internet speed &amp; Wi-Fi placement</h2><span class="sub">Walk-around mode: carry the laptop, watch the live signal update every few seconds, mark spots, and compare them honestly (differences under about 5 points are noise). Your network name is shown only on this page, on this PC &mdash; it is never put in the copied summary or history.</span></div>
+    <div id="speedBody" aria-live="polite"></div>
     <div id="wifiBody" aria-live="polite"></div>
   </section>
 
@@ -918,7 +927,7 @@ font-variant-numeric:tabular-nums}
   </section>
 
   <footer>
-    <span>WinTune — measure, decide, apply with undo. Not a debloater. <span id="buildStamp">WinTune v1.26.1</span></span>
+    <span>WinTune — measure, decide, apply with undo. Not a debloater. <span id="buildStamp">WinTune v1.27.0</span></span>
     <span><button class="btn" type="button" id="helpBtnFooter" aria-controls="sec-welcome">Help / About — replay the welcome</button> <a href="https://github.com/Ayan1302/WinTune" target="_blank" rel="noopener">github.com/Ayan1302/WinTune</a> · MIT licence</span>
   </footer>
 </div>
@@ -1606,7 +1615,7 @@ function render(){
     $("modeText").textContent = "Your audit — "+n+" file"+(n===1?"":"s")+" loaded, parsed locally";
   }
   renderFiles(); renderSummary(); renderHero(); renderNetwork(); renderMemory();
-  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe(); renderHistory(); renderAppUpdates(); renderBattery(); renderWifi(); renderProfile();
+  renderStorage(); renderProcesses(); renderBoot(); renderRecs(); renderFixSafe(); renderHistory(); renderAppUpdates(); renderBattery(); renderWifi(); renderSpeed(); renderProfile();
 }
 function redactSummaryText(text){
   return String(text || "")
@@ -2536,6 +2545,188 @@ function wifiSummaryLine(){
       (s.band ? " on " + s.band : "") + " (network name hidden).";
   return null;
 }
+
+var speedState = { running:false, progress:null, result:null,
+  msg:"", history:null, timer:null, historyLoaded:false };
+function speedNumsHTML(r){
+  return '<div class="speed-nums">' +
+    '<div><span>Download</span><strong>' +
+      fmt(r.download_mbps,1) + '</strong> Mbps</div>' +
+    '<div><span>Upload</span><strong>' +
+      fmt(r.upload_mbps,1) + '</strong> Mbps</div>' +
+    '<div><span>Ping</span><strong>' +
+      fmt(r.ping_ms,0) + '</strong> ms</div>' +
+    '<div><span>Wobble (jitter)</span><strong>' +
+      fmt(r.jitter_ms,0) + '</strong> ms</div></div>';
+}
+function speedHTML(detail){
+  var bridge = !!window.WINTUNE_BRIDGE && !state.demo;
+  var html = detail
+    ? '<h3 style="margin:4px 0">Live speed test</h3>'
+    : '<p class="report-label">Internet speed</p>';
+  if(speedState.running){
+    var pr = speedState.progress || {};
+    var stage = pr.stage === "upload" ? "Uploading" :
+      pr.stage === "download" ? "Downloading" : "Ping";
+    var pct = pr.total_bytes
+      ? Math.min(100, Math.round(100 * (pr.done_bytes||0) /
+          pr.total_bytes)) : 0;
+    html += '<p class="note" role="status">' + stage +
+      (pr.mbps != null ? ': <b>' + fmt(pr.mbps,1) +
+        ' Mbps</b> so far' : '...') +
+      (pr.ping_ms != null ? ' Ping ' + fmt(pr.ping_ms,0) +
+        ' ms, wobble ' + fmt(pr.jitter_ms,0) + ' ms.' : '') +
+      '</p><div class="speed-bar" aria-hidden="true"><i style="width:' +
+      pct + '%"></i></div>' +
+      '<div class="simple-actions"><button class="btn" ' +
+      'type="button" data-speed-cancel>Stop test</button></div>';
+    return html;
+  }
+  if(speedState.result){
+    var r = speedState.result;
+    html += speedNumsHTML(r) +
+      '<p class="note">' + esc(r.verdict.gaming) + '<br>' +
+      esc(r.verdict.streaming) + ' ' + esc(r.verdict.calls) +
+      '</p>';
+    var cmp = r.history && r.history.compare;
+    if(cmp) html += '<p class="note">' + esc(cmp.words) + '</p>';
+    else if(r.history && r.history.count)
+      html += '<p class="note">Saved on this PC (test #' +
+        r.history.count + '). After a few tests WinTune ' +
+        'compares with your usual median.</p>';
+    if(detail)
+      html += '<p class="note">' + esc(r.privacy) +
+        ' Data used: about ' + r.data_used_mb +
+        ' MB. One test is a snapshot; evening congestion ' +
+        'and other devices move the number.</p>';
+  } else if(speedState.history && speedState.history.latest){
+    var l = speedState.history.latest;
+    html += '<p class="note">Last test: <b>' +
+      fmt(l.download_mbps,1) + ' Mbps down</b>, ' +
+      fmt(l.upload_mbps,1) + ' up, ping ' + fmt(l.ping_ms,0) +
+      ' ms.</p>';
+    if(speedState.history.compare)
+      html += '<p class="note">' +
+        esc(speedState.history.compare.words) + '</p>';
+  } else {
+    html += '<p class="note">How fast is your internet ' +
+      'right now, in plain words for gaming and streaming? ' +
+      'Uses about 35 MB of empty test data; nothing ' +
+      'personal is sent.</p>';
+  }
+  if(speedState.msg)
+    html += '<p class="note" role="status">' +
+      esc(speedState.msg) + '</p>';
+  if(bridge){
+    html += '<div class="simple-actions"><button class="btn" ' +
+      'type="button" data-speed-start>' +
+      (speedState.result ? 'Test again' : 'Test my speed') +
+      '</button></div>';
+  } else if(!state.demo){
+    html += '<p class="note">Opened as a plain file, this ' +
+      'page cannot run a live test. Run WinTune.exe / ' +
+      'WinTune.bat, or copy this command:</p>' +
+      '<div class="cmd"><code>.\\wintune-cli.ps1 speed</code>' +
+      '<button class="copy" type="button" ' +
+      'data-speed-copy=".\\wintune-cli.ps1 speed">' +
+      'Copy command</button></div>';
+  } else {
+    html += '<p class="note">Demo data: no live test here. ' +
+      'Run WinTune on your PC to measure your real speed.</p>';
+  }
+  if(detail && speedState.history &&
+     speedState.history.recent &&
+     speedState.history.recent.length > 1){
+    html += '<p class="note"><b>Recent tests</b> (saved ' +
+      'on this PC only):<br>' +
+      speedState.history.recent.map(function(e){
+        return esc(String(e.when).slice(0,16).replace("T"," ")) +
+          ' — ' + fmt(e.download_mbps,1) + ' down / ' +
+          fmt(e.upload_mbps,1) + ' up / ping ' +
+          fmt(e.ping_ms,0) + ' ms';
+      }).join('<br>') + '</p>';
+  }
+  return html;
+}
+function renderSpeed(){
+  var simple = $("simpleSpeed");
+  if(simple) simple.innerHTML = speedHTML(false);
+  var body = $("speedBody");
+  if(body) body.innerHTML = speedHTML(true);
+  if(!speedState.historyLoaded && window.WINTUNE_BRIDGE &&
+     !state.demo){
+    speedState.historyLoaded = true;
+    bridgeCall({action:"speed", phase:"history"}).then(
+      function(res){
+        if(res && res.kind === "speed-history"){
+          speedState.history = res; renderSpeed();
+        }
+      }, function(){});
+  }
+}
+function speedPoll(){
+  bridgeCall({action:"speed", phase:"status"}).then(
+    function(res){
+      if(!speedState.running) return;
+      if(res && res.status === "running"){
+        speedState.progress = res.progress;
+        renderSpeed();
+        speedState.timer = setTimeout(speedPoll, 500);
+      } else {
+        speedState.running = false;
+        speedState.progress = null;
+        if(res && res.status === "done" && res.result){
+          speedState.result = res.result;
+          speedState.history = res.result.history || null;
+          speedState.msg = "";
+        } else {
+          speedState.msg = (res && res.message) ||
+            "Speed test did not finish. Nothing was changed.";
+        }
+        renderSpeed();
+      }
+    }, function(){
+      if(!speedState.running) return;
+      speedState.running = false;
+      speedState.msg = "Could not reach WinTune on this PC. " +
+        "Is the WinTune window still open?";
+      renderSpeed();
+    });
+}
+function speedStart(){
+  if(speedState.running || state.demo ||
+     !window.WINTUNE_BRIDGE) return;
+  speedState.msg = "";
+  bridgeCall({action:"speed", phase:"start"}).then(
+    function(res){
+      if(res && res.status === "running"){
+        speedState.running = true;
+        speedState.progress = null;
+        renderSpeed();
+        speedState.timer = setTimeout(speedPoll, 400);
+      } else {
+        speedState.msg = (res && res.message) ||
+          "Speed test could not start. Nothing was changed.";
+        renderSpeed();
+      }
+    }, function(){
+      speedState.msg = "Could not reach WinTune on this PC.";
+      renderSpeed();
+    });
+}
+document.addEventListener("click", function(ev){
+  var t = ev.target.closest ? ev.target : null;
+  if(!t) return;
+  if(t.closest("[data-speed-start]")){ speedStart(); return; }
+  if(t.closest("[data-speed-cancel]")){
+    bridgeCall({action:"speed", phase:"cancel"}).then(
+      function(){}, function(){});
+    return;
+  }
+  var c = t.closest("[data-speed-copy]");
+  if(c) copyText(c.getAttribute("data-speed-copy"), c,
+                 "Copy command");
+});
 function renderWifi(){
   var body = $("wifiBody");
   if(!body) return;

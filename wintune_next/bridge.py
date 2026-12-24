@@ -947,7 +947,7 @@ class Bridge:
                  relaunch_elevated=None,
                  app_collector=None, app_upgrader=None,
                  battery_collector=None, wifi_sampler=None,
-                 update_checker=None):
+                 update_checker=None, speed_runner=None):
         self.work_dir = Path(work_dir)
         self.dashboard_html = dashboard_html
         self.executor = executor or PowerShellExecutor(self.work_dir)
@@ -986,6 +986,14 @@ class Bridge:
             update_checker = lambda: check_for_update(  # noqa: E731
                 work_dir=self.work_dir)
         self.update_checker = update_checker
+        # Speed test (v1.27.0): read-only, empty test data only,
+        # endpoint fixed server-side (env override only, never
+        # from the browser). Injectable for tests.
+        if speed_runner is None:
+            from .speed import run_speed_test
+            speed_runner = run_speed_test
+        self.speed_runner = speed_runner
+        self._speed = None  # {status, progress, result, cancel}
         self.token = secrets.token_urlsafe(32)
         # Distinct one-time launch token for the URL the launcher
         # opens: exchanging it sets the session cookie, after
@@ -1117,6 +1125,14 @@ class Bridge:
             # app-update job is a daemon thread and would be
             # interrupted mid-write. Refuse until it lands.
             self._refuse_if_job_running("close")
+            with self._lock:
+                if self._speed and \
+                        self._speed["status"] == "running":
+                    raise BridgeError(
+                        409, "A speed test is still running. "
+                        "Press Stop on the test first, then "
+                        "close. Nothing was changed.",
+                        error_code="job_in_progress")
             return {"ok": True, "finish": True,
                     "message": "Bridge closing. Nothing else changed."}
         if action == "job-status":
@@ -1131,6 +1147,8 @@ class Bridge:
             return self._battery_check(payload)
         if action == "wifi":
             return self._wifi_sample(payload)
+        if action == "speed":
+            return self._speed_test(payload)
         if action == "update-check":
             return self._update_check(payload)
         if action == "profile" and phase in ("export", "plan"):
@@ -1955,6 +1973,112 @@ class Bridge:
         out = dict(audit)
         out["ok"] = True
         return out
+
+
+    def _speed_test(self, payload):
+        """Live speed test: start/status/cancel/history.
+
+        Read-only. The browser can never choose the endpoint
+        (no params at all); only the server-side default or
+        WINTUNE_SPEED_ENDPOINT applies.
+        """
+        phase = payload.get("phase")
+        self._refuse_params(payload, "speed")
+        if phase == "history":
+            from .speed import (SpeedError, history_summary,
+                                load_history)
+            try:
+                summary = history_summary(
+                    load_history(self.work_dir)["entries"])
+            except SpeedError as exc:
+                raise BridgeError(500, str(exc))
+            return {"ok": True, "kind": "speed-history",
+                    **summary}
+        if phase == "status":
+            with self._lock:
+                state = dict(self._speed) if self._speed else None
+            if state is None:
+                return {"ok": True, "kind": "speed",
+                        "status": "idle"}
+            out = {"ok": True, "kind": "speed",
+                   "status": state["status"],
+                   "progress": state.get("progress")}
+            if state["status"] == "done":
+                out["result"] = state.get("result")
+            if state["status"] in ("error", "cancelled"):
+                out["message"] = state.get("message")
+            return out
+        if phase == "cancel":
+            with self._lock:
+                if self._speed and \
+                        self._speed["status"] == "running":
+                    self._speed["cancel"].set()
+                    return {"ok": True, "kind": "speed",
+                            "status": "cancelling",
+                            "message": "Stopping the speed "
+                            "test. Nothing was changed and no "
+                            "result will be saved."}
+            return {"ok": True, "kind": "speed",
+                    "status": "idle",
+                    "message": "No speed test was running."}
+        if phase != "start":
+            raise BridgeError(
+                400, "Speed phase must be start, status, "
+                "cancel or history. Nothing was changed.")
+        with self._lock:
+            if self._speed and \
+                    self._speed["status"] == "running":
+                raise BridgeError(
+                    409, "A speed test is already running. "
+                    "Wait for it or press Stop.",
+                    error_code="job_in_progress")
+            cancel = threading.Event()
+            state = {"status": "running", "progress": None,
+                     "result": None, "message": None,
+                     "cancel": cancel}
+            self._speed = state
+
+        def _progress(event):
+            self.last_activity = time.monotonic()
+            clean = {k: event.get(k) for k in
+                     ("stage", "done_bytes", "total_bytes",
+                      "mbps", "ping_ms", "jitter_ms")
+                     if event.get(k) is not None}
+            with self._lock:
+                state["progress"] = clean
+
+        def _run():
+            from .speed import SpeedCancelled, SpeedError
+            try:
+                result = self.speed_runner(
+                    self.work_dir, cancel=cancel,
+                    progress=_progress)
+                with self._lock:
+                    state["status"] = "done"
+                    state["result"] = result
+            except SpeedCancelled:
+                with self._lock:
+                    state["status"] = "cancelled"
+                    state["message"] = (
+                        "Speed test stopped. Nothing was "
+                        "changed and no result was saved.")
+            except SpeedError as exc:
+                with self._lock:
+                    state["status"] = "error"
+                    state["message"] = str(exc)
+            except Exception as exc:  # calm, never a traceback
+                message, _code = calm_error(exc)
+                with self._lock:
+                    state["status"] = "error"
+                    state["message"] = message
+            self.last_activity = time.monotonic()
+
+        threading.Thread(target=_run, daemon=True).start()
+        return {"ok": True, "kind": "speed",
+                "status": "running",
+                "message": "Testing speed: ping, then "
+                "download, then upload. Only empty test data "
+                "(about 35 MB). You can stop any time."}
 
     def _wifi_sample(self, payload):
         if payload.get("phase") != "sample":

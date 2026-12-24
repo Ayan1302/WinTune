@@ -49,7 +49,7 @@ Write-Host "  Organise-WTPhotos -Source 'D:\iPhone' -Destination 'D:\Photos'"
 Write-Host "  Undo-WTPhotoOrganise -JournalPath '<path printed by apply>'"
 Write-Host 'Profile (new laptop): python -m wintune_next declarative-profile export --out wintune.json'
 Write-Host 'Update check (opt-in): python -m wintune_next check-update'
-Write-Host 'Simple entry: .\wintune-cli.ps1 help  (audit | measure | apply dns | undo -Last | support-bundle)'
+Write-Host 'Simple entry: .\wintune-cli.ps1 help  (audit | measure | speed | apply dns | undo -Last | support-bundle)'
 Write-Host 'New window later? Run the same two lines again -- or just use the dashboard buttons.'
 function wintune {
     # Simple verb entry (v1.26.0): wintune audit | measure |
